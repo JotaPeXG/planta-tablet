@@ -69,19 +69,26 @@
 
   // ---- vista de parede: quadro de referência de um trecho (igual à Vista de parede do suplemento)
   // xv = distância a partir da ESQUERDA de quem olha a parede de dentro da sala; d = profundidade a partir da face de dentro (para dentro da sala).
-  G.segFrame = function (ch, k) {
-    var a = segA(ch, k), b = segB(ch, k), L = len(a, b), ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
-    return { a: a, b: b, L: L, ux: ux, uy: uy, nx: uy * ch.lado, ny: -ux * ch.lado, lado: ch.lado, esp: ch.esp };
+  // Lado da sala: em cadeia fechada a sala é o interior do contorno (se a espessura foi desenhada para dentro, a face de dentro é a face deslocada);
+  // em cadeia aberta a sala fica do lado oposto à espessura. "inv" (botão Virar lado, por vista) troca o lado.
+  G.ladoAuto = function (ch) {
+    if (!ch.closed) return false;
+    var A = 0, n = ch.pts.length; for (var i = 0; i < n; i++) { var p = ch.pts[i], q = ch.pts[(i + 1) % n]; A += p[0] * q[1] - q[0] * p[1]; }
+    return ch.lado * (A >= 0 ? 1 : -1) < 0;   // espessura para dentro do contorno
   };
-  G.paraMundo = function (F, xv, d) {
-    var t = F.lado > 0 ? F.L - xv : xv;
-    return [F.a[0] + F.ux * t - F.nx * d, F.a[1] + F.uy * t - F.ny * d];
+  G.segFrame = function (ch, k, inv) {
+    var a = segA(ch, k), b = segB(ch, k), L = len(a, b), ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, nx = uy * ch.lado, ny = -ux * ch.lado;
+    var flip = G.ladoAuto(ch) !== !!inv, rx = flip ? nx : -nx, ry = flip ? ny : -ny;
+    if (flip) { a = [a[0] + nx * ch.esp, a[1] + ny * ch.esp]; b = [b[0] + nx * ch.esp, b[1] + ny * ch.esp]; }
+    var rgx = -ry, rgy = rx, P0 = ((b[0] - a[0]) * rgx + (b[1] - a[1]) * rgy) >= 0 ? a : b;   // direita de quem olha a parede
+    return { a: a, b: b, L: L, ux: ux, uy: uy, nx: nx, ny: ny, lado: ch.lado, esp: ch.esp, rx: rx, ry: ry, gx: rgx, gy: rgy, P0: P0 };
   };
+  G.paraMundo = function (F, xv, d) { return [F.P0[0] + F.gx * xv + F.rx * d, F.P0[1] + F.gy * xv + F.ry * d]; };
   G.itemPoly = function (F, it) {
     var p = it.tipo === 'PTO' ? 40 : it.p;
     return [G.paraMundo(F, it.x, 0), G.paraMundo(F, it.x + it.w, 0), G.paraMundo(F, it.x + it.w, p), G.paraMundo(F, it.x, p)];
   };
-  G.xvPorta = function (F, po) { var c = F.lado > 0 ? F.L - po.t : po.t; return [c - po.larg / 2, c + po.larg / 2]; };
+  G.xvPorta = function (F, po) { var c = (F.a[0] + F.ux * po.t - F.P0[0]) * F.gx + (F.a[1] + F.uy * po.t - F.P0[1]) * F.gy; return [c - po.larg / 2, c + po.larg / 2]; };
 
   function r1(q) { return [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]; }
 
@@ -103,7 +110,7 @@
         var modulos = [];
         Object.keys(pv.vistas || {}).forEach(function (key) {
           var pr = key.split(':'), ch = pv.chains.filter(function (c) { return c.id === +pr[0]; })[0]; if (!ch || +pr[1] >= nseg(ch)) return;
-          var F = G.segFrame(ch, +pr[1]);
+          var F = G.segFrame(ch, +pr[1], pv.vistas[key].inv);
           (pv.vistas[key].itens || []).forEach(function (it) {
             modulos.push({ tipo: it.tipo, sub: it.sub || null, nome: it.nome, larg: it.w, alt: it.h, prof: it.tipo === 'PTO' ? 0 : it.p, z: it.z, portas: it.np || 0, parede: { cad: 1000 + ch.id, trecho: +pr[1], x: it.x }, pts: G.itemPoly(F, it).map(r1) });
           });

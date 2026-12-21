@@ -255,7 +255,7 @@ function itensDe(pv, z0, lista, rots, cont, so) {
   Object.keys(pv.vistas || {}).forEach(key => {
     const pr = key.split(':'), ch = pv.chains.find(c => c.id === +pr[0]); if (!ch || +pr[1] >= G.nseg(ch) || G.len(G.segA(ch, +pr[1]), G.segB(ch, +pr[1])) < 1) return;
     if (so && !(so.id === ch.id && so.seg === +pr[1])) return;
-    const F = G.segFrame(ch, +pr[1]);
+    const F = G.segFrame(ch, +pr[1], (pv.vistas[key] || {}).inv);
     (pv.vistas[key].itens || []).forEach((it, ix) => {
       const pg = G.itemPoly(F, it), c8 = prisma(pg, z0 + it.z, z0 + it.z + it.h);
       addBox(lista, c8, corItem(it), { max: 300 });
@@ -283,7 +283,7 @@ function construirPlanta(o) {
 function construirParede(id, seg) {
   const lista = [], rots = [], cont = { n: 0 }, pv = pav(), ch = pv.chains.find(c => c.id === id);
   if (!ch || seg >= G.nseg(ch)) return { lista: lista, rots: rots };
-  const F = G.segFrame(ch, seg), pg = G.chainPolys(ch).find(x => x.k === seg); if (!pg) return { lista: lista, rots: rots };
+  const F = G.segFrame(ch, seg, (pv.vistas && pv.vistas[id + ':' + seg] || {}).inv), pg = G.chainPolys(ch).find(x => x.k === seg); if (!pg) return { lista: lista, rots: rots };
   const hw = S.pe, ph = Math.min(PH(), hw), v = pv.vistas && pv.vistas[id + ':' + seg], xs = [], ys = [];
   pg.pts.forEach(p => { xs.push(p[0]); ys.push(p[1]); });
   let prof = 700; ((v && v.itens) || []).forEach(it => { prof = Math.max(prof, it.p + 100); G.itemPoly(F, it).forEach(p => { xs.push(p[0]); ys.push(p[1]); }); });
@@ -376,7 +376,7 @@ function fatias(pv, eixo, c) {
   pv.pilares.forEach(p => { const pg = G.pilarPoly(p), iv = interv(pg, c, UV); if (iv) R.cut.push({ u0: iv[0], u1: iv[1], z0: 0, z1: pe, k: 'pil' }); else { const at = atras(pg, c, UV); if (at) R.atras.push({ u0: at[0], u1: at[1], z0: 0, z1: pe }); } });
   Object.keys(pv.vistas || {}).forEach(key => {
     const pr = key.split(':'), ch = pv.chains.find(x => x.id === +pr[0]); if (!ch || +pr[1] >= G.nseg(ch) || G.len(G.segA(ch, +pr[1]), G.segB(ch, +pr[1])) < 1) return;
-    const F = G.segFrame(ch, +pr[1]);
+    const F = G.segFrame(ch, +pr[1], (pv.vistas[key] || {}).inv);
     (pv.vistas[key].itens || []).forEach(it => {
       if (it.tipo === 'PTO') return; const pg = G.itemPoly(F, it), iv = interv(pg, c, UV);
       if (iv) R.mods.push({ u0: iv[0], u1: iv[1], z0: it.z, z1: it.z + it.h, t: it.tipo }); else { const at = atras(pg, c, UV); if (at) R.modsAtras.push({ u0: at[0], u1: at[1], z0: it.z, z1: it.z + it.h, t: it.tipo }); }
@@ -409,7 +409,7 @@ function desenharCortes() {
     pv.chains.forEach(ch => G.chainPolys(ch).forEach(pg => poli(pg.pts, ch.tipo === 'DIVISORIA' ? '#bfdbfe' : '#9ca3af', '#374151')));
     pv.pilares.forEach(p => poli(G.pilarPoly(p), '#4b5563', '#111827'));
     pv.portas.forEach(po => { const ch = chD(po.chain); if (ch) { const pg = G.portaPoly(ch, po); if (pg) poli(pg, '#fff', '#2563eb'); } });
-    Object.keys(pv.vistas || {}).forEach(key => { const pr = key.split(':'), ch = chD(+pr[0]); if (!ch || +pr[1] >= G.nseg(ch)) return; const F = G.segFrame(ch, +pr[1]); ((pv.vistas[key] || {}).itens || []).forEach(it => { if (it.tipo !== 'PTO') poli(G.itemPoly(F, it), 'rgba(251,146,60,.8)', '#9a3412'); }); });
+    Object.keys(pv.vistas || {}).forEach(key => { const pr = key.split(':'), ch = chD(+pr[0]); if (!ch || +pr[1] >= G.nseg(ch)) return; const F = G.segFrame(ch, +pr[1], (pv.vistas[key] || {}).inv); ((pv.vistas[key] || {}).itens || []).forEach(it => { if (it.tipo !== 'PTO') poli(G.itemPoly(F, it), 'rgba(251,146,60,.8)', '#9a3412'); }); });
     const lin = (e, cor, trac) => {
       const pos = posCorte(pv, e), nome = e === 'L' ? 'A' : 'B';
       if (e === 'L') { const y = oy - pos * s; linha(c, 14, y, A.w - 14, y, cor, 1.6, trac); marc(c, 22, y, nome, cor, 'cima'); marc(c, A.w - 22, y, nome, cor, 'cima'); }
@@ -461,14 +461,14 @@ function marc(c, x, y, t, cor, seta) {
 
 // ============================================================ editor de vistas de parede
 const VE = { id: 0, seg: 0, aba: 'frontal', sel: null, cena: null, cotas: [], g: null, drag: null };
-function F_() { const ch = chD(VE.id); return ch && VE.seg < G.nseg(ch) ? G.segFrame(ch, VE.seg) : null; }
+function F_() { const ch = chD(VE.id); return ch && VE.seg < G.nseg(ch) ? G.segFrame(ch, VE.seg, V_().inv) : null; }
 const V_ = () => vistaDe(VE.id, VE.seg);
 const itemSel = () => V_().itens.find(i => i.id === VE.sel);
 function xcDe(v, F) { if (typeof v.xc === 'number') return v.xc; const m = v.itens.find(i => i.tipo === 'INF' || i.tipo === 'ALTO' || i.tipo === 'SUP'); return m ? r10(m.x + m.w / 2) : r10(F.L / 2); }
 function numeroDaParede() { let n = 0; for (const ch of pav().chains) for (let k = 0; k < G.nseg(ch); k++) { if (G.len(G.segA(ch, k), G.segB(ch, k)) <= 1) continue; n++; if (ch.id === VE.id && k === VE.seg) return n; } return 1; }
 function montarVista(el) {
   el.innerHTML = '<div class="barra"><b id="vpTit" style="font-size:18px"></b><span class="dica" id="vpDica"></span><span style="flex:1"></span><button id="vpOk" class="pri">Concluir</button></div>'
-    + '<div class="barra" style="padding-top:0;border-bottom:0" id="vpAbas"><button data-a="frontal" class="on">Vista frontal</button><button data-a="superior">Vista superior</button><button data-a="corte">Vista de corte</button></div>'
+    + '<div class="barra" style="padding-top:0;border-bottom:0" id="vpAbas"><button data-a="frontal" class="on">Vista frontal</button><button data-a="superior">Vista superior</button><button data-a="corte">Vista de corte</button><span style="flex:1"></span><button id="vpVirar">Virar o lado da sala</button></div>'
     + '<div class="cols"><div class="col cvbox" style="flex:1"><canvas id="vpC"></canvas></div>'
     + '<div class="vpR"><div class="g" id="vp3B"><button data-v="padrao">Vista padrão</button><button data-v="frontal">Frontal</button><button data-v="superior">Superior</button><button data-v="direita">Direita</button><button data-v="iso">Isométrica</button></div>'
     + '<div class="vp3"><canvas id="vp3C"></canvas></div>'
@@ -483,6 +483,7 @@ function montarVista(el) {
     else if (d.v) VE.cena.vista(d.v);
     else if (d.add) adicionar(d.add);
     else if (t.id === 'vpOk') setTela('planta');
+    else if (t.id === 'vpVirar') { const v = V_(), F = F_(); antes(); v.inv = !v.inv; v.itens.forEach(it => { it.x = Math.round((F.L - it.x - (it.tipo === 'PTO' ? 0 : it.w)) * 10) / 10; }); if (typeof v.xc === 'number') v.xc = F.L - v.xc; guardar(); renderLista(); renderForm(); desenharVista(); mini3D(true); toast('Lado da sala virado'); }
     else if (t.closest && t.closest('[data-it]')) { VE.sel = +t.closest('[data-it]').dataset.it; renderLista(); desenharVista(); }
     else if (t.id === 'vpDup') { const it = itemSel(); if (it) { antes(); const n = Object.assign({}, it, { id: S.nextId++, x: Math.min(Math.max(0, F_().L - it.w), it.x + it.w) }); V_().itens.push(n); n.nome = nomeItem(V_(), n.tipo, n.sub); VE.sel = n.id; salvarV(); } }
     else if (t.id === 'vpDel') { const it = itemSel(); if (it) { antes(); const v = V_(); v.itens = v.itens.filter(x => x.id !== it.id); VE.sel = null; salvarV(); } }

@@ -1,0 +1,28 @@
+PLANTA TABLET (app para Android) - desenha a planta no tablet e abre no SolidWorks
+
+No tablet:
+  Opção 1 (sem hospedar): copie planta-tablet.html para o tablet (Drive) e abra no Chrome.
+  Opção 2 (instalável, funciona sem internet): hospede a pasta inteira em https e use "Adicionar à tela inicial".
+  Desenhe: Parede (arraste, veja a medida, solte; ou digite o comprimento), Pilar, Porta, Apagar.
+  "Salvar / Enviar" grava <nome>.planta-tablet.json (menu compartilhar do Android: salve no Drive).
+
+No SolidWorks (suplemento Automação de Produção >= 2.243):
+  Planta do DWG > lista > "Planta do tablet (abrir arquivo)" > escolha o .json > abre no Editor de planta > Criar planta.
+
+Arquivos: index.html + geom.js (o app), sw.js + manifest.webmanifest + icones (instalação), build.js (gera planta-tablet.html).
+O .json traz as paredes já em polígonos (mm) e, em "app", o estado completo para reabrir no tablet (botão Abrir).
+v1.3 - novas telas (botões no topo):
+  Prévia 3D: a sala em 3D (gira com 1 dedo; 2 dedos movem/dão zoom; duplo toque enquadra), Paredes baixas, Módulos, Números e um botão por pavimento.
+  Cortes: Longitudinal (A-A) e Transversal (B-B). Toque/arraste na planta para mudar a linha; toque numa medida azul do corte (pé-direito, piso, porta) para digitar.
+  Vista de parede: na Planta, toque numa parede (Mover) e em "Vista da parede". Abas Vista frontal / superior / de corte + prévia 3D da parede.
+    Adicione módulo inferior, superior, armário alto, bancada e pontos elétricos/hidráulicos; arraste, use as alças (largura/altura/profundidade) e toque nos números azuis para digitar.
+  Os módulos e pontos vão no .json (campo "modulos" de cada pavimento, com polígono em planta, altura e portas). O suplemento ainda NÃO lê esse campo (só paredes, pilares e portas).
+Janelas ainda não existem (só portas).
+
+GOOGLE DRIVE (v1.4) - salvar direto em Meu Drive > MEUS APP > PLANTA TABLET > PROJETOS SALVOS:
+  Só funciona com o app hospedado em https. Uma vez só:
+  1) console.cloud.google.com > novo projeto > APIs e serviços > Biblioteca > ativar "Google Drive API".
+  2) Tela de permissão OAuth: tipo Externo, coloque seu e-mail como "usuário de teste".
+  3) Credenciais > Criar > ID do cliente OAuth > Aplicativo da Web; em "Origens JavaScript autorizadas" ponha o endereço https do app.
+  4) No app: Projeto > cole o ID do cliente > OK. O primeiro Salvar pede o login Google; depois salva sozinho (mesmo nome = atualiza o arquivo).
+  "Abrir do Drive" lista os projetos da pasta. Se o Drive falhar, o Salvar cai no menu Compartilhar.

@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#1f2937">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<title>Planta Tablet</title>
+<style>
+  :root { --bg:#f3f4f6; --bar:#1f2937; --txt:#111827; --acc:#2563eb; --acc2:#f59e0b; --ok:#16a34a; --bad:#dc2626; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; overflow:hidden; background:var(--bg); font-family:system-ui,Segoe UI,Roboto,sans-serif; color:var(--txt); touch-action:none; user-select:none; -webkit-user-select:none; }
+  #app { display:flex; flex-direction:column; height:100%; }
+  .top { background:var(--bar); display:flex; gap:6px; padding:6px; align-items:center; flex-wrap:wrap; }
+  .bot { background:#fff; border-top:1px solid #d1d5db; padding:6px 8px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; min-height:56px; }
+  button, select, input { font:inherit; }
+  .top button, .top select { min-height:46px; min-width:46px; border:0; border-radius:8px; background:#374151; color:#fff; padding:0 14px; font-weight:600; }
+  .top button.on { background:var(--acc); }
+  .top button.pri { background:var(--ok); }
+  .top button.tab { background:#1e3a8a; } .top button.tab.on { background:var(--acc2); color:#111827; } .top button.tab2 { background:#0f766e; }
+  .top .sep { width:1px; align-self:stretch; background:#4b5563; margin:0 4px; }
+  .top select { padding:0 8px; }
+  .bot label { display:flex; flex-direction:column; font-size:11px; color:#6b7280; gap:2px; }
+  .bot input, .bot select { height:40px; border:1px solid #9ca3af; border-radius:6px; padding:0 8px; background:#fff; color:var(--txt); min-width:70px; font-size:16px; }
+  .bot input[type=number] { width:96px; }
+  .bot button { height:40px; border:1px solid #9ca3af; border-radius:6px; background:#f9fafb; padding:0 12px; font-weight:600; }
+  .bot button.on { background:var(--acc); color:#fff; border-color:var(--acc); }
+  .bot button.bad { color:var(--bad); border-color:var(--bad); }
+  .bot button.pri { background:var(--acc); color:#fff; border-color:var(--acc); }
+  .bot .grp { display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap; }
+  .bot .msg { color:#374151; font-size:13px; }
+  #wrap { flex:1; position:relative; min-height:0; }
+  canvas { position:absolute; inset:0; width:100%; height:100%; background:#fff; touch-action:none; }
+  #ver { position:absolute; left:8px; bottom:4px; color:#6b7280; font-size:12px; background:#ffffffcc; padding:1px 6px; border-radius:4px; pointer-events:none; z-index:3; }
+  #cotaEd { position:absolute; z-index:6; display:none; background:#fff; border:2px solid #2563eb; border-radius:10px; padding:8px; box-shadow:0 4px 14px #0004; gap:6px; flex-direction:column; width:250px; touch-action:auto; user-select:auto; }
+  #cotaEd input { width:100%; height:48px; font-size:22px; font-weight:700; text-align:center; border:1px solid #9ca3af; border-radius:6px; }
+  #cotaEd .l { display:flex; gap:6px; }
+  #cotaEd button { flex:1; height:42px; border:1px solid #9ca3af; border-radius:6px; background:#f9fafb; font-weight:600; font-size:13px; }
+  #cotaEd button.pri { background:#2563eb; border-color:#2563eb; color:#fff; }
+  #cotaEd small { color:#6b7280; text-align:center; }
+  #zoom { position:absolute; right:12px; bottom:14px; display:flex; flex-direction:column; gap:8px; z-index:4; }
+  #zoom button { width:52px; height:52px; border-radius:26px; border:1px solid #9ca3af; background:#fffffff0; font-size:26px; font-weight:700; color:#111827; box-shadow:0 2px 6px #0003; }
+  #toast { position:absolute; left:50%; top:12px; transform:translateX(-50%); background:#111827e6; color:#fff; padding:8px 14px; border-radius:8px; font-size:14px; opacity:0; transition:opacity .25s; pointer-events:none; z-index:5; }
+  #toast.on { opacity:1; }
+  dialog { border:0; border-radius:12px; padding:18px; width:min(420px,92vw); touch-action:auto; user-select:auto; }
+  dialog::backdrop { background:#0007; }
+  dialog label { display:block; margin:8px 0 2px; font-size:13px; color:#374151; }
+  dialog input { width:100%; height:42px; font-size:16px; border:1px solid #9ca3af; border-radius:6px; padding:0 8px; }
+  dialog .acoes { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
+  dialog button { height:42px; padding:0 16px; border-radius:8px; border:1px solid #9ca3af; background:#f9fafb; font-weight:600; }
+  dialog button.pri { background:var(--acc); border-color:var(--acc); color:#fff; }
+  dialog button.bad { color:var(--bad); border-color:var(--bad); margin-right:auto; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="top">
+    <button data-tela="planta" class="on tab">Planta</button>
+    <button data-tela="previa" class="tab">Prévia 3D</button>
+    <button data-tela="cortes" class="tab">Cortes</button>
+    <button id="vistaParede" class="tab2">Vista de parede</button>
+    <span class="sep"></span>
+    <button data-modo="mover" class="on pl">Mover</button>
+    <button data-modo="parede" class="pl">Parede</button>
+    <button data-modo="pilar" class="pl">Pilar</button>
+    <button data-modo="porta" class="pl">Porta</button>
+    <button data-modo="apagar" class="pl">Apagar</button>
+    <span class="sep pl"></span>
+    <button id="desfazer">Desfazer</button>
+    <button id="ajustar" class="pl">Ajustar</button>
+    <button id="dedo" class="pl">Dedo: desenha</button>
+    <span class="sep"></span>
+    <select id="pav" aria-label="Pavimento"></select>
+    <button id="novoPav" class="pl">+ Pav.</button>
+    <button id="projeto">Projeto</button>
+    <span class="sep"></span>
+    <button id="abrir">Abrir</button>
+    <button id="driveAbrir">Abrir do Drive</button>
+    <button id="salvar" class="pri">Salvar / Enviar</button>
+  </div>
+  <div id="wrap"><canvas id="cv"></canvas><div id="zoom"><button id="zmais" aria-label="Aproximar">+</button><button id="zmenos" aria-label="Afastar">−</button></div><div id="ver"></div><div id="cotaEd"><small id="cotaTit">Medida da parede (mm)</small><input id="cotaIn" type="number" inputmode="decimal"><div class="l"><button id="cotaIni">Mexe o início</button><button id="cotaFim" class="pri">Mexe o fim</button></div><button id="cotaX">Cancelar</button></div><div id="toast"></div></div>
+  <div class="bot" id="bar"></div>
+</div>
+
+<dialog id="dlgProjeto">
+  <h3 style="margin:0 0 6px">Projeto</h3>
+  <label>Nome da planta</label><input id="pNome">
+  <label>Pé-direito (mm)</label><input id="pPe" type="number" inputmode="numeric">
+  <label>Nome do pavimento</label><input id="pPav">
+  <label>Ambientes deste pavimento (separe por vírgula)</label><input id="pAmb">
+  <label>Google Drive: ID do cliente OAuth (salva em PLANTA TABLET &gt; PROJETOS SALVOS)</label><input id="pClient" placeholder="xxxx.apps.googleusercontent.com" autocapitalize="off" spellcheck="false">
+  <div class="acoes">
+    <button class="bad" id="pExcluirPav" type="button">Excluir pavimento</button>
+    <button id="pNovo" type="button">Nova planta</button>
+    <button class="pri" id="pOk" type="button">OK</button>
+  </div>
+</dialog>
+<dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
+<input type="file" id="arq" accept=".json,application/json" hidden>
+
+<script src="geom.js"></script>
+<script src="vistas.js"></script>
+<script src="drive.js"></script>
+<script>
+'use strict';
+const CHAVE = 'planta-tablet-v1';
+const VERSAO_APP = 'v1.4 · salva no Drive (PROJETOS SALVOS) · 21/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const $ = (s) => document.querySelector(s);
+const cv = $('#cv'), ctx = cv.getContext('2d');
+
+// ---------------------------------------------------------------- estado
+function novoEstado() { return { nome: 'AMBIENTE', pe: 2800, esp: 150, tipo: 'ALVENARIA', lado: 1, nextId: 1, pav: 0,
+  pavs: [{ nome: 'TÉRREO', amb: ['AMBIENTE'], chains: [], pilares: [], portas: [] }] }; }
+let S;
+try { S = JSON.parse(localStorage.getItem(CHAVE)) || novoEstado(); } catch (e) { S = novoEstado(); }
+const undo = [];
+let modo = 'mover', sel = null, drawing = null, hoverPorta = null, hoverPilar = null, hoverHit = null;
+let cotasTela = [];   // caixas das medidas desenhadas (para tocar e editar)
+let penAtual = false, penDown = false, penFim = 0;   // S Pen: ponta fina, passar sem encostar mostra a prévia, palma ignorada
+let V = { s: 0.12, ox: 60, oy: 0, pronto: false };
+let opc = { dedoMove: false, dedoManual: false, ortho: true, grade: 50, pw: 300, pd: 300, pl: 800, ptipo: 'CORTE' };
+
+const pav = () => S.pavs[S.pav];
+function guardar() { try { localStorage.setItem(CHAVE, JSON.stringify(S)); } catch (e) {} }
+function antes() { undo.push(JSON.stringify(S)); if (undo.length > 120) undo.shift(); }
+function mudou() { guardar(); redesenhar(); renderBar(); if (window.Vistas) Vistas.atualizar(); }
+let tela = 'planta';
+function setTela(t) {
+  if (t !== 'planta' && t !== tela && drawing && drawing.pts.length >= 2) concluir(false);
+  fecharCota(); tela = t;
+  $('#wrap').style.display = $('#bar').style.display = t === 'planta' ? '' : 'none';
+  document.querySelectorAll('.pl').forEach(e => { e.style.display = t === 'planta' ? '' : 'none'; });
+  document.querySelectorAll('[data-tela]').forEach(b => b.classList.toggle('on', b.dataset.tela === t));
+  if (t === 'planta') { dim(); renderBar(); redesenhar(); }
+  Vistas.mostrar(t);
+}
+document.querySelectorAll('[data-tela]').forEach(b => b.addEventListener('click', () => setTela(b.dataset.tela)));
+function vistaDaSelecao() {
+  if (sel && sel.kind === 'chain') { const ch = chainById(sel.id); if (ch) { Vistas.abrirParede(sel.id, sel.seg || 0); return; } }
+  toast('Na Planta, toque numa parede (ferramenta Mover) e depois em Vista de parede', 3200);
+}
+$('#vistaParede').addEventListener('click', vistaDaSelecao);
+function toast(t, ms) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => e.classList.remove('on'), ms || 1800); }
+
+// ---------------------------------------------------------------- vista
+const w2s = (p) => [p[0] * V.s + V.ox, V.oy - p[1] * V.s];
+const s2w = (x, y) => [(x - V.ox) / V.s, (V.oy - y) / V.s];
+function dim() {
+  const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  const w = Math.round(r.width * d), h = Math.round(r.height * d);
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; if (!V.pronto) { V.oy = r.height - 70; V.pronto = true; } }
+  return { w: r.width, h: r.height, d };
+}
+let sujo = false;
+function redesenhar() { if (!sujo) { sujo = true; requestAnimationFrame(() => { sujo = false; desenhar(); }); } }
+function ajustar() {
+  const pts = []; const pv = pav();
+  pv.chains.forEach(c => c.pts.forEach(p => pts.push(p))); pv.pilares.forEach(p => pts.push(p.c));
+  const { w, h } = dim();
+  if (!pts.length) { V.s = 0.12; V.ox = 60; V.oy = h - 70; redesenhar(); return; }
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  pts.forEach(p => { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); });
+  const dx = Math.max(x1 - x0, 500), dy = Math.max(y1 - y0, 500);
+  V.s = Math.min((w - 120) / dx, (h - 120) / dy);
+  V.ox = (w - dx * V.s) / 2 - x0 * V.s; V.oy = (h + dy * V.s) / 2 + y0 * V.s;
+  redesenhar();
+}
+
+// ---------------------------------------------------------------- utilidades
+function noPoligono(q, pg) {
+  let d = false;
+  for (let i = 0, j = pg.length - 1; i < pg.length; j = i++)
+    if ((pg[i][1] > q[1]) !== (pg[j][1] > q[1]) && q[0] < (pg[j][0] - pg[i][0]) * (q[1] - pg[i][1]) / (pg[j][1] - pg[i][1]) + pg[i][0]) d = !d;
+  return d;
+}
+function distSeg(q, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
+  let t = L2 ? ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / L2 : 0; t = Math.max(0, Math.min(1, t));
+  return { d: Math.hypot(q[0] - a[0] - t * dx, q[1] - a[1] - t * dy), t: t };
+}
+const chainById = (id) => pav().chains.find(c => c.id === id);
+function hit(q, tolPx) {
+  const tol = tolPx / V.s, pv = pav();
+  for (const po of pv.portas) { const ch = chainById(po.chain); if (!ch) continue; const pg = G.portaPoly(ch, po); if (pg && noPoligono(q, pg)) return { kind: 'porta', id: po.id }; }
+  for (const p of pv.pilares) if (noPoligono(q, G.pilarPoly(p))) return { kind: 'pilar', id: p.id };
+  let melhor = null;
+  for (const ch of pv.chains) for (let k = 0; k < G.nseg(ch); k++) {
+    const a = G.segA(ch, k), b = G.segB(ch, k); if (G.len(a, b) <= 1) continue;
+    const L = G.len(a, b), nx = (b[1] - a[1]) / L * ch.lado * ch.esp / 2, ny = -(b[0] - a[0]) / L * ch.lado * ch.esp / 2;
+    const r = distSeg(q, [a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny]);
+    if (r.d <= Math.max(ch.esp / 2, tol) && (!melhor || r.d < melhor.d)) melhor = { kind: 'chain', id: ch.id, seg: k, d: r.d };
+  }
+  return melhor;
+}
+// encaixe: vértice existente > ortogonal (em relação ao último ponto) > grade
+function encaixe(q, base) {
+  const tol = (penAtual ? 11 : 20) / V.s; let p = [q[0], q[1]];
+  let ref = null;
+  if (base && opc.ortho) { const dx = p[0] - base[0], dy = p[1] - base[1]; if (Math.abs(dx) >= Math.abs(dy)) p[1] = base[1]; else p[0] = base[0]; ref = base; }
+  const g = opc.grade;
+  if (g > 0) { if (!ref) { p[0] = Math.round(p[0] / g) * g; p[1] = Math.round(p[1] / g) * g; } else {
+    if (p[1] === ref[1]) p[0] = Math.round((p[0] - ref[0]) / g) * g + ref[0]; else p[1] = Math.round((p[1] - ref[1]) / g) * g + ref[1]; } }
+  let best = null;
+  pav().chains.forEach(c => c.pts.forEach((v, i) => { const d = Math.hypot(v[0] - q[0], v[1] - q[1]); if (d <= tol && (!best || d < best.d)) best = { d, v, c, i }; }));
+  if (drawing) drawing.pts.forEach((v, i) => { const d = Math.hypot(v[0] - q[0], v[1] - q[1]); if (d <= tol && (!best || d < best.d)) best = { d, v, c: null, i }; });
+  if (best && (!ref || Math.abs(best.v[0] - ref[0]) < 1 || Math.abs(best.v[1] - ref[1]) < 1)) return { p: [best.v[0], best.v[1]], vertice: true };
+  return { p, vertice: false };
+}
+
+// ---------------------------------------------------------------- desenho
+function desenhar() {
+  const { w, h, d } = dim(); ctx.setTransform(d, 0, 0, d, 0, 0); ctx.clearRect(0, 0, w, h);
+  grade(w, h);
+  S.pavs.forEach((pv, i) => { if (i !== S.pav) camada(pv, true); });
+  cotasTela = [];
+  camada(pav(), false);
+  if (hoverHit && modo === 'mover') realce(hoverHit);
+  // pré-visualizações
+  if (drawing) {
+    const ps = drawing.pts;
+    if (ps.length) {
+      ctx.strokeStyle = '#2563eb'; ctx.lineWidth = 2; ctx.beginPath(); ps.concat(drawing.hover ? [drawing.hover] : []).forEach((p, i) => { const s = w2s(p); i ? ctx.lineTo(s[0], s[1]) : ctx.moveTo(s[0], s[1]); }); ctx.stroke();
+      ps.forEach((p, i) => ponto(w2s(p), i === 0 ? '#16a34a' : '#2563eb', 6));
+      if (drawing.hover) {
+        guias(w2s(drawing.hover), w, h);
+        const a = ps[ps.length - 1], b = drawing.hover, L = G.len(a, b);
+        if (L > 1) rotulo(w2s([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]), Math.round(L) + ' mm', true);
+        ponto(w2s(b), drawing.snapV ? '#f59e0b' : '#2563eb', 8);
+      }
+    } else if (drawing.hover) { guias(w2s(drawing.hover), w, h); ponto(w2s(drawing.hover), drawing.snapV ? '#f59e0b' : '#2563eb', 8); }
+  }
+  if (hoverPilar) { const pg = G.pilarPoly({ c: hoverPilar, w: opc.pw, d: opc.pd, ang: 0 }); poli(pg, 'rgba(37,99,235,.35)', '#2563eb'); }
+  if (hoverPorta) { poli(hoverPorta.pg, 'rgba(245,158,11,.5)', '#f59e0b'); }
+  // alças da seleção
+  if (sel && sel.kind === 'chain') { const ch = chainById(sel.id); if (ch) ch.pts.forEach(p => ponto(w2s(p), '#f59e0b', 9)); }
+}
+function guias(s, w, h) { ctx.save(); ctx.strokeStyle = 'rgba(37,99,235,.28)'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, s[1]); ctx.lineTo(w, s[1]); ctx.moveTo(s[0], 0); ctx.lineTo(s[0], h); ctx.stroke(); ctx.restore(); }
+function realce(hh) {
+  const pv = pav(); let pg = null;
+  if (hh.kind === 'porta') { const po = pv.portas.find(p => p.id === hh.id), ch = po && chainById(po.chain); pg = ch && G.portaPoly(ch, po); }
+  else if (hh.kind === 'pilar') { const p = pv.pilares.find(p => p.id === hh.id); pg = p && G.pilarPoly(p); }
+  else { const ch = chainById(hh.id), x = ch && G.chainPolys(ch).find(q => q.k === hh.seg); pg = x && x.pts; }
+  if (!pg) return;
+  ctx.save(); ctx.lineWidth = 3; ctx.strokeStyle = '#f59e0b'; ctx.setLineDash([6, 4]); ctx.beginPath();
+  pg.forEach((p, i) => { const s = w2s(p); i ? ctx.lineTo(s[0], s[1]) : ctx.moveTo(s[0], s[1]); }); ctx.closePath(); ctx.stroke(); ctx.restore();
+}
+function ponto(s, cor, r) { ctx.beginPath(); ctx.arc(s[0], s[1], r, 0, 7); ctx.fillStyle = cor; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke(); }
+function poli(pg, fill, stroke) { ctx.beginPath(); pg.forEach((p, i) => { const s = w2s(p); i ? ctx.lineTo(s[0], s[1]) : ctx.moveTo(s[0], s[1]); }); ctx.closePath(); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.lineWidth = 1.5; ctx.strokeStyle = stroke; ctx.stroke(); } }
+function rotulo(s, txt, forte, toque) {
+  ctx.font = (forte ? '600 15px' : '12px') + ' system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const wd = ctx.measureText(txt).width + 8; ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fillRect(s[0] - wd / 2, s[1] - 9, wd, 18); if (toque) { ctx.strokeStyle = '#93c5fd'; ctx.lineWidth = 1; ctx.strokeRect(s[0] - wd / 2, s[1] - 9, wd, 18); }
+  ctx.fillStyle = forte ? '#1d4ed8' : '#374151'; ctx.fillText(txt, s[0], s[1]);
+}
+function grade(w, h) {
+  const passos = [50, 100, 250, 500, 1000, 2500, 5000, 10000]; let m = passos.find(p => p * V.s >= 12) || 10000;
+  const x0 = s2w(0, 0)[0], x1 = s2w(w, 0)[0], y1 = s2w(0, 0)[1], y0 = s2w(0, h)[1];
+  ctx.lineWidth = 1;
+  for (let x = Math.floor(x0 / m) * m; x <= x1; x += m) { const s = x * V.s + V.ox; ctx.strokeStyle = (Math.round(x / m) % 5 === 0) ? '#d1d5db' : '#eceef1'; ctx.beginPath(); ctx.moveTo(s, 0); ctx.lineTo(s, h); ctx.stroke(); }
+  for (let y = Math.floor(y0 / m) * m; y <= y1; y += m) { const s = V.oy - y * V.s; ctx.strokeStyle = (Math.round(y / m) % 5 === 0) ? '#d1d5db' : '#eceef1'; ctx.beginPath(); ctx.moveTo(0, s); ctx.lineTo(w, s); ctx.stroke(); }
+  ctx.strokeStyle = '#9ca3af'; ctx.beginPath(); ctx.moveTo(V.ox, 0); ctx.lineTo(V.ox, h); ctx.moveTo(0, V.oy); ctx.lineTo(w, V.oy); ctx.stroke();
+}
+function camada(pv, fantasma) {
+  ctx.save(); if (fantasma) ctx.globalAlpha = .25;
+  pv.chains.forEach(ch => {
+    const sl = sel && sel.kind === 'chain' && sel.id === ch.id && !fantasma;
+    G.chainPolys(ch).forEach(pg => {
+      const ativo = sl && sel.seg === pg.k;
+      poli(pg.pts, ativo ? '#fbbf24' : (ch.tipo === 'DIVISORIA' ? '#bfdbfe' : '#9ca3af'), sl ? '#b45309' : '#374151');
+    });
+  });
+  pv.pilares.forEach(p => poli(G.pilarPoly(p), (sel && sel.kind === 'pilar' && sel.id === p.id && !fantasma) ? '#fbbf24' : '#4b5563', '#111827'));
+  pv.portas.forEach(po => {
+    const ch = pv.chains.find(c => c.id === po.chain); if (!ch) return; const pg = G.portaPoly(ch, po); if (!pg) return;
+    const ativo = sel && sel.kind === 'porta' && sel.id === po.id && !fantasma;
+    poli(pg, ativo ? '#fde68a' : '#fff', po.tipo === 'VERGA' ? '#9ca3af' : '#2563eb');
+    const a = w2s(pg[0]), b = w2s(pg[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    ctx.save(); ctx.strokeStyle = po.tipo === 'VERGA' ? '#9ca3af' : '#2563eb'; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.restore();
+    if (!fantasma && G.len(pg[0], pg[1]) * V.s > 30) rotulo(m, Math.round(po.larg), false);
+  });
+  if (!fantasma) pv.chains.forEach(ch => {
+    for (let k = 0; k < G.nseg(ch); k++) {
+      const a = G.segA(ch, k), b = G.segB(ch, k), L = G.len(a, b); if (L * V.s < 44) continue;
+      const nx = (b[1] - a[1]) / L * -ch.lado, ny = -(b[0] - a[0]) / L * -ch.lado, mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], s = w2s(mid);
+      // o texto fica do lado de dentro (oposto à espessura), a 16 px
+      const lx = s[0] + nx * 16, ly = s[1] - ny * 16; cotasTela.push({ x: lx, y: ly, id: ch.id, k });
+      rotulo([lx, ly], String(Math.round(L * 10) / 10), false, true);
+    }
+  });
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- ponteiros
+const ptrs = new Map(); let pinca = null, ignorar = false, acao = null;
+cv.addEventListener('contextmenu', (e) => e.preventDefault());
+function atualizarDedo() { const b = $('#dedo'); b.textContent = opc.dedoMove ? 'Dedo: move a tela' : 'Dedo: desenha'; b.classList.toggle('on', opc.dedoMove); }
+cv.addEventListener('pointerdown', (e) => {
+  penAtual = e.pointerType === 'pen';
+  if (penAtual) { penDown = true; if (!opc.dedoManual && !opc.dedoMove) { opc.dedoMove = true; atualizarDedo(); toast('Caneta detectada: o dedo só move a tela (botão "Dedo" muda isso)', 3200); } }
+  else if (e.pointerType === 'touch' && (penDown || Date.now() - penFim < 350 || e.width > 50 || e.height > 50)) return;   // palma da mão
+  try { cv.setPointerCapture(e.pointerId); } catch (_) {} ptrs.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinca = { d: Math.hypot(a.x - b.x, a.y - b.y), s: V.s, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, ox: V.ox, oy: V.oy }; ignorar = true; acao = null; if (drawing) drawing.hover = null; hoverPorta = hoverPilar = null; redesenhar(); return; }
+  if (ptrs.size > 2 || ignorar) return;
+  inicio(e.offsetX, e.offsetY, e);
+});
+cv.addEventListener('pointerleave', (e) => { if (e.pointerType === 'pen' && !ptrs.has(e.pointerId)) { if (drawing) drawing.hover = null; hoverPilar = hoverPorta = hoverHit = null; redesenhar(); } });
+cv.addEventListener('pointermove', (e) => {
+  const p = ptrs.get(e.pointerId); if (p) { p.x = e.offsetX; p.y = e.offsetY; }
+  if (pinca && ptrs.size >= 2) {
+    const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    const f = d / (pinca.d || 1), ns = Math.max(0.005, Math.min(5, pinca.s * f));
+    // o ponto do mundo sob o dedo do meio acompanha o gesto
+    const wx = (pinca.mx - pinca.ox) / pinca.s, wy = (pinca.oy - pinca.my) / pinca.s;
+    V.s = ns; V.ox = mx - wx * ns; V.oy = my + wy * ns; redesenhar(); return;
+  }
+  if (ignorar) return;
+  penAtual = e.pointerType === 'pen';
+  if (e.pointerType === 'touch' && !p) return;
+  movimento(e.offsetX, e.offsetY, !!p);   // caneta/mouse sem encostar também chegam aqui (prévia)
+});
+function fim(e) {
+  if (e.pointerType === 'pen') { penDown = false; penFim = Date.now(); }
+  const tinha = ptrs.has(e.pointerId); ptrs.delete(e.pointerId);
+  if (ptrs.size < 2) pinca = null;
+  if (ptrs.size === 0) { if (!ignorar && tinha && e.type === 'pointerup') soltar(e.offsetX, e.offsetY); ignorar = false; acao = null; }
+}
+cv.addEventListener('pointerup', fim); cv.addEventListener('pointercancel', fim);
+cv.addEventListener('wheel', (e) => { e.preventDefault(); const f = e.deltaY < 0 ? 1.15 : 1 / 1.15, w = s2w(e.offsetX, e.offsetY); V.s = Math.max(0.005, Math.min(5, V.s * f)); V.ox = e.offsetX - w[0] * V.s; V.oy = e.offsetY + w[1] * V.s; redesenhar(); }, { passive: false });
+
+function inicio(x, y, e) {
+  const q = s2w(x, y); acao = { x, y, mov: false, tipo: null };
+  const dedo = e && e.pointerType === 'touch', barril = e && e.pointerType === 'pen' && (e.buttons & 2);
+  // dedo (com a caneta em uso) e botão da caneta apertado só movem a tela
+  if ((dedo && opc.dedoMove && modo !== 'mover') || barril) { acao.tipo = 'pan'; acao.ox = V.ox; acao.oy = V.oy; acao.sempre = true; return; }
+  if (modo === 'mover') {
+    if (sel && sel.kind === 'chain') { const ch = chainById(sel.id); if (ch) { const i = ch.pts.findIndex(p => Math.hypot(w2s(p)[0] - x, w2s(p)[1] - y) < (penAtual ? 15 : 26)); if (i >= 0) { antes(); acao.tipo = 'vertice'; acao.ch = ch; acao.i = i; return; } } }
+    if (sel && sel.kind === 'pilar') { const p = pav().pilares.find(p => p.id === sel.id); if (p && noPoligono(q, G.pilarPoly(p))) { antes(); acao.tipo = 'pilar'; acao.p = p; acao.dx = q[0] - p.c[0]; acao.dy = q[1] - p.c[1]; return; } }
+    if (sel && sel.kind === 'porta') { const po = pav().portas.find(p => p.id === sel.id); const ch = po && chainById(po.chain); if (ch) { const pg = G.portaPoly(ch, po); if (pg && noPoligono(q, pg)) { antes(); acao.tipo = 'porta'; acao.po = po; acao.ch = ch; return; } } }
+    acao.tipo = 'pan'; acao.ox = V.ox; acao.oy = V.oy;
+  } else if (modo === 'parede') { if (!drawing) drawing = { pts: [], hover: null }; acao.tipo = 'prever'; movimento(x, y, true); }
+  else if (modo === 'pilar') { acao.tipo = 'prever'; movimento(x, y, true); }
+  else if (modo === 'porta') { acao.tipo = 'prever'; movimento(x, y, true); }
+  else if (modo === 'apagar') { acao.tipo = 'tocar'; }
+}
+function movimento(x, y, apertado) {
+  const q = s2w(x, y);
+  if (acao && Math.hypot(x - acao.x, y - acao.y) > 6) acao.mov = true;
+  if (acao && acao.tipo === 'pan' && apertado) { V.ox = acao.ox + (x - acao.x); V.oy = acao.oy + (y - acao.y); redesenhar(); return; }
+  if (modo === 'parede') {
+    if (!drawing) drawing = { pts: [], hover: null };
+    const base = drawing.pts.length ? drawing.pts[drawing.pts.length - 1] : null, r = encaixe(q, base);
+    drawing.hover = r.p; drawing.snapV = r.vertice; redesenhar(); return;
+  }
+  if (!acao || !apertado) {
+    if (modo === 'pilar') { hoverPilar = encaixe(q, null).p; redesenhar(); }
+    if (modo === 'porta') { propPorta(q); }
+    if (modo === 'mover') { hoverHit = hit(q, 12); redesenhar(); }
+    if (modo === 'apagar') { hoverHit = hit(q, 14); redesenhar(); }
+    return;
+  }
+  if (acao.tipo === 'pan') { V.ox = acao.ox + (x - acao.x); V.oy = acao.oy + (y - acao.y); redesenhar(); }
+  else if (acao.tipo === 'vertice') { const r = encaixe(q, null); acao.ch.pts[acao.i] = r.p; redesenhar(); }
+  else if (acao.tipo === 'pilar') { acao.p.c = encaixe([q[0] - acao.dx, q[1] - acao.dy], null).p; redesenhar(); }
+  else if (acao.tipo === 'porta') { const a = G.segA(acao.ch, acao.po.seg), b = G.segB(acao.ch, acao.po.seg), L = G.len(a, b); const r = distSeg(q, a, b); acao.po.t = Math.max(acao.po.larg / 2, Math.min(L - acao.po.larg / 2, Math.round(r.t * L / 10) * 10)); redesenhar(); }
+  else if (acao.tipo === 'prever') { if (modo === 'pilar') hoverPilar = encaixe(q, null).p; if (modo === 'porta') propPorta(q); redesenhar(); }
+}
+function propPorta(q) {
+  const h = hit(q, penAtual ? 16 : 30); hoverPorta = null;
+  if (h && h.kind === 'chain') {
+    const ch = chainById(h.id), a = G.segA(ch, h.seg), b = G.segB(ch, h.seg), L = G.len(a, b);
+    if (L >= opc.pl) { const r = distSeg(q, a, b), t = Math.max(opc.pl / 2, Math.min(L - opc.pl / 2, Math.round(r.t * L / 10) * 10)); const po = { chain: ch.id, seg: h.seg, t, larg: opc.pl }; hoverPorta = { po, pg: G.portaPoly(ch, po) }; }
+  }
+  redesenhar();
+}
+function soltar(x, y) {
+  if (!acao) return; const a = acao, q = s2w(x, y);
+  if (a.tipo === 'pan' && a.sempre) return;
+  if (modo === 'mover') {
+    if (a.tipo === 'pan' && !a.mov) { const c = cotaEm(x, y); if (c) { abrirCota(c); return; } sel = hit(q, penAtual ? 12 : 24); mudou(); return; }
+    if (a.tipo === 'vertice' || a.tipo === 'pilar' || a.tipo === 'porta') { if (!a.mov) undo.pop(); mudou(); return; }
+  } else if (modo === 'parede') {
+    if (drawing && drawing.hover) { const base = drawing.pts.length ? drawing.pts[drawing.pts.length - 1] : null; confirmarPonto(drawing.hover, base); }
+  } else if (modo === 'pilar') {
+    if (hoverPilar) { antes(); const p = { id: S.nextId++, c: hoverPilar, w: opc.pw, d: opc.pd, ang: 0, tipo: 'ALVENARIA' }; pav().pilares.push(p); sel = { kind: 'pilar', id: p.id }; hoverPilar = null; mudou(); }
+  } else if (modo === 'porta') {
+    if (hoverPorta) { antes(); const po = Object.assign({ id: S.nextId++, tipo: opc.ptipo }, hoverPorta.po); pav().portas.push(po); sel = { kind: 'porta', id: po.id }; hoverPorta = null; mudou(); }
+    else toast('Toque sobre uma parede (maior que a porta)');
+  } else if (modo === 'apagar') {
+    const h = hit(q, penAtual ? 14 : 26); hoverHit = null; if (h) { apagar(h); } else toast('Nada aqui');
+  }
+  redesenhar();
+}
+function confirmarPonto(p, base) {
+  if (!drawing) return;
+  const ps = drawing.pts;
+  if (base && G.len(base, p) < 1) { concluir(false); return; }                                  // tocar no mesmo ponto termina
+  if (ps.length >= 3 && G.len(ps[0], p) < 1) { concluir(true); return; }                         // tocar no primeiro fecha
+  ps.push([p[0], p[1]]); drawing.hover = null; redesenhar(); renderBar();
+}
+function concluir(fechado) {
+  if (!drawing) return;
+  if (drawing.pts.length >= 2) {
+    antes(); const ch = { id: S.nextId++, tipo: S.tipo, esp: S.esp, lado: S.lado, pts: drawing.pts, closed: !!fechado };
+    pav().chains.push(ch); sel = { kind: 'chain', id: ch.id, seg: 0 };
+  }
+  drawing = null; mudou();
+}
+function apagar(h) {
+  const pv = pav(); antes();
+  if (h.kind === 'porta') pv.portas = pv.portas.filter(p => p.id !== h.id);
+  else if (h.kind === 'pilar') pv.pilares = pv.pilares.filter(p => p.id !== h.id);
+  else removerSeg(pv, chainById(h.id), h.seg);
+  if (sel && sel.id === h.id) sel = null; mudou();
+}
+function removerSeg(pv, ch, k) {
+  const n = ch.pts.length, ant = pv.portas.filter(p => p.chain === ch.id);
+  pv.portas = pv.portas.filter(p => !(p.chain === ch.id && p.seg === k));
+  pv.chains = pv.chains.filter(c => c !== ch);
+  if (ch.closed) {
+    const novo = []; for (let i = 0; i < n; i++) novo.push(ch.pts[(k + 1 + i) % n]);
+    const c2 = Object.assign({}, ch, { pts: novo, closed: false }); pv.chains.push(c2);
+    ant.forEach(p => { if (p.seg !== k) p.seg = (p.seg - (k + 1) + n) % n; });
+    if (c2.pts.length < 2) pv.chains = pv.chains.filter(c => c !== c2);
+  } else {
+    const a = ch.pts.slice(0, k + 1), b = ch.pts.slice(k + 1);
+    if (a.length >= 2) pv.chains.push(Object.assign({}, ch, { pts: a }));
+    if (b.length >= 2) { const c2 = Object.assign({}, ch, { id: S.nextId++, pts: b }); pv.chains.push(c2); ant.forEach(p => { if (p.seg > k) { p.chain = c2.id; p.seg -= k + 1; } }); }
+    pv.portas = pv.portas.filter(p => p.chain !== ch.id || p.seg < a.length - 1);
+  }
+}
+
+// ---------------------------------------------------------------- barra de baixo
+function opts(lista, atual) { return lista.map(v => '<option' + (String(v[0]) === String(atual) ? ' selected' : '') + ' value="' + v[0] + '">' + v[1] + '</option>').join(''); }
+function renderBar() {
+  const b = $('#bar'); let h = '';
+  const tipoSel = (id, v) => '<label>Tipo<select id="' + id + '">' + opts([['ALVENARIA', 'Alvenaria'], ['DIVISORIA', 'Divisória']], v) + '</select></label>';
+  const gradeSel = '<label>Grade<select id="grade">' + opts([[0, 'Livre'], [10, '10 mm'], [50, '50 mm'], [100, '100 mm']], opc.grade) + '</select></label>';
+  if (modo === 'parede') {
+    h += tipoSel('wTipo', S.tipo) + '<label>Espessura<input id="wEsp" type="number" inputmode="numeric" value="' + S.esp + '"></label>';
+    h += '<button id="wLado">Espessura à ' + (S.lado > 0 ? 'direita' : 'esquerda') + '</button>';
+    h += '<button id="wOrtho" class="' + (opc.ortho ? 'on' : '') + '">Esquadro ' + (opc.ortho ? 'ligado' : 'livre') + '</button>' + gradeSel;
+    if (drawing && drawing.pts.length) {
+      h += '<label>Comprimento (mm)<input id="wCmp" type="number" inputmode="numeric" placeholder="digite"></label><button id="wCmpOk" class="pri">Pôr</button><button id="wFim" class="pri">Concluir</button><button id="wFecha">Fechar</button>';
+    } else h += '<span class="msg">Caneta: passe sem encostar para ver a medida e toque para marcar (botão da caneta + arrastar move a tela). Dedo: segure, arraste e solte.</span>';
+  } else if (modo === 'pilar') {
+    h += '<label>Largura<input id="pW" type="number" inputmode="numeric" value="' + opc.pw + '"></label><label>Profundidade<input id="pD" type="number" inputmode="numeric" value="' + opc.pd + '"></label>' + gradeSel + '<span class="msg">Toque onde fica o pilar.</span>';
+  } else if (modo === 'porta') {
+    h += '<label>Largura do vão<input id="oL" type="number" inputmode="numeric" value="' + opc.pl + '"></label><label>Tipo<select id="oTipo">' + opts([['CORTE', 'Recorta a parede'], ['VERGA', 'Parede sobre o vão']], opc.ptipo) + '</select></label><span class="msg">Toque sobre a parede.</span>';
+  } else if (modo === 'apagar') {
+    h += '<span class="msg">Toque no que quer apagar: parede (só o trecho tocado), pilar ou porta.</span>';
+  } else h += renderSel();
+  b.innerHTML = h;
+}
+function renderSel() {
+  if (!sel) return '<span class="msg">Toque na medida de uma parede para mudá-la; toque numa parede, pilar ou porta para editar. Arraste as bolinhas laranjas para mexer nos cantos. Dois dedos dão zoom; ou use + e −.</span>';
+  const pv = pav(); let h = '';
+  if (sel.kind === 'chain') {
+    const ch = chainById(sel.id); if (!ch) return '';
+    const k = sel.seg || 0, L = G.len(G.segA(ch, k), G.segB(ch, k));
+    h += '<label>Comprimento (mm)<input id="sLen" type="number" inputmode="numeric" value="' + Math.round(L * 10) / 10 + '"></label>';
+    h += '<label>Espessura<input id="sEsp" type="number" inputmode="numeric" value="' + ch.esp + '"></label>';
+    h += '<label>Tipo<select id="sTipo">' + opts([['ALVENARIA', 'Alvenaria'], ['DIVISORIA', 'Divisória']], ch.tipo) + '</select></label>';
+    h += '<button id="sVista" class="pri">Vista da parede</button><button id="sLado">Inverter lado</button><button id="sDel" class="bad">Apagar trecho</button><button id="sDelC" class="bad">Apagar cadeia</button>';
+  } else if (sel.kind === 'pilar') {
+    const p = pv.pilares.find(x => x.id === sel.id); if (!p) return '';
+    h += '<label>Largura<input id="kW" type="number" value="' + p.w + '"></label><label>Profundidade<input id="kD" type="number" value="' + p.d + '"></label><label>Ângulo (°)<input id="kA" type="number" value="' + (p.ang || 0) + '"></label>';
+    h += '<label>Tipo<select id="kTipo">' + opts([['ALVENARIA', 'Alvenaria'], ['DIVISORIA', 'Divisória']], p.tipo) + '</select></label><button id="kDel" class="bad">Apagar</button>';
+  } else if (sel.kind === 'porta') {
+    const p = pv.portas.find(x => x.id === sel.id); if (!p) return '';
+    h += '<label>Largura<input id="dL" type="number" value="' + p.larg + '"></label><label>Distância do início da parede<input id="dT" type="number" value="' + Math.round(p.t - p.larg / 2) + '"></label>';
+    h += '<label>Tipo<select id="dTipo">' + opts([['CORTE', 'Recorta a parede'], ['VERGA', 'Parede sobre o vão']], p.tipo) + '</select></label><button id="dDel" class="bad">Apagar</button>';
+  }
+  return h;
+}
+const bar = $('#bar');
+bar.addEventListener('click', (e) => {
+  const id = e.target.id; if (!id) return;
+  if (id === 'wLado') { S.lado = -S.lado; mudou(); }
+  else if (id === 'wOrtho') { opc.ortho = !opc.ortho; renderBar(); }
+  else if (id === 'wFim') concluir(false);
+  else if (id === 'wFecha') { if (drawing && drawing.pts.length >= 3) concluir(true); else toast('Precisa de pelo menos 3 pontos'); }
+  else if (id === 'wCmpOk') aplicarCmp();
+  else if (id === 'sVista') vistaDaSelecao();
+  else if (id === 'sLado') { const ch = chainById(sel.id); antes(); ch.lado = -ch.lado; mudou(); }
+  else if (id === 'sDel') { apagar({ kind: 'chain', id: sel.id, seg: sel.seg || 0 }); }
+  else if (id === 'sDelC') { antes(); const pv = pav(); pv.chains = pv.chains.filter(c => c.id !== sel.id); pv.portas = pv.portas.filter(p => p.chain !== sel.id); sel = null; mudou(); }
+  else if (id === 'kDel' || id === 'dDel') { apagar({ kind: sel.kind, id: sel.id }); }
+});
+bar.addEventListener('change', (e) => {
+  const id = e.target.id, v = e.target.value, n = parseFloat(v), pv = pav();
+  if (id === 'grade') { opc.grade = parseInt(v, 10); return; }
+  if (id === 'wTipo') { S.tipo = v; guardar(); return; }
+  if (id === 'wEsp') { if (n >= 20) { S.esp = n; guardar(); } return; }
+  if (id === 'pW') { if (n > 0) opc.pw = n; return; }
+  if (id === 'pD') { if (n > 0) opc.pd = n; return; }
+  if (id === 'oL') { if (n > 0) opc.pl = n; return; }
+  if (id === 'oTipo') { opc.ptipo = v; return; }
+  if (id === 'wCmp') return;
+  if (id[0] === 's' && sel && sel.kind === 'chain') {
+    const ch = chainById(sel.id); if (!ch) return; antes();
+    if (id === 'sEsp' && n >= 20) ch.esp = n;
+    else if (id === 'sTipo') ch.tipo = v;
+    else if (id === 'sLen' && n > 0) esticar(ch, sel.seg || 0, n);
+    mudou(); return;
+  }
+  if (id[0] === 'k' && sel && sel.kind === 'pilar') {
+    const p = pv.pilares.find(x => x.id === sel.id); if (!p) return; antes();
+    if (id === 'kW' && n > 0) p.w = n; else if (id === 'kD' && n > 0) p.d = n; else if (id === 'kA') p.ang = n || 0; else if (id === 'kTipo') p.tipo = v;
+    mudou(); return;
+  }
+  if (id[0] === 'd' && sel && sel.kind === 'porta') {
+    const p = pv.portas.find(x => x.id === sel.id); if (!p) return; antes(); const ch = chainById(p.chain);
+    const L = ch ? G.len(G.segA(ch, p.seg), G.segB(ch, p.seg)) : 1e9;
+    if (id === 'dL' && n > 0) { p.larg = Math.min(n, L); p.t = Math.max(p.larg / 2, Math.min(L - p.larg / 2, p.t)); }
+    else if (id === 'dT' && !isNaN(n)) p.t = Math.max(p.larg / 2, Math.min(L - p.larg / 2, n + p.larg / 2));
+    else if (id === 'dTipo') p.tipo = v;
+    mudou();
+  }
+});
+bar.addEventListener('keydown', (e) => { if (e.key === 'Enter') { if (e.target.id === 'wCmp') aplicarCmp(); else e.target.blur(); } });
+// muda a medida do trecho k: a ponta escolhida anda e tudo o que fica além dela (vértices de todas as paredes e pilares) anda junto na mesma direção,
+// como o Editor de planta do SolidWorks; assim uma sala retangular continua retangular.
+function esticar(ch, k, novo, moveInicio) {
+  const a = G.segA(ch, k), b = G.segB(ch, k), L = G.len(a, b); if (L < 1) return;
+  const fixo = (moveInicio ? b : a).slice(), movel = (moveInicio ? a : b).slice(), dl = novo - L;
+  const ux = (movel[0] - fixo[0]) / L, uy = (movel[1] - fixo[1]) / L, corte = L - 2, pv = pav();
+  const alem = (q) => (q[0] - fixo[0]) * ux + (q[1] - fixo[1]) * uy >= corte;
+  const lista = [];
+  pv.chains.forEach(c => c.pts.forEach(q => { if (alem(q)) lista.push(q); }));
+  pv.pilares.forEach(p => { if (alem(p.c)) lista.push(p.c); });
+  lista.forEach(q => { q[0] += ux * dl; q[1] += uy * dl; });
+  pv.portas.forEach(p => { const c = chainById(p.chain); if (!c || p.seg >= G.nseg(c)) return; const m = G.len(G.segA(c, p.seg), G.segB(c, p.seg)); p.t = Math.max(p.larg / 2, Math.min(m - p.larg / 2, p.t)); });
+}
+function cotaEm(x, y) { let best = null; cotasTela.forEach(c => { const d = Math.max(Math.abs(c.x - x) / 38, Math.abs(c.y - y) / 22); if (d <= 1 && (!best || d < best.d)) best = { c, d }; }); return best && best.c; }
+let cotaAtual = null;
+function abrirCota(c) {
+  const ch = chainById(c.id); if (!ch) return; cotaAtual = { id: c.id, k: c.k }; sel = { kind: 'chain', id: c.id, seg: c.k };
+  const L = G.len(G.segA(ch, c.k), G.segB(ch, c.k)), ed = $('#cotaEd'), w = $('#wrap').getBoundingClientRect();
+  ed.style.display = 'flex'; ed.style.left = Math.max(8, Math.min(w.width - 262, c.x - 125)) + 'px'; ed.style.top = Math.max(8, Math.min(w.height - 190, c.y + 20)) + 'px';
+  const i = $('#cotaIn'); i.value = Math.round(L * 10) / 10; redesenhar(); renderBar(); setTimeout(() => { i.focus(); i.select(); }, 30);
+}
+function fecharCota() { cotaAtual = null; $('#cotaEd').style.display = 'none'; }
+function aplicarCota(inicio) {
+  if (!cotaAtual) return; const n = parseFloat($('#cotaIn').value), ch = chainById(cotaAtual.id);
+  if (!ch || !(n > 0)) { toast('Digite uma medida maior que zero'); return; }
+  antes(); esticar(ch, cotaAtual.k, n, inicio); fecharCota(); mudou(); toast('Parede com ' + n + ' mm');
+}
+$('#cotaFim').addEventListener('click', () => aplicarCota(false)); $('#cotaIni').addEventListener('click', () => aplicarCota(true)); $('#cotaX').addEventListener('click', fecharCota);
+$('#cotaIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') aplicarCota(false); else if (e.key === 'Escape') fecharCota(); });
+function aplicarCmp() {
+  const n = parseFloat($('#wCmp').value); if (!(n > 0) || !drawing || !drawing.pts.length) return;
+  const base = drawing.pts[drawing.pts.length - 1]; let ux = 1, uy = 0;
+  if (drawing.hover) { const L = G.len(base, drawing.hover); if (L > 1) { ux = (drawing.hover[0] - base[0]) / L; uy = (drawing.hover[1] - base[1]) / L; } }
+  else if (drawing.dir) { ux = drawing.dir[0]; uy = drawing.dir[1]; }
+  drawing.dir = [ux, uy];
+  const p = [Math.round((base[0] + ux * n) * 10) / 10, Math.round((base[1] + uy * n) * 10) / 10];
+  drawing.pts.push(p); drawing.hover = null; renderBar(); redesenhar();
+  const e = $('#wCmp'); if (e) { e.value = ''; e.focus(); }
+}
+
+// ---------------------------------------------------------------- barra de cima
+document.querySelectorAll('[data-modo]').forEach(b => b.addEventListener('click', () => {
+  if (drawing && drawing.pts.length >= 2 && b.dataset.modo !== 'parede') concluir(false); else if (b.dataset.modo !== 'parede') drawing = null;
+  modo = b.dataset.modo; hoverPilar = hoverPorta = hoverHit = null;
+  document.querySelectorAll('[data-modo]').forEach(x => x.classList.toggle('on', x === b)); if (modo !== 'mover') sel = sel; renderBar(); redesenhar();
+}));
+$('#desfazer').addEventListener('click', desfazer);
+function desfazer() {
+  if (drawing && drawing.pts.length) { drawing.pts.pop(); if (!drawing.pts.length) drawing.hover = null; renderBar(); redesenhar(); return; }
+  if (!undo.length) { toast('Nada para desfazer'); return; }
+  S = JSON.parse(undo.pop()); sel = null; atualizarPavs(); mudou();
+}
+$('#ajustar').addEventListener('click', ajustar);
+$('#dedo').addEventListener('click', () => { opc.dedoMove = !opc.dedoMove; opc.dedoManual = true; atualizarDedo(); toast(opc.dedoMove ? 'Dedo só move a tela; a caneta desenha' : 'Dedo e caneta desenham'); });
+function zoomCentro(f) { const { w, h } = dim(), wx = (w / 2 - V.ox) / V.s, wy = (V.oy - h / 2) / V.s; V.s = Math.max(0.005, Math.min(5, V.s * f)); V.ox = w / 2 - wx * V.s; V.oy = h / 2 + wy * V.s; redesenhar(); }
+$('#zmais').addEventListener('click', () => zoomCentro(1.4)); $('#zmenos').addEventListener('click', () => zoomCentro(1 / 1.4));
+function atualizarPavs() { $('#pav').innerHTML = S.pavs.map((p, i) => '<option value="' + i + '"' + (i === S.pav ? ' selected' : '') + '>' + p.nome + '</option>').join(''); }
+$('#pav').addEventListener('change', (e) => { S.pav = parseInt(e.target.value, 10); sel = null; drawing = null; guardar(); renderBar(); redesenhar(); });
+$('#novoPav').addEventListener('click', () => { antes(); S.pavs.push({ nome: 'PAVIMENTO ' + (S.pavs.length + 1), amb: ['AMBIENTE'], chains: [], pilares: [], portas: [] }); S.pav = S.pavs.length - 1; sel = null; drawing = null; atualizarPavs(); mudou(); toast('Pavimento criado: ' + pav().nome); });
+
+const dlg = $('#dlgProjeto');
+$('#projeto').addEventListener('click', () => { $('#pNome').value = S.nome; $('#pPe').value = S.pe; $('#pPav').value = pav().nome; $('#pAmb').value = pav().amb.join(', '); $('#pClient').value = Drive.cfg().clientId || ''; $('#pExcluirPav').style.display = S.pavs.length > 1 ? '' : 'none'; dlg.showModal(); });
+$('#pOk').addEventListener('click', () => {
+  antes(); S.nome = $('#pNome').value.trim() || 'AMBIENTE'; const pe = parseFloat($('#pPe').value); if (pe > 500) S.pe = pe;
+  pav().nome = ($('#pPav').value.trim() || 'TÉRREO').toUpperCase(); pav().amb = $('#pAmb').value.split(',').map(s => s.trim()).filter(Boolean);
+  const cid = $('#pClient').value.trim(); if (cid !== (Drive.cfg().clientId || '')) { Drive.gravar({ clientId: cid }); Drive.esquecer(); }
+  dlg.close(); atualizarPavs(); mudou();
+});
+$('#pExcluirPav').addEventListener('click', () => { if (!confirm('Excluir o pavimento ' + pav().nome + ' com tudo o que tem nele?')) return; antes(); S.pavs.splice(S.pav, 1); S.pav = Math.max(0, S.pav - 1); sel = null; dlg.close(); atualizarPavs(); mudou(); });
+$('#pNovo').addEventListener('click', () => { if (!confirm('Começar uma planta nova? A atual será apagada daqui (salve antes se quiser guardar).')) return; antes(); S = novoEstado(); sel = null; drawing = null; dlg.close(); atualizarPavs(); mudou(); ajustar(); });
+
+// ---------------------------------------------------------------- arquivos
+function nomeArq() { return (S.nome || 'planta').trim().replace(/[^\p{L}\p{N}\-]+/gu, '_') + '.planta-tablet.json'; }
+async function salvar() {
+  if (drawing && drawing.pts.length >= 2) concluir(false);
+  const vazio = S.pavs.every(p => !p.chains.length && !p.pilares.length);
+  if (vazio) { toast('A planta está vazia'); return; }
+  const txt = JSON.stringify(G.exportar(S)), nome = nomeArq();
+  if (Drive.ativo()) { try { toast('Salvando no Drive…', 4000); const r = await Drive.salvar(nome, txt); toast('Drive ' + r + ': PROJETOS SALVOS / ' + nome, 3500); return; } catch (e) { toast('Drive falhou (' + e.message + '). Usando o menu Compartilhar.', 5000); } }
+  for (const tipo of ['application/json', 'text/plain']) {
+    try {
+      const f = new File([txt], nome, { type: tipo });
+      if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: nome }); toast('Enviado: ' + nome); return; }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+  toast('Baixado: ' + nome + ' (pasta Downloads)', 3500);
+}
+$('#salvar').addEventListener('click', salvar);
+$('#driveAbrir').addEventListener('click', async () => {
+  try {
+    if (!Drive.ativo()) { toast('Configure o Drive em Projeto primeiro', 3000); return; }
+    toast('Buscando no Drive…', 4000); const l = await Drive.listar(), el = $('#driveLista');
+    el.innerHTML = l.length ? l.map(f => '<div data-id="' + f.id + '" style="padding:12px 8px;border-bottom:1px solid #e5e7eb"><b>' + f.name.replace('.planta-tablet.json', '') + '</b><br><small style="color:#6b7280">' + new Date(f.modifiedTime).toLocaleString('pt-BR') + '</small></div>').join('') : 'Nenhum projeto salvo ainda.';
+    $('#dlgDrive').showModal();
+  } catch (e) { toast(e.message, 4500); }
+});
+$('#driveFecha').addEventListener('click', () => $('#dlgDrive').close());
+$('#driveLista').addEventListener('click', async (e) => {
+  const d = e.target.closest('[data-id]'); if (!d) return;
+  try { const j = JSON.parse(await Drive.baixar(d.dataset.id)); if (!j.app || !j.app.estado) throw new Error('Arquivo sem dados de edição'); antes(); S = j.app.estado; sel = null; drawing = null; $('#dlgDrive').close(); atualizarPavs(); mudou(); ajustar(); toast('Aberto do Drive'); } catch (err) { toast('Não consegui abrir: ' + err.message, 4000); }
+});
+$('#abrir').addEventListener('click', () => $('#arq').click());
+$('#arq').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const j = JSON.parse(await f.text());
+    if (!j.app || !j.app.estado) throw new Error('Este arquivo não tem os dados de edição.');
+    antes(); S = j.app.estado; sel = null; drawing = null; atualizarPavs(); mudou(); ajustar(); toast('Aberto: ' + f.name);
+  } catch (err) { toast('Não consegui abrir: ' + err.message, 3500); }
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); desfazer(); }
+  else if (e.key === 'Escape') { drawing = null; hoverPilar = hoverPorta = null; renderBar(); redesenhar(); }
+  else if (e.key === 'Enter' && drawing) concluir(false);
+  else if ((e.key === 'Delete' || e.key === 'Backspace') && sel) apagar(sel.kind === 'chain' ? { kind: 'chain', id: sel.id, seg: sel.seg || 0 } : sel);
+});
+window.addEventListener('resize', () => { dim(); redesenhar(); });
+
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+window.__app = { setTela, get S() { return S; }, set S(v) { S = v; }, ajustar, redesenhar, G };   // para testes
+$('#ver').textContent = VERSAO_APP; atualizarPavs(); atualizarDedo(); dim(); renderBar(); setTimeout(() => { if (pav().chains.length || pav().pilares.length) ajustar(); else redesenhar(); }, 0);
+</script>
+</body>
+</html>

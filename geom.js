@@ -1,0 +1,118 @@
+// Geometria da planta do tablet (mm, Y para cima). Sem DOM: roda no navegador e no Node (teste).
+// Convenção igual à Planta do DWG do suplemento: cada parede é um polígono [ponto de dentro A, dentro B, fora B, fora A].
+// lado = +1: a espessura fica à DIREITA do sentido de desenho (contorno anti-horário = parede para fora); -1 = à esquerda.
+(function (root) {
+  'use strict';
+  var G = {};
+
+  function offLine(a, b, t) {
+    var dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
+    var nx = dy / L, ny = -dx / L;
+    return [[a[0] + nx * t, a[1] + ny * t], [b[0] + nx * t, b[1] + ny * t]];
+  }
+  function cross(l1, l2) {
+    var x1 = l1[0][0], y1 = l1[0][1], x2 = l1[1][0], y2 = l1[1][1];
+    var x3 = l2[0][0], y3 = l2[0][1], x4 = l2[1][0], y4 = l2[1][1];
+    var den = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
+    if (Math.abs(den) < 1e-9) return null;
+    var u = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / den;
+    return [x1 + u * (x2 - x1), y1 + u * (y2 - y1)];
+  }
+  function len(a, b) { return Math.hypot(b[0] - a[0], b[1] - a[1]); }
+  function nseg(ch) { var n = ch.pts.length; return ch.closed ? n : n - 1; }
+  function segA(ch, k) { return ch.pts[k]; }
+  function segB(ch, k) { return ch.pts[(k + 1) % ch.pts.length]; }
+
+  // ponto de fora no vértice i (esquadria de 45° com o vizinho; só um lado = deslocamento simples)
+  function extPoint(ch, i) {
+    var n = ch.pts.length, m = nseg(ch), t = ch.esp * ch.lado;
+    var kp = ch.closed ? (i - 1 + n) % n : i - 1;     // segmento que chega
+    var kn = i;                                       // segmento que sai
+    var temP = kp >= 0 && kp < m && len(segA(ch, kp), segB(ch, kp)) > 1;
+    var temN = kn < m && len(segA(ch, kn), segB(ch, kn)) > 1;
+    var P = ch.pts[i];
+    if (temP && temN) {
+      var lp = offLine(segA(ch, kp), segB(ch, kp), t), ln = offLine(segA(ch, kn), segB(ch, kn), t);
+      var x = cross(lp, ln);
+      if (x && Math.hypot(x[0] - P[0], x[1] - P[1]) <= Math.abs(t) * 4) return x;   // ângulo muito fechado: sem esquadria
+      return ln[0];
+    }
+    if (temN) return offLine(segA(ch, kn), segB(ch, kn), t)[0];
+    if (temP) return offLine(segA(ch, kp), segB(ch, kp), t)[1];
+    return [P[0], P[1]];
+  }
+  // polígonos das paredes de uma cadeia: [{k, pts}] (segmentos de comprimento ~0 ficam de fora)
+  G.chainPolys = function (ch) {
+    var out = [], m = nseg(ch), n = ch.pts.length;
+    for (var k = 0; k < m; k++) {
+      var a = segA(ch, k), b = segB(ch, k);
+      if (len(a, b) <= 1) continue;
+      var ia = k, ib = (k + 1) % n;
+      out.push({ k: k, pts: [[a[0], a[1]], [b[0], b[1]], extPoint(ch, ib), extPoint(ch, ia)] });
+    }
+    return out;
+  };
+  // vão de porta sobre o segmento seg da cadeia, a t mm do início do segmento
+  G.portaPoly = function (ch, po) {
+    var m = nseg(ch); if (po.seg < 0 || po.seg >= m) return null;
+    var a = segA(ch, po.seg), b = segB(ch, po.seg), L = len(a, b); if (L <= 1) return null;
+    var ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, nx = uy * ch.lado, ny = -ux * ch.lado;
+    var h = po.larg / 2, c = [a[0] + ux * po.t, a[1] + uy * po.t], e = ch.esp;
+    return [[c[0] - ux * h, c[1] - uy * h], [c[0] + ux * h, c[1] + uy * h],
+            [c[0] + ux * h + nx * e, c[1] + uy * h + ny * e], [c[0] - ux * h + nx * e, c[1] - uy * h + ny * e]];
+  };
+  G.pilarPoly = function (p) {
+    var r = (p.ang || 0) * Math.PI / 180, c = Math.cos(r), s = Math.sin(r), hw = p.w / 2, hd = p.d / 2;
+    return [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(function (q) { return [p.c[0] + q[0] * c - q[1] * s, p.c[1] + q[0] * s + q[1] * c]; });
+  };
+  G.len = len; G.nseg = nseg; G.segA = segA; G.segB = segB;
+
+  // ---- vista de parede: quadro de referência de um trecho (igual à Vista de parede do suplemento)
+  // xv = distância a partir da ESQUERDA de quem olha a parede de dentro da sala; d = profundidade a partir da face de dentro (para dentro da sala).
+  G.segFrame = function (ch, k) {
+    var a = segA(ch, k), b = segB(ch, k), L = len(a, b), ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
+    return { a: a, b: b, L: L, ux: ux, uy: uy, nx: uy * ch.lado, ny: -ux * ch.lado, lado: ch.lado, esp: ch.esp };
+  };
+  G.paraMundo = function (F, xv, d) {
+    var t = F.lado > 0 ? F.L - xv : xv;
+    return [F.a[0] + F.ux * t - F.nx * d, F.a[1] + F.uy * t - F.ny * d];
+  };
+  G.itemPoly = function (F, it) {
+    var p = it.tipo === 'PTO' ? 40 : it.p;
+    return [G.paraMundo(F, it.x, 0), G.paraMundo(F, it.x + it.w, 0), G.paraMundo(F, it.x + it.w, p), G.paraMundo(F, it.x, p)];
+  };
+  G.xvPorta = function (F, po) { var c = F.lado > 0 ? F.L - po.t : po.t; return [c - po.larg / 2, c + po.larg / 2]; };
+
+  function r1(q) { return [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]; }
+
+  // arquivo que o suplemento lê (Planta do DWG > Planta do tablet) + o estado inteiro do app para continuar a editar
+  G.exportar = function (S) {
+    return {
+      formato: 'planta-tablet', versao: 1, nome: S.nome, unidade: 'mm', peDireito: S.pe, alturaPorta: S.ph || 2100, laje: S.laje || 20,
+      pavimentos: S.pavs.map(function (pv) {
+        var paredes = [], portas = [];
+        pv.chains.forEach(function (ch) {
+          G.chainPolys(ch).forEach(function (pg) { paredes.push({ tipo: ch.tipo, cad: 1000 + ch.id, pts: pg.pts.map(r1) }); });
+        });
+        pv.pilares.forEach(function (p) { paredes.push({ tipo: p.tipo || 'ALVENARIA', cad: 1000 + p.id, pts: G.pilarPoly(p).map(r1) }); });
+        pv.portas.forEach(function (po) {
+          var ch = pv.chains.filter(function (c) { return c.id === po.chain; })[0]; if (!ch) return;
+          var pg = G.portaPoly(ch, po); if (!pg) return;
+          portas.push({ tipo: po.tipo, larg: po.larg, esp: ch.esp, pts: pg.map(r1) });
+        });
+        var modulos = [];
+        Object.keys(pv.vistas || {}).forEach(function (key) {
+          var pr = key.split(':'), ch = pv.chains.filter(function (c) { return c.id === +pr[0]; })[0]; if (!ch || +pr[1] >= nseg(ch)) return;
+          var F = G.segFrame(ch, +pr[1]);
+          (pv.vistas[key].itens || []).forEach(function (it) {
+            modulos.push({ tipo: it.tipo, sub: it.sub || null, nome: it.nome, larg: it.w, alt: it.h, prof: it.tipo === 'PTO' ? 0 : it.p, z: it.z, portas: it.np || 0, parede: { cad: 1000 + ch.id, trecho: +pr[1], x: it.x }, pts: G.itemPoly(F, it).map(r1) });
+          });
+        });
+        return { nome: pv.nome, ambientes: pv.amb, paredes: paredes, portas: portas, modulos: modulos };
+      }),
+      app: { versao: 1, estado: S }
+    };
+  };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = G; else root.G = G;
+})(typeof window !== 'undefined' ? window : this);

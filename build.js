@@ -1,0 +1,11 @@
+// Junta index.html + geom.js + vistas.js num arquivo só (planta-tablet.html): dá para copiar para o tablet e abrir no Chrome sem hospedar nada.
+const fs = require('fs');
+let h = fs.readFileSync('index.html', 'utf8');
+const inline = (nome) => '<script>\n' + fs.readFileSync(nome, 'utf8') + '\n</script>';
+h = h.replace('<script src="geom.js"></script>', () => inline('geom.js'))
+     .replace('<script src="vistas.js"></script>', () => inline('vistas.js'))
+     .replace('<script src="drive.js"></script>', () => inline('drive.js'))
+     .replace('<link rel="manifest" href="manifest.webmanifest">\n', '')
+     .replace('<link rel="icon" href="icon-192.png">\n', '');
+fs.writeFileSync('planta-tablet.html', h);
+console.log('planta-tablet.html', h.length, 'bytes');

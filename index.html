@@ -89,7 +89,7 @@
   <label>Pé-direito (mm)</label><input id="pPe" type="number" inputmode="numeric">
   <label>Nome do pavimento</label><input id="pPav">
   <label>Ambientes deste pavimento (separe por vírgula)</label><input id="pAmb">
-  <label>Google Drive: ID do cliente OAuth (salva em PLANTA TABLET &gt; PROJETOS SALVOS)</label><input id="pClient" placeholder="xxxx.apps.googleusercontent.com" autocapitalize="off" spellcheck="false">
+  <label>Google Drive: ID do cliente OAuth (salva em PLANTA TABLET &gt; PROJETOS SALVOS)</label><input id="pClient" style="font-size:13px" placeholder="xxxx.apps.googleusercontent.com" autocapitalize="off" spellcheck="false">
   <div class="acoes">
     <button class="bad" id="pExcluirPav" type="button">Excluir pavimento</button>
     <button id="pNovo" type="button">Nova planta</button>
@@ -105,7 +105,7 @@
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.4 · salva no Drive (PROJETOS SALVOS) · 21/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.5 · salva no Drive (PROJETOS SALVOS) · 21/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -583,7 +583,8 @@ $('#projeto').addEventListener('click', () => { $('#pNome').value = S.nome; $('#
 $('#pOk').addEventListener('click', () => {
   antes(); S.nome = $('#pNome').value.trim() || 'AMBIENTE'; const pe = parseFloat($('#pPe').value); if (pe > 500) S.pe = pe;
   pav().nome = ($('#pPav').value.trim() || 'TÉRREO').toUpperCase(); pav().amb = $('#pAmb').value.split(',').map(s => s.trim()).filter(Boolean);
-  const cid = $('#pClient').value.trim(); if (cid !== (Drive.cfg().clientId || '')) { Drive.gravar({ clientId: cid }); Drive.esquecer(); }
+  const cid = $('#pClient').value.replace(/[^!-~]/g, '');   // tira espaços e caracteres invisíveis da colagem
+  if (cid && !/^d+-[a-z0-9]+.apps.googleusercontent.com$/.test(cid)) { toast('ID do cliente com formato estranho (' + cid.length + ' letras). Confira se copiou inteiro.', 6000); return; } if (cid !== (Drive.cfg().clientId || '')) { Drive.gravar({ clientId: cid }); Drive.esquecer(); }
   dlg.close(); atualizarPavs(); mudou();
 });
 $('#pExcluirPav').addEventListener('click', () => { if (!confirm('Excluir o pavimento ' + pav().nome + ' com tudo o que tem nele?')) return; antes(); S.pavs.splice(S.pav, 1); S.pav = Math.max(0, S.pav - 1); sel = null; dlg.close(); atualizarPavs(); mudou(); });

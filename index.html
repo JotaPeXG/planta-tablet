@@ -105,7 +105,7 @@
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.5 · salva no Drive (PROJETOS SALVOS) · 21/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.6 · salva no Drive (PROJETOS SALVOS) · 21/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -584,7 +584,7 @@ $('#pOk').addEventListener('click', () => {
   antes(); S.nome = $('#pNome').value.trim() || 'AMBIENTE'; const pe = parseFloat($('#pPe').value); if (pe > 500) S.pe = pe;
   pav().nome = ($('#pPav').value.trim() || 'TÉRREO').toUpperCase(); pav().amb = $('#pAmb').value.split(',').map(s => s.trim()).filter(Boolean);
   const cid = $('#pClient').value.replace(/[^!-~]/g, '');   // tira espaços e caracteres invisíveis da colagem
-  if (cid && !/^d+-[a-z0-9]+.apps.googleusercontent.com$/.test(cid)) { toast('ID do cliente com formato estranho (' + cid.length + ' letras). Confira se copiou inteiro.', 6000); return; } if (cid !== (Drive.cfg().clientId || '')) { Drive.gravar({ clientId: cid }); Drive.esquecer(); }
+  if (cid && !/^[0-9]+-[a-z0-9]+[.]apps[.]googleusercontent[.]com$/.test(cid)) { toast('ID do cliente com formato estranho (' + cid.length + ' letras). Confira se copiou inteiro.', 6000); return; } if (cid !== (Drive.cfg().clientId || '')) { Drive.gravar({ clientId: cid }); Drive.esquecer(); }
   dlg.close(); atualizarPavs(); mudou();
 });
 $('#pExcluirPav').addEventListener('click', () => { if (!confirm('Excluir o pavimento ' + pav().nome + ' com tudo o que tem nele?')) return; antes(); S.pavs.splice(S.pav, 1); S.pav = Math.max(0, S.pav - 1); sel = null; dlg.close(); atualizarPavs(); mudou(); });

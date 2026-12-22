@@ -640,8 +640,15 @@ function cortarPrisma(A, B, c, UV) {
   const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length, cz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
   return pts.sort((p, q) => Math.atan2(p[1] - cz, p[0] - cx) - Math.atan2(q[1] - cz, q[0] - cx));
 }
+// contorno convexo de pontos [u,z] (vista de uma peça que fica atrás do plano do corte)
+function casco(pts) {
+  const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), x = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], hi = [];
+  p.forEach(q => { while (lo.length >= 2 && x(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); });
+  for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (hi.length >= 2 && x(hi[hi.length - 2], hi[hi.length - 1], q) <= 0) hi.pop(); hi.push(q); }
+  return lo.slice(0, -1).concat(hi.slice(0, -1));
+}
 function fatias(pv, eixo, c) {
-  const UV = uvDe(eixo), pe = S.pe, ph = Math.min(PH(), pe), R = { cut: [], atras: [], mods: [], modsAtras: [], pedra: [] };
+  const UV = uvDe(eixo), pe = S.pe, ph = Math.min(PH(), pe), R = { cut: [], atras: [], mods: [], modsAtras: [], pedra: [], pedraAtras: [], cotasB: [] };
   pv.chains.forEach(ch => G.chainPolys(ch).forEach(pg => {
     const iv = interv(pg.pts, c, UV), cor = ch.tipo === 'DIVISORIA' ? 'div' : 'alv';
     if (!iv) { const at = atras(pg.pts, c, UV); if (at) R.atras.push({ u0: at[0], u1: at[1], z0: 0, z1: pe }); return; }
@@ -659,14 +666,21 @@ function fatias(pv, eixo, c) {
     const F = G.segFrame(ch, +pr[1], (pv.vistas[key] || {}).inv);
     (pv.vistas[key].itens || []).forEach(it => {
       if (it.tipo === 'PTO') return; const pg = G.itemPoly(F, it), iv = interv(pg, c, UV);
-      if (iv && it.tipo === 'BANCADA') {   // a pedra é cortada peça por peça (tampo, borda, rodabanca, cuba), com a mesma geometria da bancada
+      if (it.tipo === 'BANCADA') {   // pedra peça por peça: cortada = seção com hachura; atrás do plano = vista (contorno real); na frente do plano = não aparece
         const lv = ladosLivres(pv.vistas[key], F, it), top = it.z + it.h, W = (x, y, z) => { const m = G.paraMundo(F, it.x + x, -y); return [m[0], m[1], top + z]; };
+        let corta = false, ve = false;
         pecasBancada(it, lv[0], lv[1]).forEach(pc => {
           let A, B;
           if (pc.perfil) { const f = (a) => pc.perfil.map(q => pc.eixo === 'X' ? W(a, q[0], q[1]) : W(q[0], a, q[1])); A = f(pc.a0); B = f(pc.a1); }
           else { const ring = (z) => [[pc.x0, pc.y0], [pc.x1, pc.y0], [pc.x1, pc.y1], [pc.x0, pc.y1]].map(q => W(q[0], q[1], z)); A = ring(pc.z0); B = ring(pc.z1); }
-          const poly = cortarPrisma(A, B, c, UV); if (poly) R.pedra.push({ poly: poly, cor: pc.cor, aco: pc.cor === ACO, br: it.pedra === 'BRANCA' });
+          const P = A.concat(B), vs = P.map(p => UV(p)[1]), vmin = Math.min(...vs), vmax = Math.max(...vs), base = { cor: pc.cor, aco: pc.cor === ACO, br: it.pedra === 'BRANCA' };
+          if (vmin > c) { R.pedraAtras.push(Object.assign({ poly: casco(P.map(p => [UV(p)[0], p[2]])), dist: vmin }, base)); ve = true; }
+          else if (vmax > c) { const poly = cortarPrisma(A, B, c, UV); if (poly) { R.pedra.push(Object.assign({ poly: poly }, base)); corta = true; } }
         });
+        // cotas da bancada no corte: largura geral quando ela aparece de frente; profundidade quando o corte a atravessa
+        const gv = UV([F.gx, F.gy]), rv = UV([F.rx, F.ry]), zt = top + (it.espelho || 0), ref = (f) => { antes(); f(); ajustarCuba(it); guardar(); desenharCortes(); };   // antes() guarda o estado para o Desfazer ANTES de mudar
+        if ((corta || ve) && Math.abs(gv[1]) < 0.02) { const u0 = UV(G.paraMundo(F, it.x, 0))[0], u1 = UV(G.paraMundo(F, it.x + it.w, 0))[0]; R.cotasB.push({ u0: Math.min(u0, u1), u1: Math.max(u0, u1), z: zt, val: it.w, tit: 'Largura geral da bancada (mm)', cb: (n) => { if (n >= 100) ref(() => { it.w = n; }); } }); }
+        if (corta && Math.abs(rv[1]) < 0.02) { const xm = it.x + it.w / 2, u0 = UV(G.paraMundo(F, xm, 0))[0], u1 = UV(G.paraMundo(F, xm, it.p))[0]; R.cotasB.push({ u0: Math.min(u0, u1), u1: Math.max(u0, u1), z: zt, val: it.p, tit: 'Profundidade da bancada (mm)', cb: (n) => { if (n >= 100) ref(() => { it.p = n; }); } }); }
       } else if (iv) R.mods.push({ u0: iv[0], u1: iv[1], z0: it.z, z1: it.z + it.h, t: it.tipo }); else { const at = atras(pg, c, UV); if (at) R.modsAtras.push({ u0: at[0], u1: at[1], z0: it.z, z1: it.z + it.h, t: it.tipo }); }
     });
   });
@@ -725,12 +739,18 @@ function desenharCortes() {
     // o que fica atrás do plano
     r.atras.forEach(a => { d.fillStyle = '#eef0f3'; d.fillRect(X(a.u0), Y(z0 + a.z1), (a.u1 - a.u0) * s, (a.z1 - a.z0) * s); d.strokeStyle = '#cbd5e1'; d.strokeRect(X(a.u0), Y(z0 + a.z1), (a.u1 - a.u0) * s, (a.z1 - a.z0) * s); });
     r.modsAtras.forEach(a => { d.fillStyle = '#ffedd5'; d.fillRect(X(a.u0), Y(z0 + a.z1), (a.u1 - a.u0) * s, (a.z1 - a.z0) * s); d.strokeStyle = '#fdba74'; d.strokeRect(X(a.u0), Y(z0 + a.z1), (a.u1 - a.u0) * s, (a.z1 - a.z0) * s); });
+    r.pedraAtras.sort((a, b) => b.dist - a.dist).forEach(a => {
+      d.beginPath(); a.poly.forEach((p, i) => i ? d.lineTo(X(p[0]), Y(z0 + p[1])) : d.moveTo(X(p[0]), Y(z0 + p[1]))); d.closePath();
+      d.fillStyle = a.cor; d.fill(); if (!a.aco) { d.fillStyle = d.createPattern(texPedra(a.br ? 'BRANCA' : 'ESCURA'), 'repeat'); d.fill(); }
+      d.strokeStyle = a.br || a.aco ? '#6b7280' : '#9ca3af'; d.lineWidth = 1; d.stroke();
+    });
     r.cut.forEach(a => { d.fillStyle = a.k === 'div' ? '#60a5fa' : (a.k === 'pil' ? '#374151' : '#4b5563'); d.fillRect(X(a.u0), Y(z0 + a.z1), Math.max(1.5, (a.u1 - a.u0) * s), (a.z1 - a.z0) * s); });
     r.mods.forEach(a => { d.fillStyle = a.t === 'BANCADA' ? '#d6d3d1' : '#fdba74'; d.fillRect(X(a.u0), Y(z0 + a.z1), (a.u1 - a.u0) * s, Math.max(2, (a.z1 - a.z0) * s)); d.fillStyle = pat; d.fillRect(X(a.u0), Y(z0 + a.z1), (a.u1 - a.u0) * s, Math.max(2, (a.z1 - a.z0) * s)); d.strokeStyle = '#9a3412'; d.lineWidth = 1.5; d.strokeRect(X(a.u0), Y(z0 + a.z1), (a.u1 - a.u0) * s, Math.max(2, (a.z1 - a.z0) * s)); });
     r.pedra.forEach(a => {
       d.beginPath(); a.poly.forEach((p, i) => i ? d.lineTo(X(p[0]), Y(z0 + p[1])) : d.moveTo(X(p[0]), Y(z0 + p[1]))); d.closePath();
       d.fillStyle = a.cor; d.fill(); d.fillStyle = a.aco ? patPiso : (a.br ? patPB : patPE); d.fill(); d.strokeStyle = '#111827'; d.lineWidth = 1.2; d.stroke();
     });
+    r.cotasB.forEach(b => cotaH(d, X(b.u0), X(b.u1), Y(z0 + b.z) - 22, Math.round(b.val), '#ea580c', CT.cotas, b.cb, b.tit));
     d.fillStyle = '#2563eb'; d.font = '600 14px system-ui'; d.textAlign = 'left'; d.fillText(f.pv.nome, X(umin), Y(z0 + S.pe) - 10);
     // cotas verticais azuis
     const xr = X(umax) + 36, pe = S.pe, laje = LAJE();

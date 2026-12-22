@@ -95,6 +95,14 @@
   };
   G.xvPorta = function (F, po) { var c = (F.a[0] + F.ux * po.t - F.P0[0]) * F.gx + (F.a[1] + F.uy * po.t - F.P0[1]) * F.gy; return [c - po.larg / 2, c + po.larg / 2]; };
 
+  // face da parede que dá para a SALA (é a medida certa da parede): se a espessura foi desenhada para dentro do contorno, é a linha deslocada (pontos de fora com esquadria); senão, a própria linha dos pontos
+  G.faceSeg = function (ch, k) {
+    var a = segA(ch, k), b = segB(ch, k);
+    if (!G.ladoAuto(ch)) return { a: a, b: b, L: len(a, b), dir: -ch.lado };
+    var n = ch.pts.length, A = extPoint(ch, k), B = extPoint(ch, (k + 1) % n);
+    return { a: A, b: B, L: len(A, B), dir: ch.lado };
+  };
+
   function r1(q) { return [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]; }
 
   // arquivo que o suplemento lê (Planta do DWG > Planta do tablet) + o estado inteiro do app para continuar a editar

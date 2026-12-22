@@ -115,7 +115,7 @@
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.26 · textura de pedra (granito preto, mármore branco) · 22/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.27 · medida interna da parede, pilar com alças e cotas até a parede · 22/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -244,6 +244,7 @@ function desenhar() {
   if (hoverPorta) { poli(hoverPorta.pg, 'rgba(245,158,11,.5)', '#f59e0b'); }
   // alças da seleção
   if (sel && sel.kind === 'chain') { const ch = chainById(sel.id); if (ch) ch.pts.forEach(p => ponto(w2s(p), '#f59e0b', 9)); }
+  if (sel && sel.kind === 'pilar' && modo === 'mover') { const p = pav().pilares.find(z => z.id === sel.id); if (p) pilarLados(p).forEach(l => ponto(w2s(l.mid), '#f59e0b', 8)); }   // alças: arraste uma lateral para mudar o tamanho
 }
 function guias(s, w, h) { ctx.save(); ctx.strokeStyle = 'rgba(37,99,235,.28)'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, s[1]); ctx.lineTo(w, s[1]); ctx.moveTo(s[0], 0); ctx.lineTo(s[0], h); ctx.stroke(); ctx.restore(); }
 function realce(hh) {
@@ -289,21 +290,33 @@ function camada(pv, fantasma) {
     ctx.save(); ctx.strokeStyle = jan ? '#0891b2' : '#2563eb'; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.restore();
     if (!fantasma && G.len(pg[0], pg[1]) * V.s > 30) { rotulo(m, Math.round(po.larg), false, true); cotasTela.push({ kind: 'porta', campo: 'larg', id: po.id, x: m[0], y: m[1] }); }
     if (!fantasma) {
-      const a0 = G.segA(ch, po.seg), b0 = G.segB(ch, po.seg), L0 = G.len(a0, b0), ux = (b0[0] - a0[0]) / L0, uy = (b0[1] - a0[1]) / L0, e0 = po.t - po.larg / 2, e1 = L0 - (po.t + po.larg / 2), fim = e1 < e0, d = Math.max(0, fim ? e1 : e0);
-      const P0 = fim ? b0 : a0, P1 = fim ? [a0[0] + ux * (po.t + po.larg / 2), a0[1] + uy * (po.t + po.larg / 2)] : [a0[0] + ux * e0, a0[1] + uy * e0];
-      const nx = uy * -ch.lado, ny = -ux * -ch.lado, o = [nx * 26, -ny * 26], s0 = w2s(P0), s1 = w2s(P1);
+      const a0 = G.segA(ch, po.seg), b0 = G.segB(ch, po.seg), L0 = G.len(a0, b0), ux = (b0[0] - a0[0]) / L0, uy = (b0[1] - a0[1]) / L0, r0 = po.t - po.larg / 2, [of0, of1] = offFace(ch, po.seg), e0 = r0 - of0, e1 = L0 - (po.t + po.larg / 2) - of1, fim = e1 < e0, d = Math.max(0, fim ? e1 : e0);
+      const P0 = fim ? [b0[0] - ux * of1, b0[1] - uy * of1] : [a0[0] + ux * of0, a0[1] + uy * of0], P1 = fim ? [a0[0] + ux * (po.t + po.larg / 2), a0[1] + uy * (po.t + po.larg / 2)] : [a0[0] + ux * r0, a0[1] + uy * r0];
+      const sgn = G.faceSeg(ch, po.seg).dir, nx = uy * sgn, ny = -ux * sgn, o = [nx * 26, -ny * 26], s0 = w2s(P0), s1 = w2s(P1);
       if (d * V.s > 24) {
         const A = [s0[0] + o[0], s0[1] + o[1]], B = [s1[0] + o[0], s1[1] + o[1]], tk = [nx * 6, -ny * 6];
         ctx.save(); ctx.strokeStyle = '#ea580c'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]);
         [A, B].forEach(p => { ctx.moveTo(p[0] - tk[0], p[1] - tk[1]); ctx.lineTo(p[0] + tk[0], p[1] + tk[1]); }); ctx.stroke(); ctx.restore();
-        const mm = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]; rotulo(mm, String(Math.round(d)), false, true); cotasTela.push({ kind: 'porta', campo: 'pos', id: po.id, x: mm[0], y: mm[1], val: d, fim: fim });
+        const mm = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]; rotulo(mm, String(Math.round(d)), false, true); cotasTela.push({ kind: 'porta', campo: 'pos', id: po.id, x: mm[0], y: mm[1], val: d, fim: fim, off: fim ? of1 : of0 });
       }
     }
   });
+  if (!fantasma && sel && sel.kind === 'pilar') {
+    const p = pv.pilares.find(z => z.id === sel.id);
+    if (p) {
+      pilarLados(p).forEach(l => {
+        if (l.dist == null || l.dist < 0.5) return; const A = w2s(l.mid), B = w2s([l.mid[0] + l.dir[0] * l.dist, l.mid[1] + l.dir[1] * l.dist]), m = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], dx = B[0] - A[0], dy = B[1] - A[1], Ls = Math.hypot(dx, dy) || 1, tk = [-dy / Ls * 6, dx / Ls * 6];
+        ctx.save(); ctx.strokeStyle = '#ea580c'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); [A, B].forEach(q => { ctx.moveTo(q[0] - tk[0], q[1] - tk[1]); ctx.lineTo(q[0] + tk[0], q[1] + tk[1]); }); ctx.stroke(); ctx.restore();
+        rotulo(m, String(Math.round(l.dist)), false, true); cotasTela.push({ kind: 'pilar', campo: 'pos', id: p.id, lado: l.k, val: l.dist, x: m[0], y: m[1] });
+      });
+      const s0 = w2s(p.c); rotulo([s0[0], s0[1] - 11], 'L ' + Math.round(p.w), true, true); rotulo([s0[0], s0[1] + 11], 'P ' + Math.round(p.d), true, true);
+      cotasTela.push({ kind: 'pilar', campo: 'w', id: p.id, x: s0[0], y: s0[1] - 11 }, { kind: 'pilar', campo: 'd', id: p.id, x: s0[0], y: s0[1] + 11 });
+    }
+  }
   if (!fantasma) pv.chains.forEach(ch => {
     for (let k = 0; k < G.nseg(ch); k++) {
-      const a = G.segA(ch, k), b = G.segB(ch, k), L = G.len(a, b); if (L * V.s < 44) continue;
-      const nx = (b[1] - a[1]) / L * -ch.lado, ny = -(b[0] - a[0]) / L * -ch.lado, mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], s = w2s(mid);
+      const a = G.segA(ch, k), b = G.segB(ch, k), Ls = G.len(a, b), F = G.faceSeg(ch, k), L = F.L; if (L * V.s < 44 || Ls < 1) continue;   // medida = face de dentro (a que dá para a sala)
+      const nx = (b[1] - a[1]) / Ls * F.dir, ny = -(b[0] - a[0]) / Ls * F.dir, mid = [(F.a[0] + F.b[0]) / 2, (F.a[1] + F.b[1]) / 2], s = w2s(mid);
       // o texto fica do lado de dentro (oposto à espessura), a 16 px
       const lx = s[0] + nx * 16, ly = s[1] - ny * 16; cotasTela.push({ x: lx, y: ly, id: ch.id, k });
       rotulo([lx, ly], String(Math.round(L * 10) / 10), false, true);
@@ -356,6 +369,7 @@ function inicio(x, y, e) {
   if ((dedo && opc.dedoMove && modo !== 'mover') || barril) { acao.tipo = 'pan'; acao.ox = V.ox; acao.oy = V.oy; acao.sempre = true; return; }
   if (modo === 'mover') {
     if (sel && sel.kind === 'chain') { const ch = chainById(sel.id); if (ch) { const i = ch.pts.findIndex(p => Math.hypot(w2s(p)[0] - x, w2s(p)[1] - y) < (penAtual ? 15 : 26)); if (i >= 0) { antes(); acao.tipo = 'vertice'; acao.ch = ch; acao.i = i; return; } } }
+    if (sel && sel.kind === 'pilar') { const p0 = pav().pilares.find(p => p.id === sel.id); const lh = p0 && pilarLados(p0).find(l => { const s = w2s(l.mid); return Math.hypot(s[0] - x, s[1] - y) < (penAtual ? 15 : 26); }); if (lh) { antes(); acao.tipo = 'pilarLado'; acao.p = p0; acao.lado = lh.k; return; } }
     if (sel && sel.kind === 'pilar') { const p = pav().pilares.find(p => p.id === sel.id); if (p && noPoligono(q, G.pilarPoly(p))) { antes(); acao.tipo = 'pilar'; acao.p = p; acao.dx = q[0] - p.c[0]; acao.dy = q[1] - p.c[1]; return; } }
     if (sel && sel.kind === 'porta') { const po = pav().portas.find(p => p.id === sel.id); const ch = po && chainById(po.chain); if (ch) { const pg = G.portaPoly(ch, po); if (pg && noPoligono(q, pg)) { antes(); acao.tipo = 'porta'; acao.po = po; acao.ch = ch; return; } } }
     acao.tipo = 'pan'; acao.ox = V.ox; acao.oy = V.oy;
@@ -382,7 +396,13 @@ function movimento(x, y, apertado) {
   }
   if (acao.tipo === 'pan') { V.ox = acao.ox + (x - acao.x); V.oy = acao.oy + (y - acao.y); redesenhar(); }
   else if (acao.tipo === 'vertice') { const r = encaixe(q, null); acao.ch.pts[acao.i] = r.p; redesenhar(); }
-  else if (acao.tipo === 'pilar') { acao.p.c = encaixe([q[0] - acao.dx, q[1] - acao.dy], null).p; redesenhar(); }
+  else if (acao.tipo === 'pilar') { acao.p.c = encaixe([q[0] - acao.dx, q[1] - acao.dy], null).p; renderBar(); redesenhar(); }
+  else if (acao.tipo === 'pilarLado') {   // muda o tamanho em tempo real: a aresta oposta fica parada; encosta na parede perto dela
+    const p = acao.p, E = pilarEixos(p), k = acao.lado, ax = k[0] === 'x' ? E.ex : E.ey, sg = k[1] === 'p' ? 1 : -1, ext = k[0] === 'x' ? p.w : p.d, gr = opc.grade > 0 ? opc.grade : 10;
+    let r = ((q[0] - p.c[0]) * ax[0] + (q[1] - p.c[1]) * ax[1]) * sg, nt = Math.round((r + ext / 2) / gr) * gr;
+    const dir = [ax[0] * sg, ax[1] * sg], pt = [p.c[0] + dir[0] * r, p.c[1] + dir[1] * r], dd = raioDist(pt, dir, polisParedes(p.id)); if (dd != null && dd > 0 && dd * V.s < 14) nt = r + ext / 2 + dd;
+    nt = Math.max(20, Math.round(nt * 10) / 10); const dl = nt - ext; if (k[0] === 'x') p.w = nt; else p.d = nt; p.c[0] += dir[0] * dl / 2; p.c[1] += dir[1] * dl / 2; renderBar(); redesenhar();
+  }
   else if (acao.tipo === 'porta') { const a = G.segA(acao.ch, acao.po.seg), b = G.segB(acao.ch, acao.po.seg), L = G.len(a, b); const r = distSeg(q, a, b); acao.po.t = Math.max(acao.po.larg / 2, Math.min(L - acao.po.larg / 2, Math.round(r.t * L / 10) * 10)); redesenhar(); }
   else if (acao.tipo === 'prever') { if (modo === 'pilar') hoverPilar = encaixe(q, null).p; if (modo === 'porta' || modo === 'janela') propPorta(q); redesenhar(); }
 }
@@ -400,7 +420,7 @@ function soltar(x, y) {
   if (a.tipo === 'pan' && a.sempre) return;
   if (modo === 'mover') {
     if (a.tipo === 'pan' && !a.mov) { const c = cotaEm(x, y); if (c) { abrirCota(c); return; } sel = hit(q, penAtual ? 12 : 24); mudou(); return; }
-    if (a.tipo === 'vertice' || a.tipo === 'pilar' || a.tipo === 'porta') { if (!a.mov) undo.pop(); mudou(); return; }
+    if (a.tipo === 'vertice' || a.tipo === 'pilar' || a.tipo === 'pilarLado' || a.tipo === 'porta') { if (!a.mov) undo.pop(); mudou(); return; }
   } else if (modo === 'parede') {
     if (drawing && drawing.hover) { const base = drawing.pts.length ? drawing.pts[drawing.pts.length - 1] : null; confirmarPonto(drawing.hover, base); }
   } else if (modo === 'pilar') {
@@ -481,18 +501,19 @@ function renderSel() {
   const pv = pav(); let h = '';
   if (sel.kind === 'chain') {
     const ch = chainById(sel.id); if (!ch) return '';
-    const k = sel.seg || 0, L = G.len(G.segA(ch, k), G.segB(ch, k));
-    h += '<label>Comprimento (mm)<input id="sLen" type="number" inputmode="numeric" value="' + Math.round(L * 10) / 10 + '"></label>';
+    const k = sel.seg || 0, L = G.faceSeg(ch, k).L;
+    h += '<label>Medida interna (mm)<input id="sLen" type="number" inputmode="numeric" value="' + Math.round(L * 10) / 10 + '"></label>';
     h += '<label>Espessura<input id="sEsp" type="number" inputmode="numeric" value="' + ch.esp + '"></label>';
     h += '<label>Tipo<select id="sTipo">' + opts([['ALVENARIA', 'Alvenaria'], ['DIVISORIA', 'Divisória']], ch.tipo) + '</select></label>';
     h += '<button id="sVista" class="pri">Vista da parede</button><button id="sLado">Inverter lado</button><button id="sDel" class="bad">Apagar trecho</button><button id="sDelC" class="bad">Apagar cadeia</button>';
   } else if (sel.kind === 'pilar') {
     const p = pv.pilares.find(x => x.id === sel.id); if (!p) return '';
     h += '<label>Largura<input id="kW" type="number" value="' + p.w + '"></label><label>Profundidade<input id="kD" type="number" value="' + p.d + '"></label><label>Ângulo (°)<input id="kA" type="number" value="' + (p.ang || 0) + '"></label>';
+    const nomes = { xn: 'Dist. esquerda', xp: 'Dist. direita', yp: 'Dist. cima', yn: 'Dist. baixo' }; pilarLados(p).forEach(l => { h += '<label>' + nomes[l.k] + '<input id="kP' + l.k + '" type="number" value="' + (l.dist == null ? '' : Math.round(l.dist * 10) / 10) + '"' + (l.dist == null ? ' disabled' : '') + '></label>'; });
     h += '<label>Tipo<select id="kTipo">' + opts([['ALVENARIA', 'Alvenaria'], ['DIVISORIA', 'Divisória']], p.tipo) + '</select></label><button id="kDel" class="bad">Apagar</button>';
   } else if (sel.kind === 'porta') {
     const p = pv.portas.find(x => x.id === sel.id); if (!p) return '';
-    h += '<label>Largura<input id="dL" type="number" value="' + p.larg + '"></label><label>Distância do início da parede<input id="dT" type="number" value="' + Math.round(p.t - p.larg / 2) + '"></label>';
+    h += '<label>Largura<input id="dL" type="number" value="' + p.larg + '"></label><label>Distância do início da parede<input id="dT" type="number" value="' + Math.round(p.t - p.larg / 2 - offDe(p)) + '"></label>';
     if (p.tipo === 'JANELA') h += '<label>Altura da janela<input id="dA" type="number" value="' + (p.alt == null ? 1200 : p.alt) + '"></label><label>Peitoril (piso até o vão)<input id="dP" type="number" value="' + (p.peit == null ? 1000 : p.peit) + '"></label>';
     h += '<button id="dDel" class="bad">Apagar</button>';
   }
@@ -532,19 +553,20 @@ bar.addEventListener('change', (e) => {
     const ch = chainById(sel.id); if (!ch) return; antes();
     if (id === 'sEsp' && n >= 20) ch.esp = n;
     else if (id === 'sTipo') ch.tipo = v;
-    else if (id === 'sLen' && n > 0) esticar(ch, sel.seg || 0, n);
+    else if (id === 'sLen' && n > 0) esticarFace(ch, sel.seg || 0, n);
     mudou(); return;
   }
   if (id[0] === 'k' && sel && sel.kind === 'pilar') {
     const p = pv.pilares.find(x => x.id === sel.id); if (!p) return; antes();
     if (id === 'kW' && n > 0) p.w = n; else if (id === 'kD' && n > 0) p.d = n; else if (id === 'kA') p.ang = n || 0; else if (id === 'kTipo') p.tipo = v;
+    else if (id.slice(0, 2) === 'kP' && !isNaN(n)) { const l = pilarLados(p).find(z => z.k === id.slice(2)); if (l && l.dist != null && n >= 0) { p.c[0] += l.dir[0] * (l.dist - n); p.c[1] += l.dir[1] * (l.dist - n); } }
     mudou(); return;
   }
   if (id[0] === 'd' && sel && sel.kind === 'porta') {
     const p = pv.portas.find(x => x.id === sel.id); if (!p) return; antes(); const ch = chainById(p.chain);
     const L = ch ? G.len(G.segA(ch, p.seg), G.segB(ch, p.seg)) : 1e9;
     if (id === 'dL' && n > 0) { p.larg = Math.min(n, L); p.t = Math.max(p.larg / 2, Math.min(L - p.larg / 2, p.t)); }
-    else if (id === 'dT' && !isNaN(n)) p.t = Math.max(p.larg / 2, Math.min(L - p.larg / 2, n + p.larg / 2));
+    else if (id === 'dT' && !isNaN(n)) p.t = Math.max(p.larg / 2, Math.min(L - p.larg / 2, n + p.larg / 2 + offDe(p)));
     else if (id === 'dA' && n > 0) p.alt = n;
     else if (id === 'dP' && n >= 0) p.peit = n;
     mudou();
@@ -564,6 +586,26 @@ function esticar(ch, k, novo, moveInicio) {
   lista.forEach(q => { q[0] += ux * dl; q[1] += uy * dl; });
   pv.portas.forEach(p => { const c = chainById(p.chain); if (!c || p.seg >= G.nseg(c)) return; const m = G.len(G.segA(c, p.seg), G.segB(c, p.seg)); p.t = Math.max(p.larg / 2, Math.min(m - p.larg / 2, p.t)); });
 }
+// a medida que o usuário vê é a da face de dentro; estes ajudantes levam para o comprimento da linha dos pontos
+function esticarFace(ch, k, n, ini) { for (let i = 0; i < 3; i++) { const d = n - G.faceSeg(ch, k).L; if (Math.abs(d) < 0.05) break; esticar(ch, k, G.len(G.segA(ch, k), G.segB(ch, k)) + d, ini); } }
+function offFace(ch, k) { const a = G.segA(ch, k), b = G.segB(ch, k), L = G.len(a, b), F = G.faceSeg(ch, k), ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L; return [(F.a[0] - a[0]) * ux + (F.a[1] - a[1]) * uy, L - ((F.b[0] - a[0]) * ux + (F.b[1] - a[1]) * uy)]; }
+function offDe(po) { const ch = chainById(po.chain); return ch && po.seg < G.nseg(ch) ? offFace(ch, po.seg)[0] : 0; }
+// ---- pilar: lados, distâncias até a parede e alças de tamanho
+function pilarEixos(p) { const r = (p.ang || 0) * Math.PI / 180, c = Math.cos(r), s = Math.sin(r); return { ex: [c, s], ey: [-s, c] }; }
+function polisParedes(excl) { const l = []; pav().chains.forEach(ch => G.chainPolys(ch).forEach(pg => l.push(pg.pts))); pav().pilares.forEach(p => { if (p.id !== excl) l.push(G.pilarPoly(p)); }); return l; }
+function raioDist(pt, dir, polis) {
+  if (polis.some(pg => noPoligono(pt, pg))) return 0; let best = null;
+  for (const pg of polis) for (let i = 0; i < pg.length; i++) {
+    const a = pg[i], b = pg[(i + 1) % pg.length], ex = b[0] - a[0], ey = b[1] - a[1], den = dir[0] * ey - dir[1] * ex; if (Math.abs(den) < 1e-9) continue;
+    const wx = a[0] - pt[0], wy = a[1] - pt[1], t = (wx * ey - wy * ex) / den, u = (wx * dir[1] - wy * dir[0]) / den;
+    if (t >= -0.01 && u >= -1e-6 && u <= 1 + 1e-6 && (best === null || t < best)) best = Math.max(0, t);
+  }
+  return best;
+}
+function pilarLados(p) {
+  const E = pilarEixos(p), polis = polisParedes(p.id), neg = (v) => [-v[0], -v[1]];
+  return [['xp', E.ex, p.w / 2], ['xn', neg(E.ex), p.w / 2], ['yp', E.ey, p.d / 2], ['yn', neg(E.ey), p.d / 2]].map(z => { const mid = [p.c[0] + z[1][0] * z[2], p.c[1] + z[1][1] * z[2]]; return { k: z[0], dir: z[1], mid: mid, dist: raioDist(mid, z[1], polis) }; });
+}
 function cotaEm(x, y) { let best = null; cotasTela.forEach(c => { const d = Math.max(Math.abs(c.x - x) / 38, Math.abs(c.y - y) / 22); if (d <= 1 && (!best || d < best.d)) best = { c, d }; }); return best && best.c; }
 function fecharCota() { if (window.Calc) Calc.fechar(); }
 function abrirCota(c) {
@@ -572,12 +614,18 @@ function abrirCota(c) {
     const po = pav().portas.find(p => p.id === c.id), ch = po && chainById(po.chain); if (!po || !ch) return; sel = { kind: 'porta', id: po.id }; redesenhar(); renderBar();
     const L = G.len(G.segA(ch, po.seg), G.segB(ch, po.seg));
     if (c.campo === 'larg') { Calc.abrir(px, py, 'Largura da porta (mm)', po.larg, [{ txt: 'OK', cb: (n) => { if (n < 100) { toast('Largura muito pequena'); return; } antes(); po.larg = Math.min(n, L); po.t = Math.max(po.larg / 2, Math.min(L - po.larg / 2, po.t)); mudou(); } }]); return; }
-    Calc.abrir(px, py, 'Posição da porta: da quina até o vão (mm)', c.val, [{ txt: 'OK', cb: (n) => { if (n < 0) return; antes(); po.t = Math.max(po.larg / 2, Math.min(L - po.larg / 2, c.fim ? L - n - po.larg / 2 : n + po.larg / 2)); mudou(); } }]);
+    Calc.abrir(px, py, 'Posição da porta: da quina até o vão (mm)', c.val, [{ txt: 'OK', cb: (n) => { if (n < 0) return; antes(); po.t = Math.max(po.larg / 2, Math.min(L - po.larg / 2, c.fim ? L - n - c.off - po.larg / 2 : n + c.off + po.larg / 2)); mudou(); } }]);
     return;
   }
+  if (c.kind === 'pilar') {
+    const p = pav().pilares.find(z => z.id === c.id); if (!p) return; sel = { kind: 'pilar', id: p.id }; redesenhar(); renderBar(); const E = pilarEixos(p);
+    if (c.campo === 'pos') { const l = pilarLados(p).find(z => z.k === c.lado); if (!l) return; Calc.abrir(px, py, 'Distância do pilar até a parede (mm)', c.val, [{ txt: 'OK', cb: (n) => { if (n < 0) return; antes(); p.c[0] += l.dir[0] * (c.val - n); p.c[1] += l.dir[1] * (c.val - n); mudou(); } }]); return; }
+    const campo = c.campo, ax = campo === 'w' ? E.ex : E.ey, cur = p[campo], ac = (sg) => (n) => { if (!(n >= 20)) { toast('Medida mínima: 20 mm'); return; } antes(); const dl = n - cur; p[campo] = n; p.c[0] += ax[0] * sg * dl / 2; p.c[1] += ax[1] * sg * dl / 2; mudou(); };
+    Calc.abrir(px, py, campo === 'w' ? 'Largura do pilar (mm)' : 'Profundidade do pilar (mm)', cur, [{ txt: campo === 'w' ? '◀ cresce' : '▼ cresce', cb: ac(-1) }, { txt: campo === 'w' ? 'cresce ▶' : 'cresce ▲', cb: ac(1) }, { txt: 'Centro', cb: ac(0) }]); return;
+  }
   const ch = chainById(c.id); if (!ch) return; sel = { kind: 'chain', id: c.id, seg: c.k }; redesenhar(); renderBar();
-  const L = G.len(G.segA(ch, c.k), G.segB(ch, c.k)), ap = (inicio) => (n) => { if (!(n > 0)) { toast('Digite uma medida maior que zero'); return; } antes(); esticar(ch, c.k, n, inicio); mudou(); toast('Parede com ' + n + ' mm'); };
-  Calc.abrir(px, py, 'Medida da parede (mm)', L, [{ txt: 'Mexe o início', cb: ap(true) }, { txt: 'Mexe o fim', cb: ap(false) }]);
+  const L = G.faceSeg(ch, c.k).L, ap = (inicio) => (n) => { if (!(n > 0)) { toast('Digite uma medida maior que zero'); return; } antes(); esticarFace(ch, c.k, n, inicio); mudou(); toast('Parede com ' + n + ' mm'); };
+  Calc.abrir(px, py, 'Medida interna da parede (mm)', L, [{ txt: 'Mexe o início', cb: ap(true) }, { txt: 'Mexe o fim', cb: ap(false) }]);
 }
 function aplicarCmp() {
   const n = parseFloat($('#wCmp').value); if (!(n > 0) || !drawing || !drawing.pts.length) return;

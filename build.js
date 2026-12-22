@@ -3,6 +3,7 @@ const fs = require('fs');
 let h = fs.readFileSync('index.html', 'utf8');
 const inline = (nome) => '<script>\n' + fs.readFileSync(nome, 'utf8') + '\n</script>';
 h = h.replace('<script src="geom.js"></script>', () => inline('geom.js'))
+     .replace('<script src="three.min.js"></script>', () => inline('three.min.js'))
      .replace('<script src="calc.js"></script>', () => inline('calc.js'))
      .replace('<script src="vistas.js"></script>', () => inline('vistas.js'))
      .replace('<script src="drive.js"></script>', () => inline('drive.js'))

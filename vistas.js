@@ -180,7 +180,7 @@ Cena.prototype.pan = function (dx, dy) {
   for (let i = 0; i < 3; i++) this.tgt[i] += -c.r[i] * dx * k + c.u[i] * dy * k;
 };
 Cena.prototype.dimen = function () { const r = this.cv.getBoundingClientRect(); return { w: r.width, h: r.height }; };
-Cena.prototype.set = function (lista, rot) { this.orig = lista; this.rot = rot || []; };
+Cena.prototype.set = function (lista, rot) { this.orig = lista; this.rot = rot || []; this._geo = null; };
 Cena.prototype.ajustar = function () {
   const pts = []; this.orig.forEach(f => f.p.forEach(p => pts.push(p)));
   if (!pts.length) { this.tgt = [0, 0, 0]; this.dist = 6000; this.pedir(); return; }
@@ -194,7 +194,7 @@ Cena.prototype.vista = function (n) {
   this.yaw = v[0]; this.pitch = v[1]; this.ajustar();
 };
 Cena.prototype.pedir = function () { const me = this; if (me.sujo) return; me.sujo = true; requestAnimationFrame(() => { me.sujo = false; me.desenhar(); }); };
-Cena.prototype.desenhar = function () {
+Cena.prototype.desenharSoft = function () {
   const cv = this.cv, r = cv.getBoundingClientRect(), cw = r.width, chh = r.height; if (cw < 4 || chh < 4) return;
   const rs = this.ptrs.size > 0 ? 1 : Math.min(window.devicePixelRatio || 1, 1.5), W = Math.max(2, Math.round(cw * rs)), H = Math.max(2, Math.round(chh * rs));
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; this.img = null; }
@@ -226,6 +226,66 @@ Cena.prototype.desenhar = function () {
     c.beginPath(); c.arc(sx, sy, 11, 0, 7); c.fillStyle = '#2563eb'; c.fill(); c.lineWidth = 2; c.strokeStyle = '#fff'; c.stroke();
     c.fillStyle = '#fff'; c.font = '600 12px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(rt.t, sx, sy + 1);
   });
+};
+
+// ---- motor WebGL (Three.js): luz, sombra e profundidade pela placa de vídeo. Se o WebGL não existir, cai no desenho por software acima.
+let GL = null;
+function glPronto() {
+  if (GL !== null) return GL;
+  try {
+    if (!window.THREE) return (GL = false);
+    const r = new THREE.WebGLRenderer({ canvas: document.createElement('canvas'), antialias: true, preserveDrawingBuffer: true, logarithmicDepthBuffer: true });
+    r.setClearColor(0xf6f7fb, 1); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; GL = r;
+  } catch (e) { GL = false; }
+  return GL;
+}
+Cena.prototype.montarGL = function () {
+  const th = THREE, pos = [], nor = [], col = [], lin = [], mn = [1e12, 1e12, 1e12], mx = [-1e12, -1e12, -1e12], cc = {};
+  this.orig.forEach(f => {
+    const c = cc[f.cor] || (cc[f.cor] = new th.Color(f.cor)), P = f.p, n = P.length;
+    P.forEach(p => { for (let i = 0; i < 3; i++) { mn[i] = Math.min(mn[i], p[i]); mx[i] = Math.max(mx[i], p[i]); } });
+    for (let i = 1; i + 1 < n; i++) {
+      let a = P[0], b = P[i], d = P[i + 1]; const x = cr(sub(b, a), sub(d, a)); if (dot(x, f.n) < 0) { const t = b; b = d; d = t; }   // sentido anti-horário de frente (a face de trás é descartada)
+      [a, b, d].forEach(p => { pos.push(p[0], p[1], p[2]); nor.push(f.n[0], f.n[1], f.n[2]); col.push(c.r, c.g, c.b); });
+    }
+    for (let i = 0; i < n; i++) if (!f.e || f.e[i]) { const a = P[i], b = P[(i + 1) % n]; lin.push(a[0], a[1], a[2], b[0], b[1], b[2]); }
+  });
+  if (this._cena3) { this._cena3.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+  const sc = new th.Scene(), g = new th.BufferGeometry();
+  g.setAttribute('position', new th.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new th.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new th.Float32BufferAttribute(col, 3));
+  const mesh = new th.Mesh(g, new th.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+  mesh.castShadow = true; mesh.receiveShadow = true; sc.add(mesh);
+  const lg = new th.BufferGeometry(); lg.setAttribute('position', new th.Float32BufferAttribute(lin, 3)); sc.add(new th.LineSegments(lg, new th.LineBasicMaterial({ color: 0x6b7280 })));
+  const ctr = pos.length ? [(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2] : [0, 0, 0], R = pos.length ? Math.hypot(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]) / 2 : 1000;
+  sc.add(new th.HemisphereLight(0xffffff, 0xcfd3dc, 2.3));
+  const sol = new th.DirectionalLight(0xffffff, 1.0); sol.position.set(ctr[0] + LUZ[0] * R * 2, ctr[1] + LUZ[1] * R * 2, ctr[2] + LUZ[2] * R * 2); sol.target.position.set(ctr[0], ctr[1], ctr[2]); sc.add(sol, sol.target);
+  sol.castShadow = true; sol.shadow.mapSize.set(2048, 2048); Object.assign(sol.shadow.camera, { left: -R * 1.1, right: R * 1.1, top: R * 1.1, bottom: -R * 1.1, near: 1, far: R * 4.5 }); sol.shadow.bias = -0.0004; sol.shadow.normalBias = 3; sol.shadow.radius = 3;
+  this._cena3 = sc; this._malha = mesh; this._geo = true; this._cam3 = this._cam3 || new th.PerspectiveCamera(45.24, 1, 10, 1e6);
+};
+Cena.prototype.desenharGL = function (gl) {
+  const th = THREE, cv = this.cv, r = cv.getBoundingClientRect(), cw = r.width, chh = r.height; if (cw < 4 || chh < 4) return true;
+  const rs = this.ptrs.size > 0 ? 1 : Math.min(window.devicePixelRatio || 1, 1.5), W = Math.max(2, Math.round(cw * rs)), H = Math.max(2, Math.round(chh * rs));
+  if (!this._geo) this.montarGL();
+  gl.setPixelRatio(1); gl.setSize(W, H, false);
+  const cam = this.cam(cw, chh), pc = this._cam3; pc.aspect = cw / chh; pc.near = Math.max(10, Math.min(2000, this.dist / 100)); pc.far = this.dist * 60 + 200000; pc.up.set(0, 0, 1);
+  pc.position.set(cam.eye[0], cam.eye[1], cam.eye[2]); pc.lookAt(this.tgt[0], this.tgt[1], this.tgt[2]); pc.updateProjectionMatrix(); pc.updateMatrixWorld();
+  gl.render(this._cena3, pc);
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  const c = cv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(gl.domElement, 0, 0, W, H); c.setTransform(rs, 0, 0, rs, 0, 0);
+  const rc = new th.Raycaster(), eye = new th.Vector3(cam.eye[0], cam.eye[1], cam.eye[2]);
+  this.rot.forEach(rt => {
+    const p = new th.Vector3(rt.p[0], rt.p[1], rt.p[2]), d = p.clone().sub(eye), dist = d.length(); if (dist < 60) return;
+    const q = p.clone().project(pc); if (q.z > 1 || q.z < -1) return; const sx = (q.x + 1) / 2 * cw, sy = (1 - q.y) / 2 * chh; if (sx < 0 || sy < 0 || sx > cw || sy > chh) return;
+    rc.set(eye, d.clone().normalize()); rc.near = 0; rc.far = dist - 40; if (rc.intersectObject(this._malha, false).length) return;   // escondido atrás de uma parede
+    c.beginPath(); c.arc(sx, sy, 11, 0, 7); c.fillStyle = '#2563eb'; c.fill(); c.lineWidth = 2; c.strokeStyle = '#fff'; c.stroke();
+    c.fillStyle = '#fff'; c.font = '600 12px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(rt.t, sx, sy + 1);
+  });
+  return true;
+};
+Cena.prototype.desenhar = function () {
+  const gl = glPronto();
+  if (gl) { try { if (this.desenharGL(gl)) return; } catch (e) { GL = false; console.warn('WebGL falhou, usando desenho por software', e); } }
+  this.desenharSoft();
 };
 
 // ---------------------------------------------------------------- montagem da cena

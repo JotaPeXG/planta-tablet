@@ -107,13 +107,14 @@
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
 <script src="geom.js"></script>
+<script src="three.min.js"></script>
 <script src="calc.js"></script>
 <script src="vistas.js"></script>
 <script src="drive.js"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.22 · calculadora lembra a última posição · 22/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.23 · prévia 3D em WebGL (luz, sombra, profundidade) · 22/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 

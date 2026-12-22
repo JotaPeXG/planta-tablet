@@ -107,15 +107,15 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js"></script>
-<script src="three.min.js"></script>
-<script src="calc.js"></script>
-<script src="vistas.js"></script>
-<script src="drive.js"></script>
+<script src="geom.js?v=30"></script>
+<script src="three.min.js?v=30"></script>
+<script src="calc.js?v=30"></script>
+<script src="vistas.js?v=30"></script>
+<script src="drive.js?v=30"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.29 · Atualizar app e aviso de versão corrigidos · 22/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.30 · cotas voltam: arquivos novos sempre baixados · 22/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -749,6 +749,7 @@ $('#cfgAtualizar').addEventListener('click', async () => {
   try { await Promise.all(['index.html', 'geom.js', 'three.min.js', 'calc.js', 'vistas.js', 'drive.js'].map(f => fetch(f + '?v=' + Date.now(), { cache: 'reload' }).then(() => fetch(f, { cache: 'reload' })))); } catch (e) {}   // renova também a cópia guardada pelo navegador (vale ~10 min no GitHub Pages)
   location.href = location.pathname + '?atualizado=' + Date.now();
 });
+if (typeof G.faceSeg !== 'function' && !sessionStorage.getItem('recarregou')) { sessionStorage.setItem('recarregou', '1'); $('#cfgAtualizar').click(); }   // geom.js antigo guardado no tablet: baixa tudo de novo sozinho
 $('#ver').textContent = VERSAO_APP; atualizarPavs(); atualizarDedo(); dim(); renderBar(); setTimeout(() => { if (pav().chains.length || pav().pilares.length) ajustar(); else redesenhar(); }, 0);
 </script>
 </body>

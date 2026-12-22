@@ -65,6 +65,11 @@
     var r = (p.ang || 0) * Math.PI / 180, c = Math.cos(r), s = Math.sin(r), hw = p.w / 2, hd = p.d / 2;
     return [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(function (q) { return [p.c[0] + q[0] * c - q[1] * s, p.c[1] + q[0] * s + q[1] * c]; });
   };
+  // abertura (zi = início do vão acima do piso, zf = topo): porta = do piso até a altura da porta (parede por cima); janela = peitoril até peitoril + altura
+  G.abertura = function (po, pe, ph) {
+    if (po.tipo === 'JANELA') { var zi = Math.max(0, po.peit == null ? 1000 : po.peit), zf = Math.min(pe, zi + (po.alt == null ? 1200 : po.alt)); return { zi: Math.min(zi, pe), zf: zf, janela: true }; }
+    return { zi: 0, zf: Math.min(ph || 2100, pe), janela: false };
+  };
   G.len = len; G.nseg = nseg; G.segA = segA; G.segB = segB;
 
   // ---- vista de parede: quadro de referência de um trecho (igual à Vista de parede do suplemento)
@@ -105,7 +110,7 @@
         pv.portas.forEach(function (po) {
           var ch = pv.chains.filter(function (c) { return c.id === po.chain; })[0]; if (!ch) return;
           var pg = G.portaPoly(ch, po); if (!pg) return;
-          portas.push({ tipo: po.tipo, larg: po.larg, esp: ch.esp, pts: pg.map(r1) });
+          portas.push({ tipo: po.tipo === 'JANELA' ? 'JANELA' : 'VERGA', larg: po.larg, esp: ch.esp, pts: pg.map(r1), altura: po.tipo === 'JANELA' ? (po.alt == null ? 1200 : po.alt) : (S.ph || 2100), peitoril: po.tipo === 'JANELA' ? (po.peit == null ? 1000 : po.peit) : 0 });
         });
         var modulos = [];
         Object.keys(pv.vistas || {}).forEach(function (key) {

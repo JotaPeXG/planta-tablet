@@ -69,6 +69,7 @@
     <button data-modo="parede" class="pl">Parede</button>
     <button data-modo="pilar" class="pl">Pilar</button>
     <button data-modo="porta" class="pl">Porta</button>
+    <button data-modo="janela" class="pl">Janela</button>
     <button data-modo="apagar" class="pl">Apagar</button>
     <span class="sep pl"></span>
     <button id="desfazer">Desfazer</button>
@@ -112,7 +113,7 @@
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.17 · calculadora: C e ⌫ na coluna do = · 22/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.18 · janela (peitoril, altura, largura), vão da porta só até 2100 e sem ângulo · 22/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -126,7 +127,7 @@ let modo = 'mover', sel = null, drawing = null, hoverPorta = null, hoverPilar = 
 let cotasTela = [];   // caixas das medidas desenhadas (para tocar e editar)
 let penAtual = false, penDown = false, penFim = 0;   // S Pen: ponta fina, passar sem encostar mostra a prévia, palma ignorada
 let V = { s: 0.12, ox: 60, oy: 0, pronto: false };
-let opc = { dedoMove: false, dedoManual: false, ortho: true, grade: 50, pw: 300, pd: 300, pl: 800, ptipo: 'CORTE' };
+let opc = { dedoMove: false, dedoManual: false, ortho: true, grade: 50, pw: 300, pd: 300, pl: 800, jl: 1200, ja: 1200, jp: 1000, ptipo: 'VERGA' };
 
 const pav = () => S.pavs[S.pav];
 function guardar() { try { localStorage.setItem(CHAVE, JSON.stringify(S)); } catch (e) {} }
@@ -280,11 +281,12 @@ function camada(pv, fantasma) {
   pv.portas.forEach(po => {
     const ch = pv.chains.find(c => c.id === po.chain); if (!ch) return; const pg = G.portaPoly(ch, po); if (!pg) return;
     const ativo = sel && sel.kind === 'porta' && sel.id === po.id && !fantasma;
-    poli(pg, ativo ? '#fde68a' : '#fff', po.tipo === 'VERGA' ? '#9ca3af' : '#2563eb');
+    const jan = po.tipo === 'JANELA';
+    poli(pg, ativo ? '#fde68a' : (jan ? '#cffafe' : '#fff'), jan ? '#0891b2' : '#2563eb');
     const a = w2s(pg[0]), b = w2s(pg[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    ctx.save(); ctx.strokeStyle = po.tipo === 'VERGA' ? '#9ca3af' : '#2563eb'; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.strokeStyle = jan ? '#0891b2' : '#2563eb'; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.restore();
     if (!fantasma && G.len(pg[0], pg[1]) * V.s > 30) { rotulo(m, Math.round(po.larg), false, true); cotasTela.push({ kind: 'porta', campo: 'larg', id: po.id, x: m[0], y: m[1] }); }
-    if (!fantasma && po.tipo !== 'VERGA') {
+    if (!fantasma) {
       const a0 = G.segA(ch, po.seg), b0 = G.segB(ch, po.seg), L0 = G.len(a0, b0), ux = (b0[0] - a0[0]) / L0, uy = (b0[1] - a0[1]) / L0, e0 = po.t - po.larg / 2, e1 = L0 - (po.t + po.larg / 2), fim = e1 < e0, d = Math.max(0, fim ? e1 : e0);
       const P0 = fim ? b0 : a0, P1 = fim ? [a0[0] + ux * (po.t + po.larg / 2), a0[1] + uy * (po.t + po.larg / 2)] : [a0[0] + ux * e0, a0[1] + uy * e0];
       const nx = uy * -ch.lado, ny = -ux * -ch.lado, o = [nx * 26, -ny * 26], s0 = w2s(P0), s1 = w2s(P1);
@@ -357,7 +359,7 @@ function inicio(x, y, e) {
     acao.tipo = 'pan'; acao.ox = V.ox; acao.oy = V.oy;
   } else if (modo === 'parede') { if (!drawing) drawing = { pts: [], hover: null }; acao.tipo = 'prever'; movimento(x, y, true); }
   else if (modo === 'pilar') { acao.tipo = 'prever'; movimento(x, y, true); }
-  else if (modo === 'porta') { acao.tipo = 'prever'; movimento(x, y, true); }
+  else if (modo === 'porta' || modo === 'janela') { acao.tipo = 'prever'; movimento(x, y, true); }
   else if (modo === 'apagar') { acao.tipo = 'tocar'; }
 }
 function movimento(x, y, apertado) {
@@ -371,7 +373,7 @@ function movimento(x, y, apertado) {
   }
   if (!acao || !apertado) {
     if (modo === 'pilar') { hoverPilar = encaixe(q, null).p; redesenhar(); }
-    if (modo === 'porta') { propPorta(q); }
+    if (modo === 'porta' || modo === 'janela') { propPorta(q); }
     if (modo === 'mover') { hoverHit = hit(q, 12); redesenhar(); }
     if (modo === 'apagar') { hoverHit = hit(q, 14); redesenhar(); }
     return;
@@ -380,13 +382,14 @@ function movimento(x, y, apertado) {
   else if (acao.tipo === 'vertice') { const r = encaixe(q, null); acao.ch.pts[acao.i] = r.p; redesenhar(); }
   else if (acao.tipo === 'pilar') { acao.p.c = encaixe([q[0] - acao.dx, q[1] - acao.dy], null).p; redesenhar(); }
   else if (acao.tipo === 'porta') { const a = G.segA(acao.ch, acao.po.seg), b = G.segB(acao.ch, acao.po.seg), L = G.len(a, b); const r = distSeg(q, a, b); acao.po.t = Math.max(acao.po.larg / 2, Math.min(L - acao.po.larg / 2, Math.round(r.t * L / 10) * 10)); redesenhar(); }
-  else if (acao.tipo === 'prever') { if (modo === 'pilar') hoverPilar = encaixe(q, null).p; if (modo === 'porta') propPorta(q); redesenhar(); }
+  else if (acao.tipo === 'prever') { if (modo === 'pilar') hoverPilar = encaixe(q, null).p; if (modo === 'porta' || modo === 'janela') propPorta(q); redesenhar(); }
 }
 function propPorta(q) {
   const h = hit(q, penAtual ? 16 : 30); hoverPorta = null;
   if (h && h.kind === 'chain') {
     const ch = chainById(h.id), a = G.segA(ch, h.seg), b = G.segB(ch, h.seg), L = G.len(a, b);
-    if (L >= opc.pl) { const r = distSeg(q, a, b), t = Math.max(opc.pl / 2, Math.min(L - opc.pl / 2, Math.round(r.t * L / 10) * 10)); const po = { chain: ch.id, seg: h.seg, t, larg: opc.pl }; hoverPorta = { po, pg: G.portaPoly(ch, po) }; }
+    const lg = modo === 'janela' ? opc.jl : opc.pl;
+    if (L >= lg) { const r = distSeg(q, a, b), t = Math.max(lg / 2, Math.min(L - lg / 2, Math.round(r.t * L / 10) * 10)); const po = { chain: ch.id, seg: h.seg, t, larg: lg }; hoverPorta = { po, pg: G.portaPoly(ch, po) }; }
   }
   redesenhar();
 }
@@ -400,8 +403,8 @@ function soltar(x, y) {
     if (drawing && drawing.hover) { const base = drawing.pts.length ? drawing.pts[drawing.pts.length - 1] : null; confirmarPonto(drawing.hover, base); }
   } else if (modo === 'pilar') {
     if (hoverPilar) { antes(); const p = { id: S.nextId++, c: hoverPilar, w: opc.pw, d: opc.pd, ang: 0, tipo: 'ALVENARIA' }; pav().pilares.push(p); sel = { kind: 'pilar', id: p.id }; hoverPilar = null; mudou(); }
-  } else if (modo === 'porta') {
-    if (hoverPorta) { antes(); const po = Object.assign({ id: S.nextId++, tipo: opc.ptipo }, hoverPorta.po); pav().portas.push(po); sel = { kind: 'porta', id: po.id }; hoverPorta = null; mudou(); }
+  } else if (modo === 'porta' || modo === 'janela') {
+    if (hoverPorta) { antes(); const po = Object.assign({ id: S.nextId++, tipo: modo === 'janela' ? 'JANELA' : 'VERGA' }, modo === 'janela' ? { alt: opc.ja, peit: opc.jp } : {}, hoverPorta.po); pav().portas.push(po); sel = { kind: 'porta', id: po.id }; hoverPorta = null; mudou(); }
     else toast('Toque sobre uma parede (maior que a porta)');
   } else if (modo === 'apagar') {
     const h = hit(q, penAtual ? 14 : 26); hoverHit = null; if (h) { apagar(h); } else toast('Nada aqui');
@@ -462,6 +465,8 @@ function renderBar() {
     } else h += '<span class="msg">Caneta: passe sem encostar para ver a medida e toque para marcar (botão da caneta + arrastar move a tela). Dedo: segure, arraste e solte.</span>';
   } else if (modo === 'pilar') {
     h += '<label>Largura<input id="pW" type="number" inputmode="numeric" value="' + opc.pw + '"></label><label>Profundidade<input id="pD" type="number" inputmode="numeric" value="' + opc.pd + '"></label>' + gradeSel + '<span class="msg">Toque onde fica o pilar.</span>';
+  } else if (modo === 'janela') {
+    h += '<button id="jLm" class="stp">−100</button><label>Largura da janela<input id="jL" type="number" inputmode="numeric" min="100" step="100" value="' + opc.jl + '"></label><button id="jLp" class="stp">+100</button><label>Altura da janela<input id="jA" type="number" inputmode="numeric" value="' + opc.ja + '"></label><label>Peitoril (piso até o vão)<input id="jP" type="number" inputmode="numeric" value="' + opc.jp + '"></label><span class="msg">Toque sobre a parede.</span>';
   } else if (modo === 'porta') {
     h += '<button id="oLm" class="stp">−100</button><label>Largura do vão<input id="oL" type="number" inputmode="numeric" min="100" step="100" value="' + opc.pl + '"></label><button id="oLp" class="stp">+100</button><label>Altura da porta<input id="oH" type="number" inputmode="numeric" value="' + (S.ph || 2100) + '"></label><label>Tipo<select id="oTipo">' + opts([['CORTE', 'Recorta a parede'], ['VERGA', 'Parede sobre o vão']], opc.ptipo) + '</select></label><span class="msg">Toque sobre a parede.</span>';
   } else if (modo === 'apagar') {
@@ -486,7 +491,8 @@ function renderSel() {
   } else if (sel.kind === 'porta') {
     const p = pv.portas.find(x => x.id === sel.id); if (!p) return '';
     h += '<label>Largura<input id="dL" type="number" value="' + p.larg + '"></label><label>Distância do início da parede<input id="dT" type="number" value="' + Math.round(p.t - p.larg / 2) + '"></label>';
-    h += '<label>Tipo<select id="dTipo">' + opts([['CORTE', 'Recorta a parede'], ['VERGA', 'Parede sobre o vão']], p.tipo) + '</select></label><button id="dDel" class="bad">Apagar</button>';
+    if (p.tipo === 'JANELA') h += '<label>Altura da janela<input id="dA" type="number" value="' + (p.alt == null ? 1200 : p.alt) + '"></label><label>Peitoril (piso até o vão)<input id="dP" type="number" value="' + (p.peit == null ? 1000 : p.peit) + '"></label>';
+    h += '<button id="dDel" class="bad">Apagar</button>';
   }
   return h;
 }
@@ -494,6 +500,7 @@ const bar = $('#bar');
 bar.addEventListener('click', (e) => {
   const id = e.target.id; if (!id) return;
   if (id === 'wLado') { S.lado = -S.lado; mudou(); }
+  else if (id === 'jLm' || id === 'jLp') { opc.jl = Math.max(100, Math.round(opc.jl / 100) * 100 + (id === 'jLp' ? 100 : -100)); renderBar(); }
   else if (id === 'oLm' || id === 'oLp') { opc.pl = Math.max(100, Math.round(opc.pl / 100) * 100 + (id === 'oLp' ? 100 : -100)); renderBar(); }
   else if (id === 'wOrtho') { opc.ortho = !opc.ortho; renderBar(); }
   else if (id === 'wFim') concluir(false);
@@ -513,6 +520,9 @@ bar.addEventListener('change', (e) => {
   if (id === 'pW') { if (n > 0) opc.pw = n; return; }
   if (id === 'pD') { if (n > 0) opc.pd = n; return; }
   if (id === 'oL') { if (n > 0) opc.pl = n; return; }
+  if (id === 'jL') { if (n > 0) opc.jl = n; return; }
+  if (id === 'jA') { if (n > 0) opc.ja = n; return; }
+  if (id === 'jP') { if (n >= 0) opc.jp = n; return; }
   if (id === 'oH') { if (n >= 300) { S.ph = n; guardar(); } return; }
   if (id === 'oTipo') { opc.ptipo = v; return; }
   if (id === 'wCmp') return;
@@ -533,7 +543,8 @@ bar.addEventListener('change', (e) => {
     const L = ch ? G.len(G.segA(ch, p.seg), G.segB(ch, p.seg)) : 1e9;
     if (id === 'dL' && n > 0) { p.larg = Math.min(n, L); p.t = Math.max(p.larg / 2, Math.min(L - p.larg / 2, p.t)); }
     else if (id === 'dT' && !isNaN(n)) p.t = Math.max(p.larg / 2, Math.min(L - p.larg / 2, n + p.larg / 2));
-    else if (id === 'dTipo') p.tipo = v;
+    else if (id === 'dA' && n > 0) p.alt = n;
+    else if (id === 'dP' && n >= 0) p.peit = n;
     mudou();
   }
 });

@@ -20,7 +20,7 @@
   }
   function entra(k) {
     if (k === 'C') { expr = ''; fresh = false; } else if (k === '⌫') { expr = fresh ? '' : expr.slice(0, -1); fresh = false; }
-    else if (k === '=') { const r = avaliar(expr); if (!isNaN(r)) expr = String(r); if (cbs.length === 1) { pinta(); aplica(0); return; } }
+    else if (k === '=') { const r = avaliar(expr); if (!isNaN(r)) { expr = String(r); fresh = true; } }   // "=" só faz a conta; quem grava na cota é o OK (o próximo número digitado começa outro valor)
     else { if (/[+\-×÷]/.test(k) && !expr && k !== '−') return; if (fresh && /[0-9.(]/.test(k)) expr = k === '.' ? '0.' : k; else expr += k; fresh = false; }
     pinta();
   }

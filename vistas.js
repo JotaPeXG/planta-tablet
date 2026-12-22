@@ -341,7 +341,7 @@ function construirPlanta(o) {
       const hp = Math.min(S.pe, (pv.baixas && pv.baixas[ch.id + ':' + pg.k]) || S.pe), php = Math.min(PH(), hp);
       if (o.rotParedes) { const a = G.segA(ch, pg.k), b = G.segB(ch, pg.k); rots.push({ p: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z0 + hp + 120], t: 'P' + (++cont.w) }); }
       pg.pts.forEach(p => { xs.push(p[0]); ys.push(p[1]); });
-      paredePecas(lista, pg.pts, abertDe(pv, ch, G.segFrame(ch, pg.k), pg.k, hp), z0, hp, ch.tipo === 'DIVISORIA' ? COR_DIV : COR_ALV);
+      paredePecas(lista, pg.pts, abertDe(pv, ch, G.segFrame(ch, pg.k), pg.k, hp), z0, hp, o.sel && o.sel.has(pi + '|' + ch.id + ':' + pg.k) ? '#fbbf24' : (ch.tipo === 'DIVISORIA' ? COR_DIV : COR_ALV));
     }));
     pv.pilares.forEach(p => { const pg = G.pilarPoly(p); pg.forEach(q => { xs.push(q[0]); ys.push(q[1]); }); addBox(lista, prisma(pg, z0, z0 + hw), COR_PIL); });
     if (xs.length) {
@@ -552,7 +552,7 @@ function proximoX(v, tipo, w, L) {
 }
 
 // ============================================================ prévia 3D (aba da planta)
-const P3 = { cena: null, pavs: null, painel: false, modulos: true, numeros: true, pronto: false };
+const P3 = { cena: null, pavs: null, painel: false, modulos: true, numeros: true, pronto: false, selB: new Set(), alt: (+localStorage.getItem('p3Alt')) || 1000 };   // selB: paredes marcadas no painel ('pav|cadeia:trecho'); alt: altura para baixar
 function montarPrevia(el) {
   el.innerHTML = '<div class="barra" id="p3Bar"><button data-v="padrao">Vista padrão</button><button data-v="frontal">Frontal</button><button data-v="superior">Superior</button><button data-v="direita">Direita</button><button data-v="iso">Isométrica</button>'
     + '<button id="p3B">Paredes baixas ▾</button><label class="ck"><input type="checkbox" id="p3M" checked> Módulos</label><label class="ck"><input type="checkbox" id="p3N" checked> Números</label><span id="p3Pavs" style="display:flex;gap:6px"></span>'
@@ -564,34 +564,49 @@ function montarPrevia(el) {
   const ch = () => { P3.modulos = q('#p3M').checked; P3.numeros = q('#p3N').checked; montarCenaPrevia(false); };
   ['#p3M', '#p3N'].forEach(s => q(s, el).addEventListener('change', ch));
   q('#p3B', el).addEventListener('click', () => { P3.painel = !P3.painel; montarCenaPrevia(false); });
-  q('#p3PB', el).addEventListener('change', (e) => {
-    const t = e.target, pv = S.pavs[+t.dataset.pv]; if (!pv) return; pv.baixas = pv.baixas || {};
-    const set = (k, v) => { if (v) pv.baixas[k] = v; else delete pv.baixas[k]; };
-    if (t.dataset.todas) pv.chains.forEach(ch => { for (let k = 0; k < G.nseg(ch); k++) if (G.len(G.segA(ch, k), G.segB(ch, k)) > 1) set(ch.id + ':' + k, +t.value); });
-    else set(t.dataset.k, +t.value);
-    guardar();
-    montarCenaPrevia(false);
+  const pb = q('#p3PB', el);
+  const paredesDe = (pi) => { const pv = S.pavs[pi], l = []; pv.chains.forEach(ch => { for (let k = 0; k < G.nseg(ch); k++) if (G.len(G.segA(ch, k), G.segB(ch, k)) > 1) l.push(ch.id + ':' + k); }); return l; };
+  const visiveis = () => S.pavs.map((p, i) => i).filter(i => P3.pavs[i]);
+  const altura = (pi, k, h) => { const pv = S.pavs[pi]; if (!pv) return; pv.baixas = pv.baixas || {}; if (h) pv.baixas[k] = h; else delete pv.baixas[k]; };
+  pb.addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.id === 'p3Alt') { P3.alt = +t.value; localStorage.setItem('p3Alt', P3.alt); return; }
+    if (t.dataset.sel) { if (t.checked) P3.selB.add(t.dataset.sel); else P3.selB.delete(t.dataset.sel); montarCenaPrevia(false); return; }
+    if (t.dataset.marcar) { visiveis().forEach(pi => paredesDe(pi).forEach(k => { if (t.checked) P3.selB.add(pi + '|' + k); else P3.selB.delete(pi + '|' + k); })); montarCenaPrevia(false); return; }
+    if (t.dataset.k) { altura(+t.dataset.pv, t.dataset.k, +t.value); guardar(); montarCenaPrevia(false); }
+  });
+  pb.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-acao]'); if (!b) return; const ac = b.dataset.acao;
+    if (ac === 'baixarTodas' || ac === 'levantarTodas') visiveis().forEach(pi => paredesDe(pi).forEach(k => altura(pi, k, ac === 'baixarTodas' ? P3.alt : 0)));
+    else { if (!P3.selB.size) { toast('Marque as paredes na lista primeiro'); return; } P3.selB.forEach(s => { const i = s.indexOf('|'); altura(+s.slice(0, i), s.slice(i + 1), ac === 'baixarSel' ? P3.alt : 0); }); }
+    guardar(); montarCenaPrevia(false);
   });
   q('#p3Pavs', el).addEventListener('change', (e) => { if (e.target.dataset.p !== undefined) { const k = +e.target.dataset.p; P3.pavs[k] = e.target.checked; montarCenaPrevia(false); } });
 }
-const ALT_OPC = (v) => '<option value="0"' + (!v || v === -1 ? ' selected' : '') + '>' + (v === -1 ? 'Escolher…' : 'Normal') + '</option>' + Array.from({ length: 12 }, (_, i) => (i + 1) * 100).map(h => '<option value="' + h + '"' + (v === h ? ' selected' : '') + '>' + (h / 1000).toFixed(2).replace('.', ',') + ' m</option>').join('');
+const ALT_OPC = (v) => '<option value="0"' + (!v || v === -1 ? ' selected' : '') + '>' + (v === -1 ? 'Escolher…' : 'Normal') + '</option>' + Array.from({ length: 24 }, (_, i) => (i + 1) * 100).map(h => '<option value="' + h + '"' + (v === h ? ' selected' : '') + '>' + (h / 1000).toFixed(2).replace('.', ',') + ' m</option>').join('');
 function montarPainelBaixas() {
   const d = q('#p3PB'), b = q('#p3B'); d.style.display = P3.painel ? 'block' : 'none'; b.classList.toggle('on', P3.painel); if (!P3.painel) return;
-  let h = '<div style="font-weight:600;margin-bottom:6px">Altura de cada parede</div>';
+  const lin = 'display:flex;gap:8px;align-items:center;margin:4px 0', bt = 'flex:1;height:38px;padding:0 8px';
+  const alts = Array.from({ length: 24 }, (_, i) => (i + 1) * 100).map(a => '<option value="' + a + '"' + (a === P3.alt ? ' selected' : '') + '>' + (a / 1000).toFixed(2).replace('.', ',') + ' m</option>').join('');
+  let h = '<div style="font-weight:600;margin-bottom:6px">Altura das paredes</div>'
+    + '<div style="' + lin + '"><span style="flex:1">Altura para baixar</span><select id="p3Alt" style="height:36px">' + alts + '</select></div>'
+    + '<div style="' + lin + '"><button type="button" data-acao="baixarTodas" style="' + bt + '">Baixar todas</button><button type="button" data-acao="levantarTodas" style="' + bt + '">Levantar todas</button></div>'
+    + '<div style="' + lin + '"><button type="button" data-acao="baixarSel" class="pri" style="' + bt + '">Baixar marcadas</button><button type="button" data-acao="levantarSel" style="' + bt + '">Levantar marcadas</button></div>';
+  let n = 0, tot = 0, mar = 0; const linhas = [];
   S.pavs.forEach((pv, pi) => {
-    if (!P3.pavs[pi]) return; if (S.pavs.length > 1) h += '<div style="font-weight:600;margin-top:6px">' + pv.nome + '</div>';
-    h += '<div style="display:flex;gap:8px;align-items:center;margin:4px 0"><span style="flex:1">Todas</span><select data-pv="' + pi + '" data-todas="1" style="height:36px">' + ALT_OPC(-1) + '</select></div>';
-    let n = 0;
-    pv.chains.forEach(ch => { for (let k = 0; k < G.nseg(ch); k++) { const L = G.len(G.segA(ch, k), G.segB(ch, k)); if (L <= 1) continue; n++;
-      h += '<div style="display:flex;gap:8px;align-items:center;margin:4px 0"><span style="flex:1">P' + n + ' · ' + (L / 1000).toFixed(2).replace('.', ',') + ' m</span><select data-pv="' + pi + '" data-k="' + ch.id + ':' + k + '" style="height:36px">' + ALT_OPC((pv.baixas && pv.baixas[ch.id + ':' + k]) || 0) + '</select></div>'; } });
+    if (!P3.pavs[pi]) return; if (S.pavs.length > 1) linhas.push('<div style="font-weight:600;margin-top:6px">' + pv.nome + '</div>');
+    pv.chains.forEach(ch => { for (let k = 0; k < G.nseg(ch); k++) { const L = G.len(G.segA(ch, k), G.segB(ch, k)); if (L <= 1) continue; n++; tot++;
+      const key = ch.id + ':' + k, sk = pi + '|' + key, ok = P3.selB.has(sk); if (ok) mar++;
+      linhas.push('<div style="' + lin + (ok ? ';background:#fef3c7;border-radius:6px' : '') + '"><label style="flex:1;display:flex;gap:8px;align-items:center;min-height:36px;cursor:pointer"><input type="checkbox" data-sel="' + sk + '"' + (ok ? ' checked' : '') + ' style="width:22px;height:22px">P' + n + ' · ' + (L / 1000).toFixed(2).replace('.', ',') + ' m</label><select data-pv="' + pi + '" data-k="' + key + '" style="height:36px">' + ALT_OPC((pv.baixas && pv.baixas[key]) || 0) + '</select></div>'); } });
   });
+  h += '<label style="' + lin + ';border-top:1px solid #e5e7eb;padding-top:6px;cursor:pointer"><input type="checkbox" data-marcar="1"' + (tot && mar === tot ? ' checked' : '') + ' style="width:22px;height:22px"><span style="flex:1">Marcar todas</span><span style="color:#6b7280;font-size:13px">' + mar + ' marcada(s)</span></label>' + linhas.join('');
   d.innerHTML = h;
 }
 function montarCenaPrevia(enquadrar) {
   if (!P3.pavs || P3.pavs.length !== S.pavs.length) P3.pavs = S.pavs.map(() => true);
   q('#p3Pavs').innerHTML = S.pavs.length > 1 ? S.pavs.map((p, i) => '<label class="ck"><input type="checkbox" data-p="' + i + '"' + (P3.pavs[i] ? ' checked' : '') + '> ' + p.nome + '</label>').join('') : '';
   montarPainelBaixas();
-  const sc = construirPlanta({ pavs: S.pavs.map((p, i) => i).filter(i => P3.pavs[i]), rotParedes: P3.painel, modulos: P3.modulos, numeros: P3.numeros });
+  const sc = construirPlanta({ pavs: S.pavs.map((p, i) => i).filter(i => P3.pavs[i]), rotParedes: P3.painel, modulos: P3.modulos, numeros: P3.numeros, sel: P3.painel ? P3.selB : null });
   P3.cena.set(sc.lista, sc.rots); if (enquadrar) P3.cena.vista('padrao'); else P3.cena.pedir();
 }
 

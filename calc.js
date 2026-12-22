@@ -7,7 +7,7 @@
     + '#calc .vis i{font-style:normal;font-size:14px;color:#d1d5db;min-height:17px;overflow:hidden;white-space:nowrap}#calc .vis b{font-size:34px;font-weight:500;overflow:hidden;white-space:nowrap}'
     + '#calc .ops{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}#calc .ops button{height:50px;border:0;border-radius:25px;font-size:26px;font-weight:700;background:#475f9e;color:#fff}'
     + '#calc .num{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}#calc .num button{height:54px;border:0;border-radius:27px;font-size:24px;font-weight:600;background:#dbeafe;color:#0f172a}'
-    + '#calc .num button.eq{grid-column:4;grid-row:1 / span 4;height:auto;background:#2563eb;color:#fff;font-size:34px}#calc .num button.z{grid-column:span 2}#calc .num button.u{height:40px;font-size:18px;background:#eff6ff}'
+    + '#calc .num button.eq{grid-column:4;grid-row:3 / span 2;height:auto;background:#2563eb;color:#fff;font-size:34px}#calc .num button.z{grid-column:span 2}#calc .num button.u{background:#bfdbfe;font-size:20px}#calc .num button.c1{grid-column:4;grid-row:1}#calc .num button.c2{grid-column:4;grid-row:2}#calc .num button.p1{grid-column:3;grid-row:5;height:46px;background:#eff6ff}#calc .num button.p2{grid-column:4;grid-row:5;height:46px;background:#eff6ff}'
     + '#calc .ac{display:flex;gap:8px}#calc .ac button{flex:1;height:46px;border:1px solid #9ca3af;border-radius:12px;background:#f9fafb;font-weight:600;font-size:14px}#calc .ac button.pri{background:#2563eb;border-color:#2563eb;color:#fff}';
   function avaliar(t) {
     const s = t.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/,/g, '.');
@@ -32,7 +32,7 @@
     const bt = (k, cls) => '<button type="button" data-k="' + k + '"' + (cls ? ' class="' + cls + '"' : '') + '>' + k + '</button>';
     el.innerHTML = '<div class="cab" title="Segure aqui para mover"><span>⠿</span><small></small><span>⠿</span></div><div class="vis"><i></i><b>0</b></div>'
       + '<div class="ops">' + ['÷', '×', '−', '+'].map(k => bt(k)).join('') + '</div>'
-      + '<div class="num">' + bt('=', 'eq') + ['7', '8', '9', '4', '5', '6', '1', '2', '3'].map(k => bt(k)).join('') + bt('0', 'z') + bt('.') + bt('C', 'u') + bt('⌫', 'u') + bt('(', 'u') + bt(')', 'u') + '</div><div class="ac"></div>';
+      + '<div class="num">' + bt('=', 'eq') + ['7', '8', '9', '4', '5', '6', '1', '2', '3'].map(k => bt(k)).join('') + bt('0', 'z') + bt('.') + bt('C', 'u c1') + bt('⌫', 'u c2') + bt('(', 'p1') + bt(')', 'p2') + '</div><div class="ac"></div>';
     document.body.appendChild(el);
     el.addEventListener('pointerdown', (e) => e.stopPropagation());
     const cab = el.querySelector('.cab');

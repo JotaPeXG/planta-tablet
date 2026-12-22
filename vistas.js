@@ -816,6 +816,18 @@ function desFrontal(A, F, ch) {
     if (w > 90 && h > 44) { c.fillStyle = '#7c2d12'; c.font = '11px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(Math.round(it.w) + ' × ' + Math.round(it.h), x + w / 2, y + h - 12); }
   });
   const it = itemSel(); if (it && it.tipo !== 'PTO') { alca(c, X(it.x), Y(it.z + it.h / 2)); alca(c, X(it.x + it.w), Y(it.z + it.h / 2)); if (it.tipo !== 'BANCADA') alca(c, X(it.x + it.w / 2), Y(it.z + it.h)); }
+  if (it && it.tipo === 'BANCADA') {   // cotas da pedra: medida geral, folgas laterais e alturas a partir do tampo
+    bancadaDef(it); const top = it.z + it.h, yc = Y(top + it.espelho) - 26, r1 = (n) => Math.round(n * 10) / 10, dir = F.L - it.x - it.w;
+    cotaH(c, X(it.x), X(it.x + it.w), yc, r1(it.w), '#ea580c', VE.cotas, (n) => { if (n >= 20) { antes(); it.w = n; ajustarCuba(it); salvarV(); } }, 'Largura geral da pedra (mm)');
+    if (it.x > 1) cotaH(c, X(0), X(it.x), yc, r1(it.x), '#ea580c', VE.cotas, (n) => { if (n >= 0) { antes(); it.x = n; salvarV(); } }, 'Folga da esquerda: parede até a pedra (mm)');
+    if (dir > 1) cotaH(c, X(it.x + it.w), X(F.L), yc, r1(dir), '#ea580c', VE.cotas, (n) => { if (n >= 0 && F.L - n - it.x >= 20) { antes(); it.w = F.L - n - it.x; ajustarCuba(it); salvarV(); } }, 'Folga da direita: pedra até a parede (mm)');
+    const xr = X(it.x + it.w) + 40 < A.w - 14 ? X(it.x + it.w) + 40 : X(it.x) - 40;
+    cotaV(c, xr, Y(0), Y(top), r1(top), null, '#ea580c', VE.cotas, (n) => { if (n > it.h && n + it.espelho <= S.pe) { antes(); it.z = n - it.h; salvarV(); } }, 'Altura do tampo de pedra: do piso ao topo (mm)');
+    v.itens.filter(o => o.tipo === 'SUP' && o.x < it.x + it.w && o.x + o.w > it.x && o.z > top).forEach(o => {   // do tampo até a base do superior
+      const xm = X((Math.max(o.x, it.x) + Math.min(o.x + o.w, it.x + it.w)) / 2);
+      cotaV(c, xm, Y(top), Y(o.z), r1(o.z - top), null, '#ea580c', VE.cotas, (n) => { if (n >= 0 && n + top + o.h <= S.pe) { antes(); o.z = top + n; salvarV(); } }, 'Do tampo até a base do superior (mm)');
+    });
+  }
   // cotas: fileira de baixo (módulos do chão) e de cima (superiores)
   const fileira = (lista, y, cima) => {
     if (!lista.length) return; const ord = lista.slice().sort((a, b) => a.x - b.x); let cur = 0; const seg = [];
@@ -907,7 +919,8 @@ function encZ(it, z, g) {
 }
 function caixa(it) {
   const g = VE.g; if (!g) return null;
-  if (VE.aba === 'frontal') { if (it.tipo === 'PTO') { const cx = g.X(it.x + it.w / 2), cy = g.Y(it.z + it.h / 2), r = Math.max(8, it.w * g.s / 2) + 4; return [cx - r, cy - r, cx + r, cy + r]; } return [g.X(it.x), g.Y(it.z + it.h) - (it.h * g.s < 3 ? 2 : 0), g.X(it.x + it.w), g.Y(it.z) + (it.h * g.s < 3 ? 2 : 0)]; }
+  if (VE.aba === 'frontal') { if (it.tipo === 'PTO') { const cx = g.X(it.x + it.w / 2), cy = g.Y(it.z + it.h / 2), r = Math.max(8, it.w * g.s / 2) + 4; return [cx - r, cy - r, cx + r, cy + r]; } if (it.tipo === 'BANCADA') { bancadaDef(it); const ya = g.Y(it.z + it.h + it.espelho), yb = g.Y(it.z + it.h - Math.max(it.borda, 20)), mid = (ya + yb) / 2, mh = Math.max(yb - ya, 56) / 2; return [g.X(it.x) - 6, mid - mh, g.X(it.x + it.w) + 6, mid + mh]; }   // área de toque mínima de 56 px: a pedra é fina
+      return [g.X(it.x), g.Y(it.z + it.h) - (it.h * g.s < 3 ? 2 : 0), g.X(it.x + it.w), g.Y(it.z) + (it.h * g.s < 3 ? 2 : 0)]; }
   if (it.tipo === 'PTO') { const cx = g.X(it.x + it.w / 2), r = Math.max(8, it.w * g.s / 2) + 4; return [cx - r, g.Y(0), cx + r, g.Y(0) + 2 * r]; }
   return [g.X(it.x), g.Y(0), g.X(it.x + it.w), g.Y(it.p)];
 }

@@ -1,7 +1,7 @@
 // Calculadora para digitar medidas: aceita + − × ÷ e parênteses. Usada por todas as cotas (planta e vista de parede).
 // Calc.abrir(x, y, titulo, valor, acoes) — acoes: [{ txt, cb(n), pri }]; sem acoes = só "OK".
 (function () {
-  let el = null, expr = '', cbs = [], vivo = false;
+  let el = null, expr = '', cbs = [], vivo = false, fresh = false;   // fresh: valor inicial ainda não mexido; o 1º número digitado o substitui
   const CSS = '#calc{position:fixed;z-index:2147483000;display:none;background:#fff;border:3px solid #2563eb;border-radius:26px;padding:14px;box-shadow:0 10px 32px #0007;width:300px;flex-direction:column;gap:10px;touch-action:manipulation;user-select:none;-webkit-user-select:none}'
     + '#calc small{text-align:center;color:#1e40af;font-size:12px;flex:1}#calc .cab{display:flex;align-items:center;gap:6px;cursor:grab;touch-action:none;margin:-6px -6px 0;padding:6px;border-radius:12px;background:#dbeafe}#calc .cab:active{cursor:grabbing}#calc .cab span{font-size:20px;color:#2563eb;line-height:1}#calc .vis{background:#1e3a8a;color:#fff;border-radius:12px;padding:8px 14px;text-align:right;min-height:68px;display:flex;flex-direction:column;justify-content:center}'
     + '#calc .vis i{font-style:normal;font-size:14px;color:#d1d5db;min-height:17px;overflow:hidden;white-space:nowrap}#calc .vis b{font-size:34px;font-weight:500;overflow:hidden;white-space:nowrap}'
@@ -19,9 +19,9 @@
     el.querySelector('b').textContent = expr ? (isNaN(r) ? expr : String(r)) : '0';
   }
   function entra(k) {
-    if (k === 'C') expr = ''; else if (k === '⌫') expr = expr.slice(0, -1);
+    if (k === 'C') { expr = ''; fresh = false; } else if (k === '⌫') { expr = fresh ? '' : expr.slice(0, -1); fresh = false; }
     else if (k === '=') { const r = avaliar(expr); if (!isNaN(r)) expr = String(r); if (cbs.length === 1) { pinta(); aplica(0); return; } }
-    else { if (/[+\-×÷]/.test(k) && !expr && k !== '−') return; expr += k; }
+    else { if (/[+\-×÷]/.test(k) && !expr && k !== '−') return; if (fresh && /[0-9.(]/.test(k)) expr = k === '.' ? '0.' : k; else expr += k; fresh = false; }
     pinta();
   }
   function fecha() { el.style.display = 'none'; vivo = false; }
@@ -54,7 +54,7 @@
   window.Calc = {
     abrir: function (x, y, titulo, valor, acoes) {
       if (!el) monta(); acoes = acoes && acoes.length ? acoes : [{ txt: 'OK' }]; cbs = acoes.map(a => a.cb);
-      el.querySelector('small').textContent = titulo || 'Medida (mm)'; expr = String(Math.round(valor * 10) / 10); pinta();
+      el.querySelector('small').textContent = titulo || 'Medida (mm)'; expr = String(Math.round(valor * 10) / 10); fresh = true; pinta();
       el.querySelector('.ac').innerHTML = '<button type="button" data-a="x">Cancelar</button>' + acoes.map((a, i) => '<button type="button" data-a="' + i + '"' + (i === acoes.length - 1 || a.pri ? ' class="pri"' : '') + '>' + a.txt + '</button>').join('');
       const dlg = document.querySelector('dialog[open]'); (dlg || document.body).appendChild(el); el.style.display = 'flex'; vivo = true; const w = 300, h = 470; const k = Math.min(1, (innerHeight - 16) / h); el.style.transformOrigin = 'top left'; el.style.transform = 'scale(' + k + ')';
       let sp = null; try { sp = JSON.parse(localStorage.getItem('calcPos')); } catch (e) {}

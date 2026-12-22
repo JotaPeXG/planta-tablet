@@ -49,7 +49,7 @@
   document.addEventListener('focusin', (e) => {
     const t = e.target; if (!t || t.tagName !== 'INPUT' || t.type !== 'number' || (el && el.contains(t))) return;
     const r = t.getBoundingClientRect(), lb = t.closest('label'), tit = (lb && lb.textContent.trim()) || t.getAttribute('aria-label') || 'Medida';
-    t.blur(); window.Calc.abrir(r.left + r.width / 2, r.bottom, tit.replace(/s+/g, ' ').slice(0, 60), parseFloat(t.value) || 0, [{ txt: 'OK', cb: (n) => { t.value = String(n); t.dispatchEvent(new Event('input', { bubbles: true })); t.dispatchEvent(new Event('change', { bubbles: true })); } }]);
+    t.blur(); window.Calc.abrir(r.left + r.width / 2, r.bottom, tit.replace(/\s+/g, ' ').slice(0, 60), parseFloat(t.value) || 0, [{ txt: 'OK', cb: (n) => { t.value = String(n); t.dispatchEvent(new Event('input', { bubbles: true })); t.dispatchEvent(new Event('change', { bubbles: true })); } }]);
   });
   window.Calc = {
     abrir: function (x, y, titulo, valor, acoes) {

@@ -115,7 +115,7 @@
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.28 · corte A-A/B-B com a geometria real da bancada · 22/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.29 · Atualizar app e aviso de versão corrigidos · 22/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -728,7 +728,7 @@ window.addEventListener('resize', () => { dim(); redesenhar(); });
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 window.__app = { setTela, get S() { return S; }, set S(v) { S = v; }, ajustar, redesenhar, G };   // para testes
 // ---- configurações: atualizar app + versão
-const numVer = (t) => { const m = /v(d+).(d+)/.exec(t || ''); return m ? [+m[1], +m[2]] : null; };
+const numVer = (t) => { const m = /v(\d+)\.(\d+)/.exec(t || ''); return m ? [+m[1], +m[2]] : null; };
 async function verificarVersao() {
   const st = $('#cfgSt'); $('#cfgVer').textContent = 'Versão deste app: ' + VERSAO_APP; st.style.color = '#6b7280'; st.textContent = 'Verificando…';
   try {
@@ -746,6 +746,7 @@ $('#cfgAtualizar').addEventListener('click', async () => {
     if ('serviceWorker' in navigator) (await navigator.serviceWorker.getRegistrations()).forEach(r => r.unregister());
     if (window.caches) (await caches.keys()).forEach(k => caches.delete(k));
   } catch (e) {}
+  try { await Promise.all(['index.html', 'geom.js', 'three.min.js', 'calc.js', 'vistas.js', 'drive.js'].map(f => fetch(f + '?v=' + Date.now(), { cache: 'reload' }).then(() => fetch(f, { cache: 'reload' })))); } catch (e) {}   // renova também a cópia guardada pelo navegador (vale ~10 min no GitHub Pages)
   location.href = location.pathname + '?atualizado=' + Date.now();
 });
 $('#ver').textContent = VERSAO_APP; atualizarPavs(); atualizarDedo(); dim(); renderBar(); setTimeout(() => { if (pav().chains.length || pav().pilares.length) ajustar(); else redesenhar(); }, 0);

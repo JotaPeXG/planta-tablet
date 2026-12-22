@@ -2,12 +2,12 @@
 // Calc.abrir(x, y, titulo, valor, acoes) — acoes: [{ txt, cb(n), pri }]; sem acoes = só "OK".
 (function () {
   let el = null, expr = '', cbs = [], vivo = false;
-  const CSS = '#calc{position:fixed;z-index:2147483000;display:none;background:#fff;border:3px solid #ff9f0a;border-radius:26px;padding:14px;box-shadow:0 10px 32px #0007;width:300px;flex-direction:column;gap:10px;touch-action:manipulation;user-select:none;-webkit-user-select:none}'
-    + '#calc small{text-align:center;color:#6b7280;font-size:12px}#calc .vis{background:#555;color:#fff;border-radius:12px;padding:8px 14px;text-align:right;min-height:68px;display:flex;flex-direction:column;justify-content:center}'
+  const CSS = '#calc{position:fixed;z-index:2147483000;display:none;background:#fff;border:3px solid #2563eb;border-radius:26px;padding:14px;box-shadow:0 10px 32px #0007;width:300px;flex-direction:column;gap:10px;touch-action:manipulation;user-select:none;-webkit-user-select:none}'
+    + '#calc small{text-align:center;color:#1e40af;font-size:12px;flex:1}#calc .cab{display:flex;align-items:center;gap:6px;cursor:grab;touch-action:none;margin:-6px -6px 0;padding:6px;border-radius:12px;background:#dbeafe}#calc .cab:active{cursor:grabbing}#calc .cab span{font-size:20px;color:#2563eb;line-height:1}#calc .vis{background:#1e3a8a;color:#fff;border-radius:12px;padding:8px 14px;text-align:right;min-height:68px;display:flex;flex-direction:column;justify-content:center}'
     + '#calc .vis i{font-style:normal;font-size:14px;color:#d1d5db;min-height:17px;overflow:hidden;white-space:nowrap}#calc .vis b{font-size:34px;font-weight:500;overflow:hidden;white-space:nowrap}'
-    + '#calc .ops{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}#calc .ops button{height:50px;border:0;border-radius:25px;font-size:26px;font-weight:700;background:#8e8e93;color:#fff}'
-    + '#calc .num{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}#calc .num button{height:54px;border:0;border-radius:27px;font-size:24px;font-weight:600;background:#d1d1d6;color:#111}'
-    + '#calc .num button.eq{grid-column:4;grid-row:1 / span 4;height:auto;background:#ff9f0a;color:#fff;font-size:34px}#calc .num button.z{grid-column:span 2}#calc .num button.u{height:40px;font-size:18px;background:#e5e5ea}'
+    + '#calc .ops{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}#calc .ops button{height:50px;border:0;border-radius:25px;font-size:26px;font-weight:700;background:#475f9e;color:#fff}'
+    + '#calc .num{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}#calc .num button{height:54px;border:0;border-radius:27px;font-size:24px;font-weight:600;background:#dbeafe;color:#0f172a}'
+    + '#calc .num button.eq{grid-column:4;grid-row:1 / span 4;height:auto;background:#2563eb;color:#fff;font-size:34px}#calc .num button.z{grid-column:span 2}#calc .num button.u{height:40px;font-size:18px;background:#eff6ff}'
     + '#calc .ac{display:flex;gap:8px}#calc .ac button{flex:1;height:46px;border:1px solid #9ca3af;border-radius:12px;background:#f9fafb;font-weight:600;font-size:14px}#calc .ac button.pri{background:#2563eb;border-color:#2563eb;color:#fff}';
   function avaliar(t) {
     const s = t.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/,/g, '.');
@@ -30,11 +30,15 @@
     const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
     el = document.createElement('div'); el.id = 'calc';
     const bt = (k, cls) => '<button type="button" data-k="' + k + '"' + (cls ? ' class="' + cls + '"' : '') + '>' + k + '</button>';
-    el.innerHTML = '<small></small><div class="vis"><i></i><b>0</b></div>'
+    el.innerHTML = '<div class="cab" title="Segure aqui para mover"><span>⠿</span><small></small><span>⠿</span></div><div class="vis"><i></i><b>0</b></div>'
       + '<div class="ops">' + ['÷', '×', '−', '+'].map(k => bt(k)).join('') + '</div>'
       + '<div class="num">' + bt('=', 'eq') + ['7', '8', '9', '4', '5', '6', '1', '2', '3'].map(k => bt(k)).join('') + bt('0', 'z') + bt('.') + bt('C', 'u') + bt('⌫', 'u') + bt('(', 'u') + bt(')', 'u') + '</div><div class="ac"></div>';
     document.body.appendChild(el);
     el.addEventListener('pointerdown', (e) => e.stopPropagation());
+    const cab = el.querySelector('.cab');
+    cab.addEventListener('pointerdown', (e) => { cab.setPointerCapture(e.pointerId); const r = el.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top; cab._d = { dx, dy }; });
+    cab.addEventListener('pointermove', (e) => { const d = cab._d; if (!d) return; const r = el.getBoundingClientRect(); el.style.left = Math.max(0, Math.min(innerWidth - 60, e.clientX - d.dx)) + 'px'; el.style.top = Math.max(0, Math.min(innerHeight - 40, e.clientY - d.dy)) + 'px'; });
+    const solta = () => { cab._d = null; }; cab.addEventListener('pointerup', solta); cab.addEventListener('pointercancel', solta);
     el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.k) entra(b.dataset.k); else if (b.dataset.a !== undefined) { if (b.dataset.a === 'x') fecha(); else aplica(+b.dataset.a); } });
     document.addEventListener('keydown', (e) => {
       if (!vivo) return; const k = e.key;
@@ -52,8 +56,8 @@
       if (!el) monta(); acoes = acoes && acoes.length ? acoes : [{ txt: 'OK' }]; cbs = acoes.map(a => a.cb);
       el.querySelector('small').textContent = titulo || 'Medida (mm)'; expr = String(Math.round(valor * 10) / 10); pinta();
       el.querySelector('.ac').innerHTML = '<button type="button" data-a="x">Cancelar</button>' + acoes.map((a, i) => '<button type="button" data-a="' + i + '"' + (i === acoes.length - 1 || a.pri ? ' class="pri"' : '') + '>' + a.txt + '</button>').join('');
-      const dlg = document.querySelector('dialog[open]'); (dlg || document.body).appendChild(el); el.style.display = 'flex'; vivo = true; const w = 300, h = 470;
-      el.style.left = Math.max(8, Math.min(innerWidth - w - 8, x - w / 2)) + 'px'; el.style.top = Math.max(8, Math.min(innerHeight - h - 8, y + 18)) + 'px';
+      const dlg = document.querySelector('dialog[open]'); (dlg || document.body).appendChild(el); el.style.display = 'flex'; vivo = true; const w = 300, h = 470; const k = Math.min(1, (innerHeight - 16) / h); el.style.transformOrigin = 'top left'; el.style.transform = 'scale(' + k + ')';
+      el.style.left = Math.max(8, Math.min(innerWidth - w * k - 8, x - w * k / 2)) + 'px'; el.style.top = Math.max(8, Math.min(innerHeight - h * k - 8, y + 18)) + 'px';
     },
     fechar: function () { if (el) fecha(); }
   };

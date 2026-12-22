@@ -720,7 +720,7 @@ function desenharVista() {
 }
 const ordemItens = (v) => v.itens.slice().sort((a, b) => ORDEM.indexOf(a.tipo) - ORDEM.indexOf(b.tipo));
 function badge(c, x, y, n, sel) { c.beginPath(); c.arc(x, y, 10, 0, 7); c.fillStyle = sel ? '#2563eb' : '#374151'; c.fill(); c.fillStyle = '#fff'; c.font = '600 11px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(n, x, y + 1); }
-function alca(c, x, y) { c.beginPath(); c.rect(x - 9, y - 9, 18, 18); c.fillStyle = '#2563eb'; c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke(); }
+function alca(c, x, y) { c.beginPath(); c.rect(x - 6.3, y - 6.3, 12.6, 12.6); c.fillStyle = '#2563eb'; c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.stroke(); }
 
 // ---- vista frontal (de dentro da sala)
 function desFrontal(A, F, ch) {
@@ -748,7 +748,7 @@ function desFrontal(A, F, ch) {
     if (it.tipo !== 'BANCADA') badge(c, x + 14, y + 14, i + 1, sl);
     if (w > 90 && h > 44) { c.fillStyle = '#7c2d12'; c.font = '11px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(Math.round(it.w) + ' × ' + Math.round(it.h), x + w / 2, y + h - 12); }
   });
-  const it = itemSel(); if (it && it.tipo !== 'PTO') { alca(c, X(it.x + it.w), Y(it.z + it.h / 2)); if (it.tipo !== 'BANCADA') alca(c, X(it.x + it.w / 2), Y(it.z + it.h)); }
+  const it = itemSel(); if (it && it.tipo !== 'PTO') { alca(c, X(it.x), Y(it.z + it.h / 2)); alca(c, X(it.x + it.w), Y(it.z + it.h / 2)); if (it.tipo !== 'BANCADA') alca(c, X(it.x + it.w / 2), Y(it.z + it.h)); }
   // cotas: fileira de baixo (módulos do chão) e de cima (superiores)
   const fileira = (lista, y, cima) => {
     if (!lista.length) return; const ord = lista.slice().sort((a, b) => a.x - b.x); let cur = 0; const seg = [];
@@ -788,7 +788,7 @@ function desSuperior(A, F, ch) {
   }));
   const it = itemSel();
   if (it && it.tipo !== 'PTO') {
-    alca(c, X(it.x + it.w), Y(it.p / 2)); alca(c, X(it.x + it.w / 2), Y(it.p));
+    alca(c, X(it.x), Y(it.p / 2)); alca(c, X(it.x + it.w), Y(it.p / 2)); alca(c, X(it.x + it.w / 2), Y(it.p));
     cotaH(c, X(it.x), X(it.x + it.w), Y(it.p) + 36, Math.round(it.w), '#1d4ed8', VE.cotas, (n) => { if (n >= 20) { antes(); it.w = n; salvarV(); } }, 'Largura (mm)');
     cotaV(c, X(it.x + it.w) + 40, Y(0), Y(it.p), Math.round(it.p), null, '#1d4ed8', VE.cotas, (n) => { if (n >= 5) { antes(); it.p = n; salvarV(); } }, 'Profundidade (mm)');
   }
@@ -857,9 +857,11 @@ function vDown(e) {
   const it = itemSel();
   if (it && it.tipo !== 'PTO' && VE.aba !== 'corte') {
     if (VE.aba === 'frontal') {
+      if (Math.hypot(px - g.X(it.x), py - g.Y(it.z + it.h / 2)) < 20) { ini({ tipo: 'wl', it: it, mov: false }); return; }
       if (Math.hypot(px - g.X(it.x + it.w), py - g.Y(it.z + it.h / 2)) < 20) { ini({ tipo: 'w', it: it, mov: false }); return; }
       if (it.tipo !== 'BANCADA' && Math.hypot(px - g.X(it.x + it.w / 2), py - g.Y(it.z + it.h)) < 20) { ini({ tipo: 'h', it: it, mov: false }); return; }
     } else {
+      if (Math.hypot(px - g.X(it.x), py - g.Y(it.p / 2)) < 20) { ini({ tipo: 'wl', it: it, mov: false }); return; }
       if (Math.hypot(px - g.X(it.x + it.w), py - g.Y(it.p / 2)) < 20) { ini({ tipo: 'w', it: it, mov: false }); return; }
       if (Math.hypot(px - g.X(it.x + it.w / 2), py - g.Y(it.p)) < 20) { ini({ tipo: 'p', it: it, mov: false }); return; }
     }
@@ -880,7 +882,11 @@ function vMove(e) {
   }
   else if (d.tipo === 'w') {
     let r = xv, grude = false; [F.L].concat(v.itens.filter(o => o.id !== it.id && o.tipo !== 'PTO').map(o => o.x)).forEach(a => { if (Math.abs(r - a) < 14 / g.s) { r = a; grude = true; } });
-    it.w = Math.max(20, grude ? r - it.x : r10(r - it.x));
+    it.w = Math.max(20, grude ? r - it.x : r10(r - it.x)); if (it.tipo === 'BANCADA') ajustarCuba(it);
+  }
+  else if (d.tipo === 'wl') {
+    const dir = it.x + it.w; let l = xv, grude = false; [0].concat(v.itens.filter(o => o.id !== it.id && o.tipo !== 'PTO').map(o => o.x + o.w)).forEach(a => { if (Math.abs(l - a) < 14 / g.s) { l = a; grude = true; } });
+    l = Math.min(grude ? l : r10(l), dir - 20); it.x = l; it.w = dir - l; if (it.tipo === 'BANCADA') ajustarCuba(it);
   }
   else if (d.tipo === 'h') {
     let r = (g.yP - py) / g.s, grude = false; [S.pe].concat(v.itens.filter(o => o.id !== it.id && o.tipo !== 'PTO').map(o => o.z)).forEach(a => { if (Math.abs(r - a) < 14 / g.s) { r = a; grude = true; } });

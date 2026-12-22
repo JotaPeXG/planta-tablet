@@ -38,7 +38,7 @@
     const cab = el.querySelector('.cab');
     cab.addEventListener('pointerdown', (e) => { cab.setPointerCapture(e.pointerId); const r = el.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top; cab._d = { dx, dy }; });
     cab.addEventListener('pointermove', (e) => { const d = cab._d; if (!d) return; const r = el.getBoundingClientRect(); el.style.left = Math.max(0, Math.min(innerWidth - 60, e.clientX - d.dx)) + 'px'; el.style.top = Math.max(0, Math.min(innerHeight - 40, e.clientY - d.dy)) + 'px'; });
-    const solta = () => { cab._d = null; }; cab.addEventListener('pointerup', solta); cab.addEventListener('pointercancel', solta);
+    const solta = () => { if (cab._d) { try { localStorage.setItem('calcPos', JSON.stringify([parseFloat(el.style.left), parseFloat(el.style.top)])); } catch (e) {} } cab._d = null; }; cab.addEventListener('pointerup', solta); cab.addEventListener('pointercancel', solta);
     el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.k) entra(b.dataset.k); else if (b.dataset.a !== undefined) { if (b.dataset.a === 'x') fecha(); else aplica(+b.dataset.a); } });
     document.addEventListener('keydown', (e) => {
       if (!vivo) return; const k = e.key;
@@ -57,7 +57,9 @@
       el.querySelector('small').textContent = titulo || 'Medida (mm)'; expr = String(Math.round(valor * 10) / 10); pinta();
       el.querySelector('.ac').innerHTML = '<button type="button" data-a="x">Cancelar</button>' + acoes.map((a, i) => '<button type="button" data-a="' + i + '"' + (i === acoes.length - 1 || a.pri ? ' class="pri"' : '') + '>' + a.txt + '</button>').join('');
       const dlg = document.querySelector('dialog[open]'); (dlg || document.body).appendChild(el); el.style.display = 'flex'; vivo = true; const w = 300, h = 470; const k = Math.min(1, (innerHeight - 16) / h); el.style.transformOrigin = 'top left'; el.style.transform = 'scale(' + k + ')';
-      el.style.left = Math.max(8, Math.min(innerWidth - w * k - 8, x - w * k / 2)) + 'px'; el.style.top = Math.max(8, Math.min(innerHeight - h * k - 8, y + 18)) + 'px';
+      let sp = null; try { sp = JSON.parse(localStorage.getItem('calcPos')); } catch (e) {}
+      if (sp && isFinite(sp[0]) && isFinite(sp[1])) { el.style.left = Math.max(0, Math.min(innerWidth - w * k, sp[0])) + 'px'; el.style.top = Math.max(0, Math.min(innerHeight - h * k, sp[1])) + 'px'; }   // lembra onde o usuário deixou
+      else { el.style.left = Math.max(8, Math.min(innerWidth - w * k - 8, x - w * k / 2)) + 'px'; el.style.top = Math.max(8, Math.min(innerHeight - h * k - 8, y + 18)) + 'px'; }
     },
     fechar: function () { if (el) fecha(); }
   };

@@ -241,17 +241,24 @@ function glPronto() {
 }
 Cena.prototype.montarGL = function () {
   const th = THREE, pos = [], nor = [], col = [], lin = [], TX = {}, mn = [1e12, 1e12, 1e12], mx = [-1e12, -1e12, -1e12], cc = {};
-  this.orig.forEach(f => {
+  // faces iguais e coladas (uma de costas para a outra, como a junção de dois trechos de parede) são internas: somem, e com elas as linhas
+  const qk = (p) => Math.round(p[0] * 2) + ',' + Math.round(p[1] * 2) + ',' + Math.round(p[2] * 2), fk = new Map(), fora = new Set(), arestas = new Map();
+  this.orig.forEach((f, i) => { const k = f.p.map(qk).sort().join('|'); let l = fk.get(k); if (!l) fk.set(k, l = []); l.push(i); });
+  fk.forEach(l => { for (let a = 0; a < l.length; a++) for (let b = a + 1; b < l.length; b++) if (!fora.has(l[a]) && !fora.has(l[b]) && dot(this.orig[l[a]].n, this.orig[l[b]].n) < -0.99) { fora.add(l[a]); fora.add(l[b]); } });
+  this.orig.forEach((f, fi) => {
     const c = cc[f.cor] || (cc[f.cor] = new th.Color(f.cor)), P = f.p, n = P.length;
-    P.forEach(p => { for (let i = 0; i < 3; i++) { mn[i] = Math.min(mn[i], p[i]); mx[i] = Math.max(mx[i], p[i]); } });
+    P.forEach(p => { for (let i = 0; i < 3; i++) { mn[i] = Math.min(mn[i], p[i]); mx[i] = Math.max(mx[i], p[i]); } }); if (fora.has(fi)) return;
     const T = f.tex ? (TX[f.tex] || (TX[f.tex] = { pos: [], nor: [], uv: [] })) : null, ax = Math.abs(f.n[0]) > Math.abs(f.n[1]) && Math.abs(f.n[0]) > Math.abs(f.n[2]) ? 0 : (Math.abs(f.n[1]) > Math.abs(f.n[2]) ? 1 : 2);
     for (let i = 1; i + 1 < n; i++) {
       let a = P[0], b = P[i], d = P[i + 1]; const x = cr(sub(b, a), sub(d, a)); if (dot(x, f.n) < 0) { const t = b; b = d; d = t; }   // sentido anti-horário de frente (a face de trás é descartada)
       if (T) [a, b, d].forEach(p => { T.pos.push(p[0], p[1], p[2]); T.nor.push(f.n[0], f.n[1], f.n[2]); T.uv.push((ax === 0 ? p[1] : p[0]) / 600, (ax === 2 ? p[1] : p[2]) / 600); });   // 1 repetição da textura = 600 mm
       else [a, b, d].forEach(p => { pos.push(p[0], p[1], p[2]); nor.push(f.n[0], f.n[1], f.n[2]); col.push(c.r, c.g, c.b); });
     }
-    for (let i = 0; i < n; i++) if (!f.e || f.e[i]) { const a = P[i], b = P[(i + 1) % n]; lin.push(a[0], a[1], a[2], b[0], b[1], b[2]); }
+    for (let i = 0; i < n; i++) if (!f.e || f.e[i]) {   // linha só onde duas faces formam quina (ângulo > ~14°) ou onde a aresta é de uma face só; faces no mesmo plano não ganham linha
+      const a = P[i], b = P[(i + 1) % n], ka = qk(a), kb = qk(b), key = ka < kb ? ka + '|' + kb : kb + '|' + ka; let e = arestas.get(key); if (!e) arestas.set(key, e = { a: a, b: b, ns: [] }); e.ns.push(f.n);
+    }
   });
+  arestas.forEach(e => { let vis = e.ns.length === 1; for (let i = 0; !vis && i < e.ns.length; i++) for (let j = i + 1; j < e.ns.length; j++) if (dot(e.ns[i], e.ns[j]) < 0.97) { vis = true; break; } if (vis) lin.push(e.a[0], e.a[1], e.a[2], e.b[0], e.b[1], e.b[2]); });
   if (this._cena3) { this._cena3.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
   const sc = new th.Scene(), g = new th.BufferGeometry();
   g.setAttribute('position', new th.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new th.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new th.Float32BufferAttribute(col, 3));

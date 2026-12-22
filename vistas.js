@@ -240,13 +240,15 @@ function glPronto() {
   return GL;
 }
 Cena.prototype.montarGL = function () {
-  const th = THREE, pos = [], nor = [], col = [], lin = [], mn = [1e12, 1e12, 1e12], mx = [-1e12, -1e12, -1e12], cc = {};
+  const th = THREE, pos = [], nor = [], col = [], lin = [], TX = {}, mn = [1e12, 1e12, 1e12], mx = [-1e12, -1e12, -1e12], cc = {};
   this.orig.forEach(f => {
     const c = cc[f.cor] || (cc[f.cor] = new th.Color(f.cor)), P = f.p, n = P.length;
     P.forEach(p => { for (let i = 0; i < 3; i++) { mn[i] = Math.min(mn[i], p[i]); mx[i] = Math.max(mx[i], p[i]); } });
+    const T = f.tex ? (TX[f.tex] || (TX[f.tex] = { pos: [], nor: [], uv: [] })) : null, ax = Math.abs(f.n[0]) > Math.abs(f.n[1]) && Math.abs(f.n[0]) > Math.abs(f.n[2]) ? 0 : (Math.abs(f.n[1]) > Math.abs(f.n[2]) ? 1 : 2);
     for (let i = 1; i + 1 < n; i++) {
       let a = P[0], b = P[i], d = P[i + 1]; const x = cr(sub(b, a), sub(d, a)); if (dot(x, f.n) < 0) { const t = b; b = d; d = t; }   // sentido anti-horário de frente (a face de trás é descartada)
-      [a, b, d].forEach(p => { pos.push(p[0], p[1], p[2]); nor.push(f.n[0], f.n[1], f.n[2]); col.push(c.r, c.g, c.b); });
+      if (T) [a, b, d].forEach(p => { T.pos.push(p[0], p[1], p[2]); T.nor.push(f.n[0], f.n[1], f.n[2]); T.uv.push((ax === 0 ? p[1] : p[0]) / 600, (ax === 2 ? p[1] : p[2]) / 600); });   // 1 repetição da textura = 600 mm
+      else [a, b, d].forEach(p => { pos.push(p[0], p[1], p[2]); nor.push(f.n[0], f.n[1], f.n[2]); col.push(c.r, c.g, c.b); });
     }
     for (let i = 0; i < n; i++) if (!f.e || f.e[i]) { const a = P[i], b = P[(i + 1) % n]; lin.push(a[0], a[1], a[2], b[0], b[1], b[2]); }
   });
@@ -254,13 +256,18 @@ Cena.prototype.montarGL = function () {
   const sc = new th.Scene(), g = new th.BufferGeometry();
   g.setAttribute('position', new th.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new th.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new th.Float32BufferAttribute(col, 3));
   const mesh = new th.Mesh(g, new th.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
-  mesh.castShadow = true; mesh.receiveShadow = true; sc.add(mesh);
+  mesh.castShadow = true; mesh.receiveShadow = true; sc.add(mesh); const malhas = [mesh];
+  Object.keys(TX).forEach(k => {
+    const T = TX[k], tg = new th.BufferGeometry(); tg.setAttribute('position', new th.Float32BufferAttribute(T.pos, 3)); tg.setAttribute('normal', new th.Float32BufferAttribute(T.nor, 3)); tg.setAttribute('uv', new th.Float32BufferAttribute(T.uv, 2));
+    const tx = new th.CanvasTexture(texPedra(k)); tx.wrapS = tx.wrapT = th.RepeatWrapping; tx.colorSpace = th.SRGBColorSpace || tx.colorSpace; tx.anisotropy = 4;
+    const m = new th.Mesh(tg, new th.MeshStandardMaterial({ map: tx, roughness: 0.4, metalness: 0.05, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })); m.castShadow = true; m.receiveShadow = true; sc.add(m); malhas.push(m);
+  });
   const lg = new th.BufferGeometry(); lg.setAttribute('position', new th.Float32BufferAttribute(lin, 3)); sc.add(new th.LineSegments(lg, new th.LineBasicMaterial({ color: 0x6b7280 })));
-  const ctr = pos.length ? [(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2] : [0, 0, 0], R = pos.length ? Math.hypot(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]) / 2 : 1000;
+  const ctr = mn[0] < 1e11 ? [(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2] : [0, 0, 0], R = mn[0] < 1e11 ? Math.hypot(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]) / 2 : 1000;
   sc.add(new th.HemisphereLight(0xffffff, 0xcfd3dc, 2.3));
   const sol = new th.DirectionalLight(0xffffff, 1.0); sol.position.set(ctr[0] + LUZ[0] * R * 2, ctr[1] + LUZ[1] * R * 2, ctr[2] + LUZ[2] * R * 2); sol.target.position.set(ctr[0], ctr[1], ctr[2]); sc.add(sol, sol.target);
   sol.castShadow = true; sol.shadow.mapSize.set(2048, 2048); Object.assign(sol.shadow.camera, { left: -R * 1.1, right: R * 1.1, top: R * 1.1, bottom: -R * 1.1, near: 1, far: R * 4.5 }); sol.shadow.bias = -0.0004; sol.shadow.normalBias = 3; sol.shadow.radius = 3;
-  this._cena3 = sc; this._malha = mesh; this._geo = true; this._cam3 = this._cam3 || new th.PerspectiveCamera(45.24, 1, 10, 1e6);
+  this._cena3 = sc; this._malha = mesh; this._malhas = malhas; this._geo = true; this._cam3 = this._cam3 || new th.PerspectiveCamera(45.24, 1, 10, 1e6);
 };
 Cena.prototype.desenharGL = function (gl) {
   const th = THREE, cv = this.cv, r = cv.getBoundingClientRect(), cw = r.width, chh = r.height; if (cw < 4 || chh < 4) return true;
@@ -276,7 +283,7 @@ Cena.prototype.desenharGL = function (gl) {
   this.rot.forEach(rt => {
     const p = new th.Vector3(rt.p[0], rt.p[1], rt.p[2]), d = p.clone().sub(eye), dist = d.length(); if (dist < 60) return;
     const q = p.clone().project(pc); if (q.z > 1 || q.z < -1) return; const sx = (q.x + 1) / 2 * cw, sy = (1 - q.y) / 2 * chh; if (sx < 0 || sy < 0 || sx > cw || sy > chh) return;
-    rc.set(eye, d.clone().normalize()); rc.near = 0; rc.far = dist - 40; if (rc.intersectObject(this._malha, false).length) return;   // escondido atrás de uma parede
+    rc.set(eye, d.clone().normalize()); rc.near = 0; rc.far = dist - 40; if (rc.intersectObjects(this._malhas, false).length) return;   // escondido atrás de uma parede
     c.beginPath(); c.arc(sx, sy, 11, 0, 7); c.fillStyle = '#2563eb'; c.fill(); c.lineWidth = 2; c.strokeStyle = '#fff'; c.stroke();
     c.fillStyle = '#fff'; c.font = '600 12px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(rt.t, sx, sy + 1);
   });
@@ -358,6 +365,16 @@ function construirParede(id, seg) {
 // Pedra sempre de 20 mm. it.z = base da pedra; altura do tampo = z + 20. Coordenadas locais: x da esquerda da bancada, y de -P (frente) a 0 (parede).
 const PEDRAS = { ESCURA: { nome: 'Pedra escura', cor: '#303034', hach: '#9ca3af' }, BRANCA: { nome: 'Pedra branca', cor: '#f0f0f3', hach: '#374151' } };
 const ACO = '#bcc2ca';
+const TEXPEDRA = {};
+function texPedra(tipo) {   // canvas repetível: ESCURA = granito com pintas, BRANCA = mármore com veios finos
+  if (TEXPEDRA[tipo]) return TEXPEDRA[tipo];
+  const N = 256, k = document.createElement('canvas'); k.width = k.height = N; const g = k.getContext('2d'), br = tipo === 'BRANCA'; let sd = br ? 7 : 3; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  g.fillStyle = br ? '#f1f1f4' : '#303034'; g.fillRect(0, 0, N, N);
+  const todos = (fn) => { for (const dx of [-N, 0, N]) for (const dy of [-N, 0, N]) fn(dx, dy); };   // desenha também nas bordas opostas: sem emenda quando repete
+  for (let i = 0; i < (br ? 900 : 2600); i++) { const x = rnd() * N, y = rnd() * N, r = 0.5 + rnd() * (br ? 1.2 : 1.6), cl = rnd(); g.fillStyle = br ? 'rgba(150,150,165,' + (0.10 + cl * 0.22) + ')' : (cl < 0.5 ? 'rgba(10,10,12,' + (0.35 + cl) + ')' : 'rgba(165,165,175,' + (0.10 + cl * 0.30) + ')'); todos((dx, dy) => { g.beginPath(); g.arc(x + dx, y + dy, r, 0, 7); g.fill(); }); }
+  if (br) for (let i = 0; i < 6; i++) { let x = rnd() * N, y = rnd() * N, a = rnd() * 6.28; const pts = [[x, y]]; for (let j = 0; j < 14; j++) { a += (rnd() - 0.5) * 1.1; x += Math.cos(a) * 16; y += Math.sin(a) * 16; pts.push([x, y]); } g.strokeStyle = 'rgba(120,120,140,' + (0.18 + rnd() * 0.2) + ')'; g.lineWidth = 0.6 + rnd() * 1.1; todos((dx, dy) => { g.beginPath(); pts.forEach((q, j) => j ? g.lineTo(q[0] + dx, q[1] + dy) : g.moveTo(q[0] + dx, q[1] + dy)); g.stroke(); }); }
+  return (TEXPEDRA[tipo] = k);
+}
 function bancadaDef(it) {
   const d = { esp: 20, borda: 60, espelho: 100, sobF: 20, sobE: 0, sobD: 0, bordaTipo: 'RETA', pedra: 'ESCURA', cuba: 'NENHUMA', cubaX: 0, cubaY: 0, cubaL: 500, cubaP: 400, cubaH: 200 };
   for (const k in d) if (it[k] === undefined) it[k] = d[k];
@@ -407,20 +424,20 @@ function pecasBancada(b, lE, lD) {
   return r;
 }
 // laço 3D genérico (prisma entre dois contornos de mesmo tamanho)
-function addPrismaGen(lista, A, B, cor) {
+function addPrismaGen(lista, A, B, cor, tex) {
   const n = A.length, cen = avg(A.concat(B)), fs = [A, B];
   for (let i = 0; i < n; i++) fs.push([A[i], A[(i + 1) % n], B[(i + 1) % n], B[i]]);
   fs.forEach(p => {
     let nx = 0, ny = 0, nz = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]); }
     let nn = nrm([nx, ny, nz]); const c = avg(p); if (dot(nn, sub(c, cen)) < 0) nn = [-nn[0], -nn[1], -nn[2]];
-    lista.push({ p: p, c: c, n: nn, cor: cor, e: null, capa: 1 });
+    lista.push({ p: p, c: c, n: nn, cor: cor, e: null, capa: 1, tex: tex });
   });
 }
 function bancada3D(lista, F, it, z0, v) {
   const lv = ladosLivres(v, F, it), top = z0 + it.z + it.h, W = (x, y, z) => { const m = G.paraMundo(F, it.x + x, -y); return [m[0], m[1], top + z]; };
   pecasBancada(it, lv[0], lv[1]).forEach(pc => {
-    if (pc.perfil) { const f = (a) => pc.perfil.map(q => pc.eixo === 'X' ? W(a, q[0], q[1]) : W(q[0], a, q[1])); addPrismaGen(lista, f(pc.a0), f(pc.a1), pc.cor); }
-    else addPrismaGen(lista, [[pc.x0, pc.y0], [pc.x1, pc.y0], [pc.x1, pc.y1], [pc.x0, pc.y1]].map(q => W(q[0], q[1], pc.z0)), [[pc.x0, pc.y0], [pc.x1, pc.y0], [pc.x1, pc.y1], [pc.x0, pc.y1]].map(q => W(q[0], q[1], pc.z1)), pc.cor);
+    if (pc.perfil) { const f = (a) => pc.perfil.map(q => pc.eixo === 'X' ? W(a, q[0], q[1]) : W(q[0], a, q[1])); addPrismaGen(lista, f(pc.a0), f(pc.a1), pc.cor, pc.cor === ACO ? null : (it.pedra === 'BRANCA' ? 'BRANCA' : 'ESCURA')); }
+    else addPrismaGen(lista, [[pc.x0, pc.y0], [pc.x1, pc.y0], [pc.x1, pc.y1], [pc.x0, pc.y1]].map(q => W(q[0], q[1], pc.z0)), [[pc.x0, pc.y0], [pc.x1, pc.y0], [pc.x1, pc.y1], [pc.x0, pc.y1]].map(q => W(q[0], q[1], pc.z1)), pc.cor, pc.cor === ACO ? null : (it.pedra === 'BRANCA' ? 'BRANCA' : 'ESCURA'));
   });
   return top + (it.espelho || 0);
 }
@@ -433,7 +450,7 @@ function desBancadaFrontal(c, X, Y, s, it, v, F, sl) {
     if (/^CUBA/.test(pc.nome)) return; c.beginPath();
     if (pc.perfil) { if (pc.eixo === 'X') { const zs = pc.perfil.map(q => q[1]); c.rect(sx(pc.a0), Y(top + Math.max(...zs)), (pc.a1 - pc.a0) * s, (Math.max(...zs) - Math.min(...zs)) * s); } else pc.perfil.forEach((q, i) => i ? c.lineTo(sx(q[0]), Y(top + q[1])) : c.moveTo(sx(q[0]), Y(top + q[1]))); }
     else c.rect(sx(pc.x0), Y(top + pc.z1), (pc.x1 - pc.x0) * s, (pc.z1 - pc.z0) * s);
-    c.fillStyle = pc.cor; c.fill(); c.strokeStyle = pc.cor === '#f0f0f3' ? '#6b7280' : '#e5e7eb'; c.lineWidth = 1; c.stroke();
+    c.fillStyle = pc.cor; c.fill(); if (pc.cor !== ACO) { c.fillStyle = c.createPattern(texPedra(it.pedra === 'BRANCA' ? 'BRANCA' : 'ESCURA'), 'repeat'); c.fill(); } c.strokeStyle = pc.cor === '#f0f0f3' ? '#6b7280' : '#e5e7eb'; c.lineWidth = 1; c.stroke();
   });
   const x = X(it.x), y = Y(top + (it.espelho || 0)), w = it.w * s, h = ((it.espelho || 0) + Math.max(it.borda, 20)) * s;
   if (sl) { c.strokeStyle = '#2563eb'; c.lineWidth = 3; c.strokeRect(x, y, w, Math.max(h, 8)); }
@@ -443,7 +460,7 @@ function desBancadaPlanta(c, X, Y, s, it, v, F, sl) {
   const z1 = (pc) => pc.perfil ? Math.max(...pc.perfil.map(q => q[1])) : pc.z1, ord = pcs.slice().sort((a, b) => z1(a) - z1(b));
   ord.forEach(pc => {
     const g = pegada(pc), x = X(it.x + g[0]), yy = Y(-g[3]), w = (g[2] - g[0]) * s, h = (g[3] - g[1]) * s;
-    c.fillStyle = pc.cor; c.fillRect(x, yy, w, h); c.strokeStyle = pc.cor === '#f0f0f3' ? '#6b7280' : '#e5e7eb'; c.lineWidth = 1; c.strokeRect(x, yy, w, h);
+    c.fillStyle = pc.cor; c.fillRect(x, yy, w, h); if (pc.cor !== ACO) { c.fillStyle = c.createPattern(texPedra(it.pedra === 'BRANCA' ? 'BRANCA' : 'ESCURA'), 'repeat'); c.fillRect(x, yy, w, h); } c.strokeStyle = pc.cor === '#f0f0f3' ? '#6b7280' : '#e5e7eb'; c.lineWidth = 1; c.strokeRect(x, yy, w, h);
   });
   if (it.cuba && it.cuba !== 'NENHUMA') {   // cuba: contorno de cantos arredondados, borda interna e ralo (como a vista superior do suplemento)
     const cx = X(it.x + it.cubaX), cy = Y(it.p - it.cubaY - it.cubaP), cw = it.cubaL * s, ch = it.cubaP * s, rr = Math.min(60, Math.min(it.cubaL, it.cubaP) / 4) * s;

@@ -379,12 +379,19 @@ function desBancadaFrontal(c, X, Y, s, it, v, F, sl) {
   if (sl) { c.strokeStyle = '#2563eb'; c.lineWidth = 3; c.strokeRect(x, y, w, Math.max(h, 8)); }
 }
 function desBancadaPlanta(c, X, Y, s, it, v, F, sl) {
-  const lv = ladosLivres(v, F, it), pcs = pecasBancada(it, lv[0], lv[1]);
+  const lv = ladosLivres(v, F, it), pcs = pecasBancada(it, lv[0], lv[1]).filter(pc => !/^CUBA/.test(pc.nome));
   const z1 = (pc) => pc.perfil ? Math.max(...pc.perfil.map(q => q[1])) : pc.z1, ord = pcs.slice().sort((a, b) => z1(a) - z1(b));
   ord.forEach(pc => {
     const g = pegada(pc), x = X(it.x + g[0]), yy = Y(-g[3]), w = (g[2] - g[0]) * s, h = (g[3] - g[1]) * s;
     c.fillStyle = pc.cor; c.fillRect(x, yy, w, h); c.strokeStyle = pc.cor === '#f0f0f3' ? '#6b7280' : '#e5e7eb'; c.lineWidth = 1; c.strokeRect(x, yy, w, h);
   });
+  if (it.cuba && it.cuba !== 'NENHUMA') {   // cuba: contorno de cantos arredondados, borda interna e ralo (como a vista superior do suplemento)
+    const cx = X(it.x + it.cubaX), cy = Y(it.p - it.cubaY - it.cubaP), cw = it.cubaL * s, ch = it.cubaP * s, rr = Math.min(60, Math.min(it.cubaL, it.cubaP) / 4) * s;
+    const rq = (x, y, w, h, r) => { r = Math.max(1, Math.min(r, w / 2 - 0.1, h / 2 - 0.1)); c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
+    rq(cx, cy, cw, ch, rr); c.fillStyle = '#f0f4f8'; c.fill(); c.strokeStyle = '#3c424e'; c.lineWidth = 1.5; c.stroke();
+    const i2 = Math.min(cw, ch) * 0.12; rq(cx + i2, cy + i2, cw - 2 * i2, ch - 2 * i2, Math.max(1, rr - i2)); c.lineWidth = 1; c.stroke();
+    const rx = cx + cw / 2, ry = cy + ch / 2, rd = Math.max(4, Math.min(cw, ch) * 0.06); c.beginPath(); c.arc(rx, ry, rd, 0, 7); c.fillStyle = '#cbd5e1'; c.fill(); c.stroke(); c.beginPath(); c.arc(rx, ry, rd * 0.35, 0, 7); c.fillStyle = '#3c424e'; c.fill();
+  }
   if (sl) { c.strokeStyle = '#2563eb'; c.lineWidth = 3; c.strokeRect(X(it.x), Y(0), it.w * s, it.p * s); }
 }
 // corte A–A da bancada no plano x (mm da esquerda da vista): hachura em cada peça cortada
@@ -792,6 +799,11 @@ function desSuperior(A, F, ch) {
     cotaH(c, X(it.x), X(it.x + it.w), Y(it.p) + 36, Math.round(it.w), '#1d4ed8', VE.cotas, (n) => { if (n >= 20) { antes(); it.w = n; salvarV(); } }, 'Largura (mm)');
     cotaV(c, X(it.x + it.w) + 40, Y(0), Y(it.p), Math.round(it.p), null, '#1d4ed8', VE.cotas, (n) => { if (n >= 5) { antes(); it.p = n; salvarV(); } }, 'Profundidade (mm)');
   }
+  if (it && it.tipo === 'BANCADA' && it.cuba && it.cuba !== 'NENHUMA') {
+    const yc = Y(it.p - it.cubaY - it.cubaP / 2), xc2 = X(it.x + it.cubaX + it.cubaL / 2);
+    cotaH(c, X(it.x), X(it.x + it.cubaX), yc, Math.round(it.cubaX), '#ea580c', VE.cotas, (n) => { if (n >= 0) { antes(); it.cubaX = n; ajustarCuba(it); salvarV(); } }, 'Cuba: distância da esquerda (mm)');
+    cotaV(c, xc2, Y(it.p - it.cubaY), Y(it.p), Math.round(it.cubaY), null, '#ea580c', VE.cotas, (n) => { if (n >= 0) { antes(); it.cubaY = n; ajustarCuba(it); salvarV(); } }, 'Cuba: distância da frente (mm)');
+  }
   cotaH(c, X(0), X(F.L), yW - 16, Math.round(F.L * 10) / 10, '#374151');
   c.fillStyle = '#6b7280'; c.font = '13px system-ui'; c.textAlign = 'left'; c.fillText('Vista superior · parede em cima, sala embaixo', X(0), A.h - 14);
 }
@@ -866,6 +878,11 @@ function vDown(e) {
       if (Math.hypot(px - g.X(it.x + it.w / 2), py - g.Y(it.p)) < 20) { ini({ tipo: 'p', it: it, mov: false }); return; }
     }
   }
+  if (VE.aba === 'superior') for (const b of v.itens) {
+    if (b.tipo !== 'BANCADA' || !b.cuba || b.cuba === 'NENHUMA') continue;
+    const x0 = g.X(b.x + b.cubaX), y0 = g.Y(b.p - b.cubaY - b.cubaP), x1 = g.X(b.x + b.cubaX + b.cubaL), y1 = g.Y(b.p - b.cubaY);
+    if (px >= x0 && px <= x1 && py >= y0 && py <= y1) { VE.sel = b.id; ini({ tipo: 'cuba', it: b, cx0: b.cubaX, cy0: b.cubaY, mov: false }); renderLista(); renderForm(); desenharVista(); return; }
+  }
   const h = VE.aba === 'corte' ? null : achar(px, py);
   if (h) {
     VE.sel = h.id; const xv = (px - g.x0) / g.s; ini({ tipo: 'mover', it: h, dx: xv - h.x, dz: VE.aba === 'frontal' ? (g.yP - py) / g.s - h.z : 0, mov: false }); renderLista(); renderForm(); desenharVista();
@@ -883,6 +900,10 @@ function vMove(e) {
   else if (d.tipo === 'w') {
     let r = xv, grude = false; [F.L].concat(v.itens.filter(o => o.id !== it.id && o.tipo !== 'PTO').map(o => o.x)).forEach(a => { if (Math.abs(r - a) < 14 / g.s) { r = a; grude = true; } });
     it.w = Math.max(20, grude ? r - it.x : r10(r - it.x)); if (it.tipo === 'BANCADA') ajustarCuba(it);
+  }
+  else if (d.tipo === 'cuba') {
+    let nx = d.cx0 + (px - d.p0[0]) / g.s, ny = d.cy0 - (py - d.p0[1]) / g.s; nx = Math.round(nx / 10) * 10; ny = Math.round(ny / 10) * 10; const ctr = (it.w - it.cubaL) / 2; if (Math.abs(nx - ctr) <= 8 / g.s) nx = ctr;
+    it.cubaX = nx; it.cubaY = ny; ajustarCuba(it);
   }
   else if (d.tipo === 'wl') {
     const dir = it.x + it.w; let l = xv, grude = false; [0].concat(v.itens.filter(o => o.id !== it.id && o.tipo !== 'PTO').map(o => o.x + o.w)).forEach(a => { if (Math.abs(l - a) < 14 / g.s) { l = a; grude = true; } });

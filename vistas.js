@@ -607,8 +607,19 @@ function interv(pg, c, UV) {
   return us.length >= 2 ? [Math.min(...us), Math.max(...us)] : null;
 }
 function atras(pg, c, UV) { const ps = pg.map(UV); if (ps.every(p => p[1] > c)) { const us = ps.map(p => p[0]); return [Math.min(...us), Math.max(...us)]; } return null; }
+// fatia de um prisma convexo (contorno A embaixo, B em cima, pontos [x,y,z]) pelo plano vertical v = c: devolve o polígono [u,z] do corte
+function cortarPrisma(A, B, c, UV) {
+  const n = A.length, P = A.concat(B), pts = [];
+  for (let i = 0; i < n; i++) [[i, (i + 1) % n], [n + i, n + (i + 1) % n], [i, n + i]].forEach(e => {
+    const a = P[e[0]], b = P[e[1]], ua = UV(a), ub = UV(b);
+    if ((ua[1] <= c && ub[1] > c) || (ub[1] <= c && ua[1] > c)) { const t = (c - ua[1]) / (ub[1] - ua[1]); pts.push([ua[0] + t * (ub[0] - ua[0]), a[2] + t * (b[2] - a[2])]); }
+  });
+  if (pts.length < 3) return null;
+  const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length, cz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+  return pts.sort((p, q) => Math.atan2(p[1] - cz, p[0] - cx) - Math.atan2(q[1] - cz, q[0] - cx));
+}
 function fatias(pv, eixo, c) {
-  const UV = uvDe(eixo), pe = S.pe, ph = Math.min(PH(), pe), R = { cut: [], atras: [], mods: [], modsAtras: [] };
+  const UV = uvDe(eixo), pe = S.pe, ph = Math.min(PH(), pe), R = { cut: [], atras: [], mods: [], modsAtras: [], pedra: [] };
   pv.chains.forEach(ch => G.chainPolys(ch).forEach(pg => {
     const iv = interv(pg.pts, c, UV), cor = ch.tipo === 'DIVISORIA' ? 'div' : 'alv';
     if (!iv) { const at = atras(pg.pts, c, UV); if (at) R.atras.push({ u0: at[0], u1: at[1], z0: 0, z1: pe }); return; }
@@ -626,7 +637,15 @@ function fatias(pv, eixo, c) {
     const F = G.segFrame(ch, +pr[1], (pv.vistas[key] || {}).inv);
     (pv.vistas[key].itens || []).forEach(it => {
       if (it.tipo === 'PTO') return; const pg = G.itemPoly(F, it), iv = interv(pg, c, UV);
-      if (iv) R.mods.push({ u0: iv[0], u1: iv[1], z0: it.z, z1: it.z + it.h, t: it.tipo }); else { const at = atras(pg, c, UV); if (at) R.modsAtras.push({ u0: at[0], u1: at[1], z0: it.z, z1: it.z + it.h, t: it.tipo }); }
+      if (iv && it.tipo === 'BANCADA') {   // a pedra é cortada peça por peça (tampo, borda, rodabanca, cuba), com a mesma geometria da bancada
+        const lv = ladosLivres(pv.vistas[key], F, it), top = it.z + it.h, W = (x, y, z) => { const m = G.paraMundo(F, it.x + x, -y); return [m[0], m[1], top + z]; };
+        pecasBancada(it, lv[0], lv[1]).forEach(pc => {
+          let A, B;
+          if (pc.perfil) { const f = (a) => pc.perfil.map(q => pc.eixo === 'X' ? W(a, q[0], q[1]) : W(q[0], a, q[1])); A = f(pc.a0); B = f(pc.a1); }
+          else { const ring = (z) => [[pc.x0, pc.y0], [pc.x1, pc.y0], [pc.x1, pc.y1], [pc.x0, pc.y1]].map(q => W(q[0], q[1], z)); A = ring(pc.z0); B = ring(pc.z1); }
+          const poly = cortarPrisma(A, B, c, UV); if (poly) R.pedra.push({ poly: poly, cor: pc.cor, aco: pc.cor === ACO, br: it.pedra === 'BRANCA' });
+        });
+      } else if (iv) R.mods.push({ u0: iv[0], u1: iv[1], z0: it.z, z1: it.z + it.h, t: it.tipo }); else { const at = atras(pg, c, UV); if (at) R.modsAtras.push({ u0: at[0], u1: at[1], z0: it.z, z1: it.z + it.h, t: it.tipo }); }
     });
   });
   return R;
@@ -674,7 +693,7 @@ function desenharCortes() {
   const umin = Math.min(...us), umax = Math.max(...us), zMax = pavZ(S.pavs.length - 1) + S.pe, zMin = -LAJE();
   const ml = 120, mr = 200, mt = 54, mb = 84, s = Math.min((B.w - ml - mr) / (umax - umin), (B.h - mt - mb) / (zMax - zMin)), x0 = ml + (B.w - ml - mr - (umax - umin) * s) / 2, yB = mt + (B.h - mt - mb + (zMax - zMin) * s) / 2 - LAJE() * s;
   const X = (u) => x0 + (u - umin) * s, Y = (z) => yB - z * s;
-  const pat = hachura(d, '#9a3412'), patPiso = hachura(d, '#374151');
+  const pat = hachura(d, '#9a3412'), patPiso = hachura(d, '#374151'), patPE = hachura(d, PEDRAS.ESCURA.hach), patPB = hachura(d, PEDRAS.BRANCA.hach);
   d.font = '600 16px system-ui,sans-serif'; d.fillStyle = '#111827'; d.textAlign = 'left'; d.textBaseline = 'middle';
   d.fillText('Corte ' + (eixo === 'L' ? 'longitudinal (A–A)' : 'transversal (B–B)') + '  ·  altura total ' + (zMax + LAJE()) + ' mm', 14, 24);
   fs.forEach(f => {
@@ -686,6 +705,10 @@ function desenharCortes() {
     r.modsAtras.forEach(a => { d.fillStyle = '#ffedd5'; d.fillRect(X(a.u0), Y(z0 + a.z1), (a.u1 - a.u0) * s, (a.z1 - a.z0) * s); d.strokeStyle = '#fdba74'; d.strokeRect(X(a.u0), Y(z0 + a.z1), (a.u1 - a.u0) * s, (a.z1 - a.z0) * s); });
     r.cut.forEach(a => { d.fillStyle = a.k === 'div' ? '#60a5fa' : (a.k === 'pil' ? '#374151' : '#4b5563'); d.fillRect(X(a.u0), Y(z0 + a.z1), Math.max(1.5, (a.u1 - a.u0) * s), (a.z1 - a.z0) * s); });
     r.mods.forEach(a => { d.fillStyle = a.t === 'BANCADA' ? '#d6d3d1' : '#fdba74'; d.fillRect(X(a.u0), Y(z0 + a.z1), (a.u1 - a.u0) * s, Math.max(2, (a.z1 - a.z0) * s)); d.fillStyle = pat; d.fillRect(X(a.u0), Y(z0 + a.z1), (a.u1 - a.u0) * s, Math.max(2, (a.z1 - a.z0) * s)); d.strokeStyle = '#9a3412'; d.lineWidth = 1.5; d.strokeRect(X(a.u0), Y(z0 + a.z1), (a.u1 - a.u0) * s, Math.max(2, (a.z1 - a.z0) * s)); });
+    r.pedra.forEach(a => {
+      d.beginPath(); a.poly.forEach((p, i) => i ? d.lineTo(X(p[0]), Y(z0 + p[1])) : d.moveTo(X(p[0]), Y(z0 + p[1]))); d.closePath();
+      d.fillStyle = a.cor; d.fill(); d.fillStyle = a.aco ? patPiso : (a.br ? patPB : patPE); d.fill(); d.strokeStyle = '#111827'; d.lineWidth = 1.2; d.stroke();
+    });
     d.fillStyle = '#2563eb'; d.font = '600 14px system-ui'; d.textAlign = 'left'; d.fillText(f.pv.nome, X(umin), Y(z0 + S.pe) - 10);
     // cotas verticais azuis
     const xr = X(umax) + 36, pe = S.pe, laje = LAJE();

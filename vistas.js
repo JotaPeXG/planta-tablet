@@ -26,6 +26,11 @@ css.textContent = `
 .cols { flex:1; display:flex; min-height:0; }
 .cols > .col { display:flex; flex-direction:column; min-width:0; min-height:0; }
 .vpR { width:340px; overflow:auto; touch-action:pan-y; background:#fff; border-left:1px solid #d1d5db; padding:8px 10px; display:flex; flex-direction:column; gap:6px; }
+.vpAlca { flex:none; width:14px; margin:0 -7px; z-index:5; cursor:col-resize; touch-action:none; position:relative; }
+.vpAlca::after { content:''; position:absolute; left:5px; top:calc(50% - 24px); width:4px; height:48px; border-radius:2px; background:#94a3b8; }
+.vpCard { display:flex; flex-direction:column; align-items:center; gap:2px; padding:6px; border:2px solid #d1d5db; border-radius:6px; background:#fff; font-size:12px; height:auto !important; }
+.vpCard.on { border-color:#2563eb; background:#dbeafe; }
+.vpCard b { color:#1d4ed8; font-weight:600; }
 .vpR h4 { margin:8px 0 2px; font-size:14px; }
 .vpR .g { display:flex; flex-wrap:wrap; gap:6px; }
 .vpR .g button, .vpR .g select { height:40px; font-size:13px; }
@@ -41,7 +46,7 @@ css.textContent = `
 #vcEd input { width:100%; height:48px; font-size:22px; font-weight:700; text-align:center; border:1px solid #9ca3af; border-radius:6px; user-select:text; -webkit-user-select:text; }
 #vcEd .l { display:flex; gap:6px; } #vcEd button { flex:1; height:42px; border:1px solid #9ca3af; border-radius:6px; background:#f9fafb; font-weight:600; }
 #vcEd button.pri { background:#2563eb; color:#fff; border-color:#2563eb; } #vcEd small { text-align:center; color:#6b7280; }
-@media (max-width:900px) { .cols { flex-direction:column; } .vpR { width:auto; border-left:0; border-top:1px solid #d1d5db; max-height:46%; } }
+@media (max-width:900px) { .vpAlca { display:none; } .cols { flex-direction:column; } .vpR { width:auto; border-left:0; border-top:1px solid #d1d5db; max-height:46%; } }
 `;
 document.head.appendChild(css);
 
@@ -82,19 +87,7 @@ function hachura(c, cor) {
 
 // janelinha para digitar uma medida
 let edEl = null;
-function pedir(x, y, titulo, val, cb) {
-  if (!edEl) {
-    edEl = document.createElement('div'); edEl.id = 'vcEd';
-    edEl.innerHTML = '<small></small><input type="number" inputmode="decimal"><div class="l"><button type="button" data-x>Cancelar</button><button type="button" class="pri" data-ok>OK</button></div>';
-    document.body.appendChild(edEl);
-    const ok = () => { const n = parseFloat(q('input', edEl).value); edEl.style.display = 'none'; if (isFinite(n) && edEl._cb) edEl._cb(n); };
-    q('[data-ok]', edEl).addEventListener('click', ok); q('[data-x]', edEl).addEventListener('click', () => { edEl.style.display = 'none'; });
-    q('input', edEl).addEventListener('keydown', (e) => { if (e.key === 'Enter') ok(); else if (e.key === 'Escape') edEl.style.display = 'none'; });
-  }
-  q('small', edEl).textContent = titulo; const i = q('input', edEl); i.value = Math.round(val * 10) / 10; edEl._cb = cb;
-  edEl.style.display = 'flex'; edEl.style.left = Math.max(8, Math.min(window.innerWidth - 246, x - 115)) + 'px'; edEl.style.top = Math.max(8, Math.min(window.innerHeight - 170, y + 16)) + 'px';
-  setTimeout(() => { i.focus(); i.select(); }, 30);
-}
+function pedir(x, y, titulo, val, cb) { Calc.abrir(x, y, titulo, val, [{ txt: 'OK', cb: cb }]); }
 function tocarCotas(lst, e, cv) {
   const r = cv.getBoundingClientRect(), b = noBox(lst, e.clientX - r.left, e.clientY - r.top);
   if (!b) return false; pedir(e.clientX, e.clientY, b.tit, b.val, b.cb); return true;
@@ -219,8 +212,8 @@ Cena.prototype.desenhar = function () {
   });
   this.orig.forEach(f => {
     if (!f._P || dot(f.n, sub(cam.eye, f.c)) <= 0) return;
-    for (let i = 0; i < 4; i++) {
-      if (!f.e[i]) continue; let a = f._P[i], b = f._P[(i + 1) % 4]; if (a[2] < NEAR && b[2] < NEAR) continue;
+    for (let i = 0; i < f._P.length; i++) {
+      if (f.e && !f.e[i]) continue; let a = f._P[i], b = f._P[(i + 1) % f._P.length]; if (a[2] < NEAR && b[2] < NEAR) continue;
       if (a[2] < NEAR) { const t = (NEAR - a[2]) / (b[2] - a[2]); a = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, NEAR]; } else if (b[2] < NEAR) { const t = (NEAR - b[2]) / (a[2] - b[2]); b = [b[0] + (a[0] - b[0]) * t, b[1] + (a[1] - b[1]) * t, NEAR]; }
       const A = pj(a), B = pj(b); lin(buf, zb, W, H, A[0], A[1], A[2], B[0], B[1], B[2], BORDA, grosso);
     }
@@ -257,19 +250,21 @@ function itensDe(pv, z0, lista, rots, cont, so) {
     if (so && !(so.id === ch.id && so.seg === +pr[1])) return;
     const F = G.segFrame(ch, +pr[1], (pv.vistas[key] || {}).inv);
     (pv.vistas[key].itens || []).forEach((it, ix) => {
-      const pg = G.itemPoly(F, it), c8 = prisma(pg, z0 + it.z, z0 + it.z + it.h);
-      addBox(lista, c8, corItem(it), { max: 300 });
-      if (rots && (so || it.tipo !== 'PTO')) { const cc = avg(c8); rots.push({ p: [cc[0], cc[1], z0 + it.z + it.h + 70], t: String(so ? ix + 1 : ++cont.n) }); }
+      const pg = G.itemPoly(F, it), c8 = prisma(pg, z0 + it.z, z0 + it.z + it.h); let zt = z0 + it.z + it.h;
+      if (it.tipo === 'BANCADA') zt = bancada3D(lista, F, it, z0, pv.vistas[key]); else addBox(lista, c8, corItem(it), { max: 300 });
+      if (rots && (so || it.tipo !== 'PTO')) { const cc = avg(c8); rots.push({ p: [cc[0], cc[1], zt + 70], t: String(so ? ix + 1 : ++cont.n) }); }
     });
   });
 }
 function construirPlanta(o) {
-  const lista = [], rots = [], cont = { n: 0 };
+  const lista = [], rots = [], cont = { n: 0, w: 0 };
   o.pavs.forEach(pi => {
-    const pv = S.pavs[pi], z0 = pavZ(pi), laje = LAJE(), hw = o.baixas ? Math.min(1200, S.pe) : S.pe, ph = Math.min(PH(), hw), xs = [], ys = [];
+    const pv = S.pavs[pi], z0 = pavZ(pi), laje = LAJE(), hw = S.pe, xs = [], ys = [];
     pv.chains.forEach(ch => G.chainPolys(ch).forEach(pg => {
+      const hp = Math.min(S.pe, (pv.baixas && pv.baixas[ch.id + ':' + pg.k]) || S.pe), php = Math.min(PH(), hp);
+      if (o.rotParedes) { const a = G.segA(ch, pg.k), b = G.segB(ch, pg.k); rots.push({ p: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z0 + hp + 120], t: 'P' + (++cont.w) }); }
       pg.pts.forEach(p => { xs.push(p[0]); ys.push(p[1]); });
-      paredePecas(lista, pg.pts, abertDe(pv, ch, G.segFrame(ch, pg.k), pg.k), z0, hw, ph, ch.tipo === 'DIVISORIA' ? COR_DIV : COR_ALV);
+      paredePecas(lista, pg.pts, abertDe(pv, ch, G.segFrame(ch, pg.k), pg.k), z0, hp, php, ch.tipo === 'DIVISORIA' ? COR_DIV : COR_ALV);
     }));
     pv.pilares.forEach(p => { const pg = G.pilarPoly(p); pg.forEach(q => { xs.push(q[0]); ys.push(q[1]); }); addBox(lista, prisma(pg, z0, z0 + hw), COR_PIL); });
     if (xs.length) {
@@ -295,12 +290,154 @@ function construirParede(id, seg) {
   return { lista: lista, rots: rots };
 }
 
+
+// ============================================================ bancada de pedra (mesmas regras da VistaParede.cs / PecasBancada do suplemento, sem pilares)
+// Pedra sempre de 20 mm. it.z = base da pedra; altura do tampo = z + 20. Coordenadas locais: x da esquerda da bancada, y de -P (frente) a 0 (parede).
+const PEDRAS = { ESCURA: { nome: 'Pedra escura', cor: '#303034', hach: '#9ca3af' }, BRANCA: { nome: 'Pedra branca', cor: '#f0f0f3', hach: '#374151' } };
+const ACO = '#bcc2ca';
+function bancadaDef(it) {
+  const d = { esp: 20, borda: 60, espelho: 100, sobF: 20, sobE: 0, sobD: 0, bordaTipo: 'RETA', pedra: 'ESCURA', cuba: 'NENHUMA', cubaX: 0, cubaY: 0, cubaL: 500, cubaP: 400, cubaH: 200 };
+  for (const k in d) if (it[k] === undefined) it[k] = d[k];
+  it.h = it.esp; return it;
+}
+function ajustarCuba(b) {
+  if (b.cuba === 'NENHUMA') return;
+  b.cubaL = Math.max(200, Math.min(b.cubaL, b.w - 80)); b.cubaP = Math.max(200, Math.min(b.cubaP, b.p - 100));
+  b.cubaX = Math.max(20, Math.min(b.cubaX, b.w - b.cubaL - 20)); b.cubaY = Math.max(20, Math.min(b.cubaY, b.p - b.cubaP - 40));
+}
+function cubaNova(b) { b.cubaX = (b.w - b.cubaL) / 2; b.cubaY = (b.p - b.cubaP) / 2; ajustarCuba(b); }
+function ladosLivres(v, F, b) {
+  const top = b.z + b.h, toca = (x) => x <= 1 || x >= F.L - 1 || v.itens.some(o => o !== b && o.tipo === 'ALTO' && (Math.abs(o.x + o.w - x) < 2 || Math.abs(o.x - x) < 2) && o.z < top && o.z + o.h > top);
+  return [!toca(b.x), !toca(b.x + b.w)];
+}
+// devolve peças: caixas {x0,y0,x1,y1,z0,z1} ou perfis {perfil:[[h,z]..], eixo:'X'|'Y', a0, a1}; z relativo ao TOPO da pedra
+function pecasBancada(b, lE, lD) {
+  bancadaDef(b);
+  const r = [], L = b.w, P = b.p, e = b.esp, bh = Math.max(b.borda, e), reta = b.bordaTipo === 'RETA', cor = (PEDRAS[b.pedra] || PEDRAS.ESCURA).cor;
+  const xl = lE ? e : 0, xr = lD ? L - e : L, yl = -P + e;
+  const box = (nome, c, x0, y0, x1, y1, z0, z1) => { if (x1 - x0 > 0.01 && y1 - y0 > 0.01) r.push({ nome: nome, cor: c, x0: x0, y0: y0, x1: x1, y1: y1, z0: z0, z1: z1 }); };
+  const anel = (nome, c, o, i, z0, z1) => { box(nome, c, o[0], o[1], o[2], i[1], z0, z1); box(nome, c, o[0], i[3], o[2], o[3], z0, z1); box(nome, c, o[0], i[1], i[0], i[3], z0, z1); box(nome, c, i[2], i[1], o[2], i[3], z0, z1); };
+  let furo = null, emb = b.cuba === 'EMBUTIDA';
+  if (b.cuba !== 'NENHUMA') {
+    const f = emb ? 0 : 30, cx0 = b.cubaX, cy0 = -P + b.cubaY, cw = b.cubaL, ch = b.cubaP; furo = [cx0 + f, cy0 + f, cx0 + cw - f, cy0 + ch - f];
+    if (!(furo[0] > xl + 5 && furo[2] < xr - 5 && furo[1] > yl + 5 && furo[3] < -5)) furo = null;
+    else {
+      const R = (k) => [cx0 + k, cy0 + k, cx0 + cw - k, cy0 + ch - k];
+      if (emb) { const fundo = -e - b.cubaH; anel('CUBA PAREDES', ACO, R(-10), R(2), fundo, -e); box('CUBA FUNDO', ACO, cx0, cy0, cx0 + cw, cy0 + ch, fundo - 3, fundo); }
+      else { anel('CUBA BORDA', ACO, R(0), R(34), 0, 4); anel('CUBA PAREDES', ACO, R(28), R(32), -b.cubaH, 0); box('CUBA FUNDO', ACO, cx0 + 28, cy0 + 28, cx0 + cw - 28, cy0 + ch - 28, -b.cubaH - 3, -b.cubaH); }
+    }
+  }
+  if (furo) { box('TAMPO', cor, xl, yl, xr, furo[1], -e, 0); box('TAMPO', cor, xl, furo[3], xr, 0, -e, 0); box('TAMPO', cor, xl, furo[1], furo[0], furo[3], -e, 0); box('TAMPO', cor, furo[2], furo[1], xr, furo[3], -e, 0); }
+  else box('TAMPO', cor, xl, yl, xr, 0, -e, 0);
+  const zb0 = reta ? -(bh - 10) : -bh, zb1 = reta ? 10 : 0, ye = b.espelho > 0 ? e : 0, yF = -P, yi = -P + e;
+  if (reta) {
+    box('BORDA FRENTE', cor, 0, -P, L, -P + e, zb0, zb1);
+    if (lE) { box('BORDA ESQUERDA', cor, 0, -P + e, e, -ye, zb0, zb1); if (ye > 0) box('BORDA ESQUERDA FUNDO', cor, 0, -e, e, 0, zb0, 0); }
+    if (lD) { box('BORDA DIREITA', cor, L - e, -P + e, L, -ye, zb0, zb1); if (ye > 0) box('BORDA DIREITA FUNDO', cor, L - e, -e, L, 0, zb0, 0); }
+  } else {
+    r.push({ nome: 'BORDA FRENTE', cor: cor, perfil: [[yF, 0], [yF, -bh], [yi, -bh], [yi, -e]], eixo: 'X', a0: 0, a1: L });
+    r.push({ nome: 'TAMPO CUNHA FRENTE', cor: cor, perfil: [[yF, 0], [yi, 0], [yi, -e]], eixo: 'X', a0: 0, a1: L });
+    if (lE) { r.push({ nome: 'BORDA ESQUERDA', cor: cor, perfil: [[0, 0], [0, -bh], [e, -bh], [e, -e]], eixo: 'Y', a0: yi, a1: 0 }); r.push({ nome: 'TAMPO CUNHA ESQUERDA', cor: cor, perfil: [[0, 0], [e, 0], [e, -e]], eixo: 'Y', a0: yi, a1: 0 }); }
+    if (lD) { r.push({ nome: 'BORDA DIREITA', cor: cor, perfil: [[L, 0], [L, -bh], [L - e, -bh], [L - e, -e]], eixo: 'Y', a0: yi, a1: 0 }); r.push({ nome: 'TAMPO CUNHA DIREITA', cor: cor, perfil: [[L, 0], [L - e, 0], [L - e, -e]], eixo: 'Y', a0: yi, a1: 0 }); }
+  }
+  if (b.espelho > 0) box('RODABANCA', cor, 0, -e, L, 0, 0, b.espelho);
+  return r;
+}
+// laço 3D genérico (prisma entre dois contornos de mesmo tamanho)
+function addPrismaGen(lista, A, B, cor) {
+  const n = A.length, cen = avg(A.concat(B)), fs = [A, B];
+  for (let i = 0; i < n; i++) fs.push([A[i], A[(i + 1) % n], B[(i + 1) % n], B[i]]);
+  fs.forEach(p => {
+    let nx = 0, ny = 0, nz = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]); }
+    let nn = nrm([nx, ny, nz]); const c = avg(p); if (dot(nn, sub(c, cen)) < 0) nn = [-nn[0], -nn[1], -nn[2]];
+    lista.push({ p: p, c: c, n: nn, cor: cor, e: null, capa: 1 });
+  });
+}
+function bancada3D(lista, F, it, z0, v) {
+  const lv = ladosLivres(v, F, it), top = z0 + it.z + it.h, W = (x, y, z) => { const m = G.paraMundo(F, it.x + x, -y); return [m[0], m[1], top + z]; };
+  pecasBancada(it, lv[0], lv[1]).forEach(pc => {
+    if (pc.perfil) { const f = (a) => pc.perfil.map(q => pc.eixo === 'X' ? W(a, q[0], q[1]) : W(q[0], a, q[1])); addPrismaGen(lista, f(pc.a0), f(pc.a1), pc.cor); }
+    else addPrismaGen(lista, [[pc.x0, pc.y0], [pc.x1, pc.y0], [pc.x1, pc.y1], [pc.x0, pc.y1]].map(q => W(q[0], q[1], pc.z0)), [[pc.x0, pc.y0], [pc.x1, pc.y0], [pc.x1, pc.y1], [pc.x0, pc.y1]].map(q => W(q[0], q[1], pc.z1)), pc.cor);
+  });
+  return top + (it.espelho || 0);
+}
+// pegada em planta de uma peça: [x0,y0,x1,y1] local
+const pegada = (pc) => pc.perfil ? (pc.eixo === 'X' ? [pc.a0, Math.min(...pc.perfil.map(q => q[0])), pc.a1, Math.max(...pc.perfil.map(q => q[0]))] : [Math.min(...pc.perfil.map(q => q[0])), pc.a0, Math.max(...pc.perfil.map(q => q[0])), pc.a1]) : [pc.x0, pc.y0, pc.x1, pc.y1];
+function desBancadaFrontal(c, X, Y, s, it, v, F, sl) {
+  const top = it.z + it.h, lv = ladosLivres(v, F, it), pcs = pecasBancada(it, lv[0], lv[1]).slice().sort((a, b) => (b.perfil ? b.perfil[0][0] : b.y1) - (a.perfil ? a.perfil[0][0] : a.y1));
+  const sx = (x) => X(it.x + x);
+  pcs.forEach(pc => {
+    if (/^CUBA/.test(pc.nome)) return; c.beginPath();
+    if (pc.perfil) { if (pc.eixo === 'X') { const zs = pc.perfil.map(q => q[1]); c.rect(sx(pc.a0), Y(top + Math.max(...zs)), (pc.a1 - pc.a0) * s, (Math.max(...zs) - Math.min(...zs)) * s); } else pc.perfil.forEach((q, i) => i ? c.lineTo(sx(q[0]), Y(top + q[1])) : c.moveTo(sx(q[0]), Y(top + q[1]))); }
+    else c.rect(sx(pc.x0), Y(top + pc.z1), (pc.x1 - pc.x0) * s, (pc.z1 - pc.z0) * s);
+    c.fillStyle = pc.cor; c.fill(); c.strokeStyle = pc.cor === '#f0f0f3' ? '#6b7280' : '#e5e7eb'; c.lineWidth = 1; c.stroke();
+  });
+  const x = X(it.x), y = Y(top + (it.espelho || 0)), w = it.w * s, h = ((it.espelho || 0) + Math.max(it.borda, 20)) * s;
+  if (sl) { c.strokeStyle = '#2563eb'; c.lineWidth = 3; c.strokeRect(x, y, w, Math.max(h, 8)); }
+}
+function desBancadaPlanta(c, X, Y, s, it, v, F, sl) {
+  const lv = ladosLivres(v, F, it), pcs = pecasBancada(it, lv[0], lv[1]);
+  const z1 = (pc) => pc.perfil ? Math.max(...pc.perfil.map(q => q[1])) : pc.z1, ord = pcs.slice().sort((a, b) => z1(a) - z1(b));
+  ord.forEach(pc => {
+    const g = pegada(pc), x = X(it.x + g[0]), yy = Y(-g[3]), w = (g[2] - g[0]) * s, h = (g[3] - g[1]) * s;
+    c.fillStyle = pc.cor; c.fillRect(x, yy, w, h); c.strokeStyle = pc.cor === '#f0f0f3' ? '#6b7280' : '#e5e7eb'; c.lineWidth = 1; c.strokeRect(x, yy, w, h);
+  });
+  if (sl) { c.strokeStyle = '#2563eb'; c.lineWidth = 3; c.strokeRect(X(it.x), Y(0), it.w * s, it.p * s); }
+}
+// corte A–A da bancada no plano x (mm da esquerda da vista): hachura em cada peça cortada
+function desBancadaCorte(c, X, Y, it, xc, v, F, patPedra, patAco) {
+  const top = it.z + it.h, lv = ladosLivres(v, F, it), xl = xc - it.x;
+  pecasBancada(it, lv[0], lv[1]).forEach(pc => {
+    let poly = null;
+    if (pc.perfil) { if (pc.eixo !== 'X' || xl < pc.a0 || xl > pc.a1) return; poly = pc.perfil.map(q => [-q[0], q[1]]); }
+    else { if (xl < pc.x0 || xl > pc.x1) return; poly = [[-pc.y1, pc.z0], [-pc.y0, pc.z0], [-pc.y0, pc.z1], [-pc.y1, pc.z1]]; }
+    c.beginPath(); poly.forEach((q, i) => i ? c.lineTo(X(q[0]), Y(top + q[1])) : c.moveTo(X(q[0]), Y(top + q[1]))); c.closePath();
+    c.fillStyle = pc.cor; c.fill(); c.fillStyle = /^CUBA/.test(pc.nome) ? patAco : patPedra[it.pedra === 'BRANCA' ? 1 : 0]; c.fill();
+    c.strokeStyle = '#111827'; c.lineWidth = 1.2; c.stroke();
+  });
+}
+function svgAcabamento(tipo) {
+  const pedra = '#303034', cor = '#e5e7eb';
+  return tipo === 'RETA'
+    ? '<svg viewBox="0 0 120 60" width="100%"><rect x="6" y="12" width="14" height="14" fill="' + pedra + '"/><rect x="6" y="24" width="86" height="8" fill="' + pedra + '"/><rect x="92" y="22" width="12" height="30" fill="' + pedra + '"/><text x="6" y="9" font-size="8" fill="#6b7280">parede</text><text x="76" y="9" font-size="8" fill="#6b7280">frente</text></svg>'
+    : '<svg viewBox="0 0 120 60" width="100%"><rect x="6" y="12" width="14" height="14" fill="' + pedra + '"/><polygon points="6,24 92,24 104,36 104,52 92,52 92,32 6,32" fill="' + pedra + '"/><line x1="92" y1="24" x2="104" y2="36" stroke="#ec4899"/><text x="6" y="9" font-size="8" fill="#6b7280">parede</text><text x="76" y="9" font-size="8" fill="#6b7280">frente</text></svg>';
+}
+function formBancada(it) {
+  bancadaDef(it); const F = F_(), nm = (id, tit, val) => '<label class="l">' + tit + '<input data-f="' + id + '" type="number" inputmode="decimal" value="' + Math.round(val * 10) / 10 + '"></label>';
+  let h = '<div class="vpF2"><div class="l" style="color:#374151;font-size:13px">A pedra é sempre de 20 mm.</div><label class="l">Nome<input data-f="nome" type="text" value="' + it.nome.replace(/"/g, '&quot;') + '"></label>';
+  h += nm('w', 'Comprimento', it.w) + nm('p', 'Profundidade', it.p) + nm('x', 'Distância da esquerda', it.x) + nm('tampo', 'Altura do tampo', it.z + it.h) + nm('borda', 'Altura da borda (aparente)', it.borda) + nm('espelho', 'Altura do espelho (rodabanca)', it.espelho);
+  h += '<label class="l">Pedra<select data-f="pedra">' + Object.keys(PEDRAS).map(k => '<option value="' + k + '"' + (it.pedra === k ? ' selected' : '') + '>' + PEDRAS[k].nome + '</option>').join('') + '</select></label>';
+  h += '<h4 class="l" style="margin:8px 0 0">Frontal da bancada (corte do acabamento)</h4>';
+  [['RETA', 'Borda reta'], ['ESQUADRIA', 'Meia esquadria']].forEach(o => { h += '<button type="button" class="vpCard' + (it.bordaTipo === o[0] ? ' on' : '') + '" data-bt="' + o[0] + '">' + svgAcabamento(o[0]) + '<span>' + Math.round(Math.max(it.borda, 20)) + ' mm</span><b>' + o[1] + '</b></button>'; });
+  h += '<h4 class="l" style="margin:8px 0 0">Encaixe nos módulos inferiores</h4>' + nm('sobF', 'Sobra na frente', it.sobF) + nm('sobE', 'Sobra na esquerda', it.sobE) + nm('sobD', 'Sobra na direita', it.sobD);
+  h += '<h4 class="l" style="margin:8px 0 0">Cuba</h4><label class="l">Tipo da cuba<select data-f="cuba">' + [['NENHUMA', 'Sem cuba'], ['EMBUTIDA', 'Embutida por baixo'], ['SOBREPOR', 'De sobrepor']].map(o => '<option value="' + o[0] + '"' + (it.cuba === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label>';
+  if (it.cuba !== 'NENHUMA') h += nm('cubaL', 'Largura da cuba', it.cubaL) + nm('cubaP', 'Profundidade da cuba', it.cubaP) + nm('cubaH', 'Altura (fundo) da cuba', it.cubaH) + nm('cubaX', 'Posição: distância da esquerda', it.cubaX) + nm('cubaY', 'Posição: distância da frente', it.cubaY);
+  h += '<button id="vpEnc" type="button" class="pri">Encaixar nos inferiores</button><button id="vpDup" type="button">Duplicar</button><button id="vpDel" type="button" class="bad">Excluir</button></div>';
+  return h;
+}
+function encaixarBancada(it) {
+  const v = V_(), F = F_(), inf = v.itens.filter(i => i.tipo === 'INF'); if (!inf.length) { toast('Não há módulo inferior nesta parede'); return; }
+  bancadaDef(it); const x0 = Math.min(...inf.map(i => i.x)) - it.sobE, x1 = Math.max(...inf.map(i => i.x + i.w)) + it.sobD;
+  it.x = Math.max(0, x0); it.w = Math.min(F.L, x1) - it.x; it.p = Math.max(...inf.map(i => i.p)) + it.sobF; it.z = Math.max(...inf.map(i => i.z + i.h)); ajustarCuba(it);
+}
+function mudarBancada(it, f, e) {
+  bancadaDef(it); const n = parseFloat(e.target.value);
+  if (f === 'pedra') it.pedra = e.target.value;
+  else if (f === 'cuba') { const nova = it.cuba === 'NENHUMA' && e.target.value !== 'NENHUMA'; it.cuba = e.target.value; if (nova) cubaNova(it); ajustarCuba(it); }
+  else if (!isFinite(n)) return false;
+  else if (f === 'w' && n >= 200) { it.w = n; ajustarCuba(it); } else if (f === 'p' && n >= 200) { it.p = n; ajustarCuba(it); } else if (f === 'x') it.x = n;
+  else if (f === 'tampo' && n > it.h) it.z = n - it.h; else if (f === 'borda' && n >= 20) it.borda = n; else if (f === 'espelho' && n >= 0) it.espelho = n;
+  else if (f === 'sobF' || f === 'sobE' || f === 'sobD') it[f] = Math.max(0, Math.min(300, n));
+  else if (/^cuba[LPHXY]$/.test(f)) { it[f] = n; ajustarCuba(it); }
+  else return false; return true;
+}
+
 // ============================================================ itens da vista (módulos, bancada, pontos)
 const TIPOS = {
   INF: { nome: 'Armário Inferior', h: 700, p: 550, z: 0, w: 600, np: 2, cor: '#fdba74', brd: '#9a3412' },
   SUP: { nome: 'Armário Superior', h: 500, p: 350, z: 1500, w: 600, np: 2, cor: '#fed7aa', brd: '#c2410c' },
   ALTO: { nome: 'Armário Alto', h: 2000, p: 550, z: 0, w: 600, np: 2, cor: '#fb923c', brd: '#9a3412' },
-  BANCADA: { nome: 'Bancada', h: 20, p: 600, z: 700, w: 1000, np: 0, cor: '#d6d3d1', brd: '#57534e' },
+  BANCADA: { nome: 'Bancada', h: 20, p: 600, z: 850, w: 1800, np: 0, cor: '#d6d3d1', brd: '#57534e' },
   PTO: { nome: 'Ponto', h: 60, p: 40, z: 1100, w: 60, np: 0, cor: '#eab308', brd: '#92400e' }
 };
 const PONTOS = [['TOMADA', 'Tomada baixa', 300, '#eab308'], ['TOMADA_BANCADA', 'Tomada de bancada', 1100, '#eab308'], ['INTERRUPTOR', 'Interruptor', 1100, '#a16207'],
@@ -321,23 +458,46 @@ function proximoX(v, tipo, w, L) {
 }
 
 // ============================================================ prévia 3D (aba da planta)
-const P3 = { cena: null, pavs: null, baixas: false, modulos: true, numeros: true, pronto: false };
+const P3 = { cena: null, pavs: null, painel: false, modulos: true, numeros: true, pronto: false };
 function montarPrevia(el) {
   el.innerHTML = '<div class="barra" id="p3Bar"><button data-v="padrao">Vista padrão</button><button data-v="frontal">Frontal</button><button data-v="superior">Superior</button><button data-v="direita">Direita</button><button data-v="iso">Isométrica</button>'
-    + '<label class="ck"><input type="checkbox" id="p3B"> Paredes baixas (1,2 m)</label><label class="ck"><input type="checkbox" id="p3M" checked> Módulos</label><label class="ck"><input type="checkbox" id="p3N" checked> Números</label><span id="p3Pavs" style="display:flex;gap:6px"></span>'
+    + '<button id="p3B">Paredes baixas ▾</button><label class="ck"><input type="checkbox" id="p3M" checked> Módulos</label><label class="ck"><input type="checkbox" id="p3N" checked> Números</label><span id="p3Pavs" style="display:flex;gap:6px"></span>'
     + '<span class="dica">1 dedo ou botão esquerdo gira · 2 dedos (ou botão do meio/direito) movem e dão zoom · duplo toque enquadra</span></div>'
-    + '<div class="cvbox"><canvas id="p3C"></canvas></div>'
+    + '<div class="cvbox"><canvas id="p3C"></canvas><div id="p3PB" style="display:none;position:absolute;left:8px;top:8px;max-height:calc(100% - 16px);overflow:auto;background:#fff;border:1px solid #d1d5db;border-radius:8px;padding:8px 10px;box-shadow:0 4px 14px #0003;z-index:6;min-width:260px"></div></div>'
     + '<div class="leg"><span><i style="background:#e5e7eb;border:1px solid #9ca3af"></i>Alvenaria</span><span><i style="background:#bfdbfe"></i>Divisória</span><span><i style="background:#9ca3af"></i>Pilar</span><span><i style="background:#d1d5db"></i>Laje / piso</span><span><i style="background:#fb923c"></i>Módulo</span><span><i style="background:#d6d3d1;border:1px solid #78716c"></i>Bancada</span></div>';
   P3.cena = new Cena(q('#p3C', el));
   el.addEventListener('click', (e) => { const v = e.target.dataset && e.target.dataset.v; if (v) P3.cena.vista(v); });
-  const ch = () => { P3.baixas = q('#p3B').checked; P3.modulos = q('#p3M').checked; P3.numeros = q('#p3N').checked; montarCenaPrevia(false); };
-  ['#p3B', '#p3M', '#p3N'].forEach(s => q(s, el).addEventListener('change', ch));
+  const ch = () => { P3.modulos = q('#p3M').checked; P3.numeros = q('#p3N').checked; montarCenaPrevia(false); };
+  ['#p3M', '#p3N'].forEach(s => q(s, el).addEventListener('change', ch));
+  q('#p3B', el).addEventListener('click', () => { P3.painel = !P3.painel; montarCenaPrevia(false); });
+  q('#p3PB', el).addEventListener('change', (e) => {
+    const t = e.target, pv = S.pavs[+t.dataset.pv]; if (!pv) return; pv.baixas = pv.baixas || {};
+    const set = (k, v) => { if (v) pv.baixas[k] = v; else delete pv.baixas[k]; };
+    if (t.dataset.todas) pv.chains.forEach(ch => { for (let k = 0; k < G.nseg(ch); k++) if (G.len(G.segA(ch, k), G.segB(ch, k)) > 1) set(ch.id + ':' + k, +t.value); });
+    else set(t.dataset.k, +t.value);
+    guardar();
+    montarCenaPrevia(false);
+  });
   q('#p3Pavs', el).addEventListener('change', (e) => { if (e.target.dataset.p !== undefined) { const k = +e.target.dataset.p; P3.pavs[k] = e.target.checked; montarCenaPrevia(false); } });
+}
+const ALT_OPC = (v) => '<option value="0"' + (!v || v === -1 ? ' selected' : '') + '>' + (v === -1 ? 'Escolher…' : 'Normal') + '</option>' + Array.from({ length: 12 }, (_, i) => (i + 1) * 100).map(h => '<option value="' + h + '"' + (v === h ? ' selected' : '') + '>' + (h / 1000).toFixed(2).replace('.', ',') + ' m</option>').join('');
+function montarPainelBaixas() {
+  const d = q('#p3PB'), b = q('#p3B'); d.style.display = P3.painel ? 'block' : 'none'; b.classList.toggle('on', P3.painel); if (!P3.painel) return;
+  let h = '<div style="font-weight:600;margin-bottom:6px">Altura de cada parede</div>';
+  S.pavs.forEach((pv, pi) => {
+    if (!P3.pavs[pi]) return; if (S.pavs.length > 1) h += '<div style="font-weight:600;margin-top:6px">' + pv.nome + '</div>';
+    h += '<div style="display:flex;gap:8px;align-items:center;margin:4px 0"><span style="flex:1">Todas</span><select data-pv="' + pi + '" data-todas="1" style="height:36px">' + ALT_OPC(-1) + '</select></div>';
+    let n = 0;
+    pv.chains.forEach(ch => { for (let k = 0; k < G.nseg(ch); k++) { const L = G.len(G.segA(ch, k), G.segB(ch, k)); if (L <= 1) continue; n++;
+      h += '<div style="display:flex;gap:8px;align-items:center;margin:4px 0"><span style="flex:1">P' + n + ' · ' + (L / 1000).toFixed(2).replace('.', ',') + ' m</span><select data-pv="' + pi + '" data-k="' + ch.id + ':' + k + '" style="height:36px">' + ALT_OPC((pv.baixas && pv.baixas[ch.id + ':' + k]) || 0) + '</select></div>'; } });
+  });
+  d.innerHTML = h;
 }
 function montarCenaPrevia(enquadrar) {
   if (!P3.pavs || P3.pavs.length !== S.pavs.length) P3.pavs = S.pavs.map(() => true);
   q('#p3Pavs').innerHTML = S.pavs.length > 1 ? S.pavs.map((p, i) => '<label class="ck"><input type="checkbox" data-p="' + i + '"' + (P3.pavs[i] ? ' checked' : '') + '> ' + p.nome + '</label>').join('') : '';
-  const sc = construirPlanta({ pavs: S.pavs.map((p, i) => i).filter(i => P3.pavs[i]), baixas: P3.baixas, modulos: P3.modulos, numeros: P3.numeros });
+  montarPainelBaixas();
+  const sc = construirPlanta({ pavs: S.pavs.map((p, i) => i).filter(i => P3.pavs[i]), rotParedes: P3.painel, modulos: P3.modulos, numeros: P3.numeros });
   P3.cena.set(sc.lista, sc.rots); if (enquadrar) P3.cena.vista('padrao'); else P3.cena.pedir();
 }
 
@@ -470,12 +630,25 @@ function montarVista(el) {
   el.innerHTML = '<div class="barra"><b id="vpTit" style="font-size:18px"></b><span class="dica" id="vpDica"></span><span style="flex:1"></span><button id="vpOk" class="pri">Concluir</button></div>'
     + '<div class="barra" style="padding-top:0;border-bottom:0" id="vpAbas"><button data-a="frontal" class="on">Vista frontal</button><button data-a="superior">Vista superior</button><button data-a="corte">Vista de corte</button><span style="flex:1"></span><button id="vpVirar">Virar o lado da sala</button></div>'
     + '<div class="cols"><div class="col cvbox" style="flex:1"><canvas id="vpC"></canvas></div>'
+    + '<div class="vpAlca" id="vpAlca" title="Arraste para alargar ou estreitar o painel"></div>'
     + '<div class="vpR"><div class="g" id="vp3B"><button data-v="padrao">Vista padrão</button><button data-v="frontal">Frontal</button><button data-v="superior">Superior</button><button data-v="direita">Direita</button><button data-v="iso">Isométrica</button></div>'
     + '<div class="vp3"><canvas id="vp3C"></canvas></div>'
     + '<h4>Adicionar na parede</h4><div class="g"><button data-add="INF">+ Módulo inferior</button><button data-add="SUP">+ Módulo superior</button><button data-add="ALTO">+ Armário alto</button><button data-add="BANCADA">+ Bancada</button>'
     + '<select id="vpPto"><option value="">+ Ponto elétrico / hidráulico ▾</option>' + PONTOS.map(p => '<option value="' + p[0] + '">' + p[1] + '</option>').join('') + '</select></div>'
     + '<h4>Itens da vista</h4><div class="vpL3" id="vpLista"></div><h4>Item escolhido</h4><div id="vpForm"></div></div></div>'
     + '<div class="leg" id="vpSt"></div>';
+  (function () {
+    const R = q('.vpR', el), A = q('#vpAlca', el), w0 = +localStorage.getItem('vpRw');
+    const lim = (w) => Math.max(240, Math.min(w, Math.round(innerWidth * 0.7)));
+    if (w0) R.style.width = lim(w0) + 'px';
+    A.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); A.setPointerCapture(e.pointerId);
+      const x0 = e.clientX, wi = R.getBoundingClientRect().width;
+      const mv = (ev) => { R.style.width = lim(wi + x0 - ev.clientX) + 'px'; window.dispatchEvent(new Event('resize')); };
+      const up = () => { A.removeEventListener('pointermove', mv); A.removeEventListener('pointerup', up); A.removeEventListener('pointercancel', up); localStorage.setItem('vpRw', parseInt(R.style.width)); };
+      A.addEventListener('pointermove', mv); A.addEventListener('pointerup', up); A.addEventListener('pointercancel', up);
+    });
+  })();
   VE.cena = new Cena(q('#vp3C', el));
   el.addEventListener('click', (e) => {
     const t = e.target, d = t.dataset || {};
@@ -485,13 +658,16 @@ function montarVista(el) {
     else if (t.id === 'vpOk') setTela('planta');
     else if (t.id === 'vpVirar') { const v = V_(), F = F_(); antes(); v.inv = !v.inv; v.itens.forEach(it => { it.x = Math.round((F.L - it.x - (it.tipo === 'PTO' ? 0 : it.w)) * 10) / 10; }); if (typeof v.xc === 'number') v.xc = F.L - v.xc; guardar(); renderLista(); renderForm(); desenharVista(); mini3D(true); toast('Lado da sala virado'); }
     else if (t.closest && t.closest('[data-it]')) { VE.sel = +t.closest('[data-it]').dataset.it; renderLista(); desenharVista(); }
+    else if (t.closest && t.closest('[data-bt]')) { const it = itemSel(); if (it) { antes(); bancadaDef(it); it.bordaTipo = t.closest('[data-bt]').dataset.bt; salvarV(); } }
+    else if (t.id === 'vpEnc') { const it = itemSel(); if (it) { antes(); encaixarBancada(it); salvarV(); } }
     else if (t.id === 'vpDup') { const it = itemSel(); if (it) { antes(); const n = Object.assign({}, it, { id: S.nextId++, x: Math.min(Math.max(0, F_().L - it.w), it.x + it.w) }); V_().itens.push(n); n.nome = nomeItem(V_(), n.tipo, n.sub); VE.sel = n.id; salvarV(); } }
     else if (t.id === 'vpDel') { const it = itemSel(); if (it) { antes(); const v = V_(); v.itens = v.itens.filter(x => x.id !== it.id); VE.sel = null; salvarV(); } }
   });
   q('#vpPto', el).addEventListener('change', (e) => { if (e.target.value) { adicionar('PTO', e.target.value); e.target.value = ''; } });
   q('#vpForm', el).addEventListener('change', (e) => {
     const it = itemSel(), f = e.target.dataset.f; if (!it || !f) return; const F = F_(), n = parseFloat(e.target.value); antes();
-    if (f === 'nome') it.nome = e.target.value; else if (f === 'sub') { it.sub = e.target.value; it.nome = nomeItem(V_(), 'PTO', it.sub); }
+    if (it.tipo === 'BANCADA' && f !== 'nome') { if (!mudarBancada(it, f, e)) { renderForm(); return; } }
+    else if (f === 'nome') it.nome = e.target.value; else if (f === 'sub') { it.sub = e.target.value; it.nome = nomeItem(V_(), 'PTO', it.sub); }
     else if (isFinite(n)) { if (f === 'w' && n >= 20) it.w = n; else if (f === 'h' && n >= 5) it.h = n; else if (f === 'p' && n >= 5) it.p = n; else if (f === 'x') it.x = n; else if (f === 'z') it.z = n; else if (f === 'np') it.np = Math.max(0, Math.min(6, Math.round(n))); }
     salvarV();
   });
@@ -508,7 +684,7 @@ function adicionar(tipo, sub) {
   const F = F_(), v = V_(), T = TIPOS[tipo]; antes();
   const it = { id: S.nextId++, tipo: tipo, w: Math.min(T.w, tipo === 'BANCADA' ? F.L : T.w), h: T.h, p: T.p, z: T.z, np: T.np };
   if (tipo === 'PTO') { it.sub = sub; it.z = PONTOS.find(p => p[0] === sub)[2]; }
-  if (tipo === 'BANCADA') { const inf = v.itens.filter(i => i.tipo === 'INF'); if (inf.length) { it.x = Math.min(...inf.map(i => i.x)); it.w = Math.max(...inf.map(i => i.x + i.w)) - it.x; } it.z = 700; const a = v.itens.filter(i => i.tipo === 'INF'); if (a.length) it.z = Math.max(...a.map(i => i.z + i.h)); }
+  if (tipo === 'BANCADA') { const inf = v.itens.filter(i => i.tipo === 'INF'); if (inf.length) { it.x = Math.min(...inf.map(i => i.x)); it.w = Math.max(...inf.map(i => i.x + i.w)) - it.x; } it.z = 850; const a = v.itens.filter(i => i.tipo === 'INF'); if (a.length) it.z = Math.max(...a.map(i => i.z + i.h)); bancadaDef(it); }
   if (it.x === undefined) it.x = proximoX(v, tipo, it.w, F.L);
   it.nome = nomeItem(v, tipo, sub); v.itens.push(it); VE.sel = it.id; salvarV();
 }
@@ -521,6 +697,7 @@ function renderLista() {
 function renderForm() {
   const it = itemSel(), el = q('#vpForm'); if (!el) return;
   if (!it) { el.innerHTML = '<div class="dica">Nenhum item escolhido. Toque num item na vista ou na lista.</div>'; return; }
+  if (it.tipo === 'BANCADA') { el.innerHTML = formBancada(it); return; }
   const f = (id, tit, val, cls) => '<label class="' + (cls || '') + '">' + tit + '<input data-f="' + id + '" type="number" inputmode="decimal" value="' + Math.round(val * 10) / 10 + '"></label>';
   let h = '<div class="vpF2"><label class="l">Nome<input data-f="nome" type="text" value="' + it.nome.replace(/"/g, '&quot;') + '"></label>';
   if (it.tipo === 'PTO') h += '<label class="l">Tipo de ponto<select data-f="sub">' + PONTOS.map(p => '<option value="' + p[0] + '"' + (p[0] === it.sub ? ' selected' : '') + '>' + p[1] + '</option>').join('') + '</select></label>';
@@ -559,6 +736,7 @@ function desFrontal(A, F, ch) {
     if (it.tipo === 'PTO') {
       const cx = X(it.x + it.w / 2), cy = Y(it.z + it.h / 2), r = Math.max(8, it.w * s / 2); c.beginPath(); c.arc(cx, cy, r, 0, 7); c.fillStyle = corItem(it); c.fill(); c.lineWidth = sl ? 3 : 1.5; c.strokeStyle = sl ? '#2563eb' : '#374151'; c.stroke(); badge(c, cx + r + 6, cy - r, i + 1, sl); return;
     }
+    if (it.tipo === 'BANCADA') { desBancadaFrontal(c, X, Y, s, it, v, F, sl); return; }
     const x = X(it.x), y = Y(it.z + it.h), w = it.w * s, h = Math.max(it.h * s, 3);
     c.fillStyle = T.cor; c.fillRect(x, y, w, h);
     if (it.np > 0 && it.tipo !== 'BANCADA') for (let k = 0; k < it.np; k++) { const pw = w / it.np; c.strokeStyle = T.brd; c.lineWidth = 1; c.strokeRect(x + k * pw + 2.5, y + 2.5, pw - 5, h - 5); const hx = (k % 2 === 0 ? x + k * pw + pw - 9 : x + k * pw + 9); linha(c, hx, y + h / 2 - 10, hx, y + h / 2 + 10, T.brd, 2); }
@@ -600,7 +778,7 @@ function desSuperior(A, F, ch) {
     if (t === 'PTO') { const cx = X(it.x + it.w / 2), r = Math.max(8, it.w * s / 2); c.beginPath(); c.arc(cx, Y(0) + r, r, 0, 7); c.fillStyle = corItem(it); c.fill(); c.lineWidth = sl ? 3 : 1.5; c.strokeStyle = sl ? '#2563eb' : '#374151'; c.stroke(); badge(c, cx, Y(0) + 2 * r + 14, i + 1, sl); return; }
     const x = X(it.x), y = Y(0), w = it.w * s, h = it.p * s;
     if (t === 'SUP') { c.fillStyle = 'rgba(254,215,170,.45)'; c.fillRect(x, y, w, h); c.save(); c.setLineDash([7, 4]); c.strokeStyle = sl ? '#2563eb' : T.brd; c.lineWidth = sl ? 3 : 1.5; c.strokeRect(x, y, w, h); c.restore(); }
-    else if (t === 'BANCADA') { c.fillStyle = 'rgba(214,211,209,.75)'; c.fillRect(x, y, w, h); c.strokeStyle = sl ? '#2563eb' : T.brd; c.lineWidth = sl ? 3 : 1.5; c.strokeRect(x, y, w, h); }
+    else if (t === 'BANCADA') { desBancadaPlanta(c, X, Y, s, it, v, F, sl); }
     else { c.fillStyle = T.cor; c.fillRect(x, y, w, h); c.strokeStyle = sl ? '#2563eb' : T.brd; c.lineWidth = sl ? 3 : 1.5; c.strokeRect(x, y, w, h); }
     badge(c, x + 14, y + 14 + ({ BANCADA: 24, SUP: 48 }[t] || 0), i + 1, sl);
   }));
@@ -626,11 +804,13 @@ function desCorteParede(A, F, ch) {
   c.fillStyle = patG; c.fillRect(x0 - 30, yP, (F.esp + D) * s + 60, LAJE() * s + 6); linha(c, x0 - 30, yP, x0 + (F.esp + D) * s + 30, yP, '#374151', 1.5);
   const cortados = v.itens.filter(it => it.tipo !== 'PTO' && it.x <= xc && xc <= it.x + it.w);
   cortados.forEach(it => {
-    const x = X(0), y = Y(it.z + it.h), w = it.p * s, h = Math.max(2, it.h * s); c.fillStyle = it.tipo === 'BANCADA' ? '#d6d3d1' : '#fdba74'; c.fillRect(x, y, w, h); c.fillStyle = pat; c.fillRect(x, y, w, h);
-    c.strokeStyle = it.id === VE.sel ? '#2563eb' : '#9a3412'; c.lineWidth = it.id === VE.sel ? 3 : 1.5; c.strokeRect(x, y, w, h);
+    const x = X(0), y = Y(it.z + it.h), w = it.p * s, h = Math.max(2, it.h * s); if (it.tipo === 'BANCADA') { desBancadaCorte(c, X, Y, it, xc, v, F, [hachura(c, PEDRAS.ESCURA.hach), hachura(c, PEDRAS.BRANCA.hach)], patG); if (it.id === VE.sel) { c.strokeStyle = '#2563eb'; c.lineWidth = 3; c.strokeRect(x - 3, Y(it.z + it.h + (it.espelho || 0)) - 3, w + 6, Y(it.z - Math.max(it.borda, 20) + it.h) - Y(it.z + it.h + (it.espelho || 0)) + 6); } }
+    else { c.fillStyle = '#fdba74'; c.fillRect(x, y, w, h); c.fillStyle = pat; c.fillRect(x, y, w, h);
+    c.strokeStyle = it.id === VE.sel ? '#2563eb' : '#9a3412'; c.lineWidth = it.id === VE.sel ? 3 : 1.5; c.strokeRect(x, y, w, h); }
     c.fillStyle = '#7c2d12'; c.font = '600 12px system-ui'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(it.nome, x + 6, y + Math.min(h / 2, 14));
     cotaH(c, X(0), X(it.p), Y(0) + 40 + (cortados.indexOf(it) % 3) * 24, Math.round(it.p), '#1d4ed8', VE.cotas, (n) => { if (n >= 5) { antes(); it.p = n; salvarV(); } }, 'Profundidade (mm)');
-    cotaV(c, X(it.p) + 30 + (cortados.indexOf(it) % 3) * 36, Y(it.z), Y(it.z + it.h), Math.round(it.h), null, '#1d4ed8', VE.cotas, (n) => { if (n >= 5) { antes(); it.h = n; salvarV(); } }, 'Altura (mm)');
+    if (it.tipo === 'BANCADA') cotaV(c, X(it.p) + 30 + (cortados.indexOf(it) % 3) * 36, Y(0), Y(it.z + it.h), Math.round(it.z + it.h), null, '#1d4ed8', VE.cotas, (n) => { if (n > it.h) { antes(); it.z = n - it.h; salvarV(); } }, 'Altura do tampo (mm)');
+    else cotaV(c, X(it.p) + 30 + (cortados.indexOf(it) % 3) * 36, Y(it.z), Y(it.z + it.h), Math.round(it.h), null, '#1d4ed8', VE.cotas, (n) => { if (n >= 5) { antes(); it.h = n; salvarV(); } }, 'Altura (mm)');
   });
   cotaV(c, x0 - 34, Y(0), Y(pe), pe, null, '#1d4ed8', VE.cotas, (n) => { if (n > 500) { antes(); S.pe = n; guardar(); desenharVista(); } }, 'Pé-direito (mm)');
   const b = rot(c, A.w / 2, 24, 'Corte A–A em  x = ' + Math.round(xc) + ' mm  (toque para mudar)', { cor: '#1d4ed8', b: true, borda: '#93c5fd', fs: 14 });

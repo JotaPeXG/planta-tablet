@@ -112,7 +112,7 @@
           var pr = key.split(':'), ch = pv.chains.filter(function (c) { return c.id === +pr[0]; })[0]; if (!ch || +pr[1] >= nseg(ch)) return;
           var F = G.segFrame(ch, +pr[1], pv.vistas[key].inv);
           (pv.vistas[key].itens || []).forEach(function (it) {
-            modulos.push({ tipo: it.tipo, sub: it.sub || null, nome: it.nome, larg: it.w, alt: it.h, prof: it.tipo === 'PTO' ? 0 : it.p, z: it.z, portas: it.np || 0, parede: { cad: 1000 + ch.id, trecho: +pr[1], x: it.x }, pts: G.itemPoly(F, it).map(r1) });
+            modulos.push({ tipo: it.tipo, sub: it.sub || null, nome: it.nome, larg: it.w, alt: it.h, prof: it.tipo === 'PTO' ? 0 : it.p, z: it.z, portas: it.np || 0, bancada: it.tipo === 'BANCADA' ? { esp: it.esp || 20, borda: it.borda, espelho: it.espelho, bordaTipo: it.bordaTipo, pedra: it.pedra, sobF: it.sobF, sobE: it.sobE, sobD: it.sobD, cuba: it.cuba, cubaX: it.cubaX, cubaY: it.cubaY, cubaL: it.cubaL, cubaP: it.cubaP, cubaH: it.cubaH } : undefined, parede: { cad: 1000 + ch.id, trecho: +pr[1], x: it.x }, pts: G.itemPoly(F, it).map(r1) });
           });
         });
         return { nome: pv.nome, ambientes: pv.amb, paredes: paredes, portas: portas, modulos: modulos };

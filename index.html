@@ -16,11 +16,15 @@
   .bot { background:#fff; border-top:1px solid #d1d5db; padding:6px 8px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; min-height:56px; }
   button, select, input { font:inherit; }
   .top button, .top select { min-height:46px; min-width:46px; border:0; border-radius:8px; background:#374151; color:#fff; padding:0 14px; font-weight:600; }
+  #cfgBox { position:fixed; right:8px; top:60px; z-index:40; display:none; flex-direction:column; gap:8px; width:290px; background:#fff; border:1px solid #d1d5db; border-radius:12px; padding:12px; box-shadow:0 8px 26px #0005; }
+  #cfgBox button { min-height:46px; border:0; border-radius:8px; background:#2563eb; color:#fff; font-weight:700; font-size:15px; }
+  #cfgVer { font-size:13px; color:#374151; } #cfgSt { font-size:14px; font-weight:700; }
   .top button.on { background:var(--acc); }
   .top button.pri { background:var(--ok); }
   .top button.tab { background:#1e3a8a; } .top button.tab.on { background:var(--acc2); color:#111827; } .top button.tab2 { background:#0f766e; }
   .top .sep { width:1px; align-self:stretch; background:#4b5563; margin:0 4px; }
   .top select { padding:0 8px; }
+  .bot .stp { height:44px; min-width:64px; align-self:flex-end; font-weight:700; }
   .bot label { display:flex; flex-direction:column; font-size:11px; color:#6b7280; gap:2px; }
   .bot input, .bot select { height:40px; border:1px solid #9ca3af; border-radius:6px; padding:0 8px; background:#fff; color:var(--txt); min-width:70px; font-size:16px; }
   .bot input[type=number] { width:96px; }
@@ -78,7 +82,9 @@
     <button id="abrir">Abrir</button>
     <button id="driveAbrir">Abrir do Drive</button>
     <button id="salvar" class="pri">Salvar / Enviar</button>
+    <button id="config" aria-label="Configurações" title="Configurações" style="font-size:22px">⚙</button>
   </div>
+  <div id="cfgBox"><b>Configurações</b><button id="cfgAtualizar" class="pri">Atualizar app</button><div id="cfgVer"></div><div id="cfgSt"></div></div>
   <div id="wrap"><canvas id="cv"></canvas><div id="zoom"><button id="zmais" aria-label="Aproximar">+</button><button id="zmenos" aria-label="Afastar">−</button></div><div id="ver"></div><div id="cotaEd"><small id="cotaTit">Medida da parede (mm)</small><input id="cotaIn" type="number" inputmode="decimal"><div class="l"><button id="cotaIni">Mexe o início</button><button id="cotaFim" class="pri">Mexe o fim</button></div><button id="cotaX">Cancelar</button></div><div id="toast"></div></div>
   <div class="bot" id="bar"></div>
 </div>
@@ -100,12 +106,13 @@
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
 <script src="geom.js"></script>
+<script src="calc.js"></script>
 <script src="vistas.js"></script>
 <script src="drive.js"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.7 · salva no Drive (PROJETOS SALVOS) · 21/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.15 · botão de configurações (atualizar app) · 22/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -276,7 +283,18 @@ function camada(pv, fantasma) {
     poli(pg, ativo ? '#fde68a' : '#fff', po.tipo === 'VERGA' ? '#9ca3af' : '#2563eb');
     const a = w2s(pg[0]), b = w2s(pg[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     ctx.save(); ctx.strokeStyle = po.tipo === 'VERGA' ? '#9ca3af' : '#2563eb'; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.restore();
-    if (!fantasma && G.len(pg[0], pg[1]) * V.s > 30) rotulo(m, Math.round(po.larg), false);
+    if (!fantasma && G.len(pg[0], pg[1]) * V.s > 30) { rotulo(m, Math.round(po.larg), false, true); cotasTela.push({ kind: 'porta', campo: 'larg', id: po.id, x: m[0], y: m[1] }); }
+    if (!fantasma && po.tipo !== 'VERGA') {
+      const a0 = G.segA(ch, po.seg), b0 = G.segB(ch, po.seg), L0 = G.len(a0, b0), ux = (b0[0] - a0[0]) / L0, uy = (b0[1] - a0[1]) / L0, e0 = po.t - po.larg / 2, e1 = L0 - (po.t + po.larg / 2), fim = e1 < e0, d = Math.max(0, fim ? e1 : e0);
+      const P0 = fim ? b0 : a0, P1 = fim ? [a0[0] + ux * (po.t + po.larg / 2), a0[1] + uy * (po.t + po.larg / 2)] : [a0[0] + ux * e0, a0[1] + uy * e0];
+      const nx = uy * -ch.lado, ny = -ux * -ch.lado, o = [nx * 26, -ny * 26], s0 = w2s(P0), s1 = w2s(P1);
+      if (d * V.s > 24) {
+        const A = [s0[0] + o[0], s0[1] + o[1]], B = [s1[0] + o[0], s1[1] + o[1]], tk = [nx * 6, -ny * 6];
+        ctx.save(); ctx.strokeStyle = '#ea580c'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]);
+        [A, B].forEach(p => { ctx.moveTo(p[0] - tk[0], p[1] - tk[1]); ctx.lineTo(p[0] + tk[0], p[1] + tk[1]); }); ctx.stroke(); ctx.restore();
+        const mm = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]; rotulo(mm, String(Math.round(d)), false, true); cotasTela.push({ kind: 'porta', campo: 'pos', id: po.id, x: mm[0], y: mm[1], val: d, fim: fim });
+      }
+    }
   });
   if (!fantasma) pv.chains.forEach(ch => {
     for (let k = 0; k < G.nseg(ch); k++) {
@@ -445,7 +463,7 @@ function renderBar() {
   } else if (modo === 'pilar') {
     h += '<label>Largura<input id="pW" type="number" inputmode="numeric" value="' + opc.pw + '"></label><label>Profundidade<input id="pD" type="number" inputmode="numeric" value="' + opc.pd + '"></label>' + gradeSel + '<span class="msg">Toque onde fica o pilar.</span>';
   } else if (modo === 'porta') {
-    h += '<label>Largura do vão<input id="oL" type="number" inputmode="numeric" value="' + opc.pl + '"></label><label>Tipo<select id="oTipo">' + opts([['CORTE', 'Recorta a parede'], ['VERGA', 'Parede sobre o vão']], opc.ptipo) + '</select></label><span class="msg">Toque sobre a parede.</span>';
+    h += '<button id="oLm" class="stp">−100</button><label>Largura do vão<input id="oL" type="number" inputmode="numeric" min="100" step="100" value="' + opc.pl + '"></label><button id="oLp" class="stp">+100</button><label>Altura da porta<input id="oH" type="number" inputmode="numeric" value="' + (S.ph || 2100) + '"></label><label>Tipo<select id="oTipo">' + opts([['CORTE', 'Recorta a parede'], ['VERGA', 'Parede sobre o vão']], opc.ptipo) + '</select></label><span class="msg">Toque sobre a parede.</span>';
   } else if (modo === 'apagar') {
     h += '<span class="msg">Toque no que quer apagar: parede (só o trecho tocado), pilar ou porta.</span>';
   } else h += renderSel();
@@ -476,6 +494,7 @@ const bar = $('#bar');
 bar.addEventListener('click', (e) => {
   const id = e.target.id; if (!id) return;
   if (id === 'wLado') { S.lado = -S.lado; mudou(); }
+  else if (id === 'oLm' || id === 'oLp') { opc.pl = Math.max(100, Math.round(opc.pl / 100) * 100 + (id === 'oLp' ? 100 : -100)); renderBar(); }
   else if (id === 'wOrtho') { opc.ortho = !opc.ortho; renderBar(); }
   else if (id === 'wFim') concluir(false);
   else if (id === 'wFecha') { if (drawing && drawing.pts.length >= 3) concluir(true); else toast('Precisa de pelo menos 3 pontos'); }
@@ -494,6 +513,7 @@ bar.addEventListener('change', (e) => {
   if (id === 'pW') { if (n > 0) opc.pw = n; return; }
   if (id === 'pD') { if (n > 0) opc.pd = n; return; }
   if (id === 'oL') { if (n > 0) opc.pl = n; return; }
+  if (id === 'oH') { if (n >= 300) { S.ph = n; guardar(); } return; }
   if (id === 'oTipo') { opc.ptipo = v; return; }
   if (id === 'wCmp') return;
   if (id[0] === 's' && sel && sel.kind === 'chain') {
@@ -532,21 +552,20 @@ function esticar(ch, k, novo, moveInicio) {
   pv.portas.forEach(p => { const c = chainById(p.chain); if (!c || p.seg >= G.nseg(c)) return; const m = G.len(G.segA(c, p.seg), G.segB(c, p.seg)); p.t = Math.max(p.larg / 2, Math.min(m - p.larg / 2, p.t)); });
 }
 function cotaEm(x, y) { let best = null; cotasTela.forEach(c => { const d = Math.max(Math.abs(c.x - x) / 38, Math.abs(c.y - y) / 22); if (d <= 1 && (!best || d < best.d)) best = { c, d }; }); return best && best.c; }
-let cotaAtual = null;
+function fecharCota() { if (window.Calc) Calc.fechar(); }
 function abrirCota(c) {
-  const ch = chainById(c.id); if (!ch) return; cotaAtual = { id: c.id, k: c.k }; sel = { kind: 'chain', id: c.id, seg: c.k };
-  const L = G.len(G.segA(ch, c.k), G.segB(ch, c.k)), ed = $('#cotaEd'), w = $('#wrap').getBoundingClientRect();
-  ed.style.display = 'flex'; ed.style.left = Math.max(8, Math.min(w.width - 262, c.x - 125)) + 'px'; ed.style.top = Math.max(8, Math.min(w.height - 190, c.y + 20)) + 'px';
-  const i = $('#cotaIn'); i.value = Math.round(L * 10) / 10; redesenhar(); renderBar(); setTimeout(() => { i.focus(); i.select(); }, 30);
+  const w = $('#wrap').getBoundingClientRect(), px = w.left + c.x, py = w.top + c.y;
+  if (c.kind === 'porta') {
+    const po = pav().portas.find(p => p.id === c.id), ch = po && chainById(po.chain); if (!po || !ch) return; sel = { kind: 'porta', id: po.id }; redesenhar(); renderBar();
+    const L = G.len(G.segA(ch, po.seg), G.segB(ch, po.seg));
+    if (c.campo === 'larg') { Calc.abrir(px, py, 'Largura da porta (mm)', po.larg, [{ txt: 'OK', cb: (n) => { if (n < 100) { toast('Largura muito pequena'); return; } antes(); po.larg = Math.min(n, L); po.t = Math.max(po.larg / 2, Math.min(L - po.larg / 2, po.t)); mudou(); } }]); return; }
+    Calc.abrir(px, py, 'Posição da porta: da quina até o vão (mm)', c.val, [{ txt: 'OK', cb: (n) => { if (n < 0) return; antes(); po.t = Math.max(po.larg / 2, Math.min(L - po.larg / 2, c.fim ? L - n - po.larg / 2 : n + po.larg / 2)); mudou(); } }]);
+    return;
+  }
+  const ch = chainById(c.id); if (!ch) return; sel = { kind: 'chain', id: c.id, seg: c.k }; redesenhar(); renderBar();
+  const L = G.len(G.segA(ch, c.k), G.segB(ch, c.k)), ap = (inicio) => (n) => { if (!(n > 0)) { toast('Digite uma medida maior que zero'); return; } antes(); esticar(ch, c.k, n, inicio); mudou(); toast('Parede com ' + n + ' mm'); };
+  Calc.abrir(px, py, 'Medida da parede (mm)', L, [{ txt: 'Mexe o início', cb: ap(true) }, { txt: 'Mexe o fim', cb: ap(false) }]);
 }
-function fecharCota() { cotaAtual = null; $('#cotaEd').style.display = 'none'; }
-function aplicarCota(inicio) {
-  if (!cotaAtual) return; const n = parseFloat($('#cotaIn').value), ch = chainById(cotaAtual.id);
-  if (!ch || !(n > 0)) { toast('Digite uma medida maior que zero'); return; }
-  antes(); esticar(ch, cotaAtual.k, n, inicio); fecharCota(); mudou(); toast('Parede com ' + n + ' mm');
-}
-$('#cotaFim').addEventListener('click', () => aplicarCota(false)); $('#cotaIni').addEventListener('click', () => aplicarCota(true)); $('#cotaX').addEventListener('click', fecharCota);
-$('#cotaIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') aplicarCota(false); else if (e.key === 'Escape') fecharCota(); });
 function aplicarCmp() {
   const n = parseFloat($('#wCmp').value); if (!(n > 0) || !drawing || !drawing.pts.length) return;
   const base = drawing.pts[drawing.pts.length - 1]; let ux = 1, uy = 0;
@@ -560,9 +579,10 @@ function aplicarCmp() {
 
 // ---------------------------------------------------------------- barra de cima
 document.querySelectorAll('[data-modo]').forEach(b => b.addEventListener('click', () => {
-  if (drawing && drawing.pts.length >= 2 && b.dataset.modo !== 'parede') concluir(false); else if (b.dataset.modo !== 'parede') drawing = null;
-  modo = b.dataset.modo; hoverPilar = hoverPorta = hoverHit = null;
-  document.querySelectorAll('[data-modo]').forEach(x => x.classList.toggle('on', x === b)); if (modo !== 'mover') sel = sel; renderBar(); redesenhar();
+  const alvo = (b.dataset.modo === modo && modo !== 'mover') ? 'mover' : b.dataset.modo;   // tocar de novo na ferramenta ativa volta para o modo seleção (Mover)
+  if (drawing && drawing.pts.length >= 2 && alvo !== 'parede') concluir(false); else if (alvo !== 'parede') drawing = null;
+  modo = alvo; hoverPilar = hoverPorta = hoverHit = null;
+  document.querySelectorAll('[data-modo]').forEach(x => x.classList.toggle('on', x.dataset.modo === alvo)); if (modo !== 'mover') sel = sel; renderBar(); redesenhar();
 }));
 $('#desfazer').addEventListener('click', desfazer);
 function desfazer() {
@@ -642,6 +662,27 @@ window.addEventListener('resize', () => { dim(); redesenhar(); });
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 window.__app = { setTela, get S() { return S; }, set S(v) { S = v; }, ajustar, redesenhar, G };   // para testes
+// ---- configurações: atualizar app + versão
+const numVer = (t) => { const m = /v(d+).(d+)/.exec(t || ''); return m ? [+m[1], +m[2]] : null; };
+async function verificarVersao() {
+  const st = $('#cfgSt'); $('#cfgVer').textContent = 'Versão deste app: ' + VERSAO_APP; st.style.color = '#6b7280'; st.textContent = 'Verificando…';
+  try {
+    const r = await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw new Error(r.status);
+    const m = /const VERSAO_APP = '([^']*)'/.exec(await r.text()); if (!m) throw new Error('sem versão');
+    const a = numVer(VERSAO_APP), b = numVer(m[1]), velha = a && b && (b[0] > a[0] || (b[0] === a[0] && b[1] > a[1]));
+    if (velha) { st.style.color = '#b45309'; st.textContent = 'Desatualizado — disponível: ' + m[1].split(' · ')[0]; } else { st.style.color = '#15803d'; st.textContent = 'Atualizado ✔'; }
+    return !!velha;
+  } catch (e) { st.style.color = '#b91c1c'; st.textContent = 'Não foi possível verificar (sem internet ou arquivo aberto direto do tablet)'; return null; }
+}
+$('#config').addEventListener('click', () => { const b = $('#cfgBox'); const abre = b.style.display !== 'flex'; b.style.display = abre ? 'flex' : 'none'; if (abre) verificarVersao(); });
+$('#cfgAtualizar').addEventListener('click', async () => {
+  const st = $('#cfgSt'); st.style.color = '#6b7280'; st.textContent = 'Baixando a versão nova…'; guardar();
+  try {
+    if ('serviceWorker' in navigator) (await navigator.serviceWorker.getRegistrations()).forEach(r => r.unregister());
+    if (window.caches) (await caches.keys()).forEach(k => caches.delete(k));
+  } catch (e) {}
+  location.href = location.pathname + '?atualizado=' + Date.now();
+});
 $('#ver').textContent = VERSAO_APP; atualizarPavs(); atualizarDedo(); dim(); renderBar(); setTimeout(() => { if (pav().chains.length || pav().pilares.length) ajustar(); else redesenhar(); }, 0);
 </script>
 </body>

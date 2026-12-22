@@ -107,15 +107,15 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=31"></script>
-<script src="three.min.js?v=31"></script>
-<script src="calc.js?v=31"></script>
-<script src="vistas.js?v=31"></script>
-<script src="drive.js?v=31"></script>
+<script src="geom.js?v=32"></script>
+<script src="three.min.js?v=32"></script>
+<script src="calc.js?v=32"></script>
+<script src="vistas.js?v=32"></script>
+<script src="drive.js?v=32"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.31 · prévia 3D só com as linhas das quinas · 22/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.32 · vão amarelo com hachura, arrastar o vão e cotas até as paredes · 22/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -285,21 +285,11 @@ function camada(pv, fantasma) {
     const ch = pv.chains.find(c => c.id === po.chain); if (!ch) return; const pg = G.portaPoly(ch, po); if (!pg) return;
     const ativo = sel && sel.kind === 'porta' && sel.id === po.id && !fantasma;
     const jan = po.tipo === 'JANELA';
-    poli(pg, ativo ? '#fde68a' : (jan ? '#cffafe' : '#fff'), jan ? '#0891b2' : '#2563eb');
+    poli(pg, hachVao(), jan ? '#0891b2' : '#2563eb'); if (ativo) { ctx.save(); ctx.lineWidth = 3; ctx.strokeStyle = '#ea580c'; ctx.beginPath(); pg.forEach((p, i) => { const s = w2s(p); i ? ctx.lineTo(s[0], s[1]) : ctx.moveTo(s[0], s[1]); }); ctx.closePath(); ctx.stroke(); ctx.restore(); }
     const a = w2s(pg[0]), b = w2s(pg[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     ctx.save(); ctx.strokeStyle = jan ? '#0891b2' : '#2563eb'; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.restore();
     if (!fantasma && G.len(pg[0], pg[1]) * V.s > 30) { rotulo(m, Math.round(po.larg), false, true); cotasTela.push({ kind: 'porta', campo: 'larg', id: po.id, x: m[0], y: m[1] }); }
-    if (!fantasma) {
-      const a0 = G.segA(ch, po.seg), b0 = G.segB(ch, po.seg), L0 = G.len(a0, b0), ux = (b0[0] - a0[0]) / L0, uy = (b0[1] - a0[1]) / L0, r0 = po.t - po.larg / 2, [of0, of1] = offFace(ch, po.seg), e0 = r0 - of0, e1 = L0 - (po.t + po.larg / 2) - of1, fim = e1 < e0, d = Math.max(0, fim ? e1 : e0);
-      const P0 = fim ? [b0[0] - ux * of1, b0[1] - uy * of1] : [a0[0] + ux * of0, a0[1] + uy * of0], P1 = fim ? [a0[0] + ux * (po.t + po.larg / 2), a0[1] + uy * (po.t + po.larg / 2)] : [a0[0] + ux * r0, a0[1] + uy * r0];
-      const sgn = G.faceSeg(ch, po.seg).dir, nx = uy * sgn, ny = -ux * sgn, o = [nx * 26, -ny * 26], s0 = w2s(P0), s1 = w2s(P1);
-      if (d * V.s > 24) {
-        const A = [s0[0] + o[0], s0[1] + o[1]], B = [s1[0] + o[0], s1[1] + o[1]], tk = [nx * 6, -ny * 6];
-        ctx.save(); ctx.strokeStyle = '#ea580c'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]);
-        [A, B].forEach(p => { ctx.moveTo(p[0] - tk[0], p[1] - tk[1]); ctx.lineTo(p[0] + tk[0], p[1] + tk[1]); }); ctx.stroke(); ctx.restore();
-        const mm = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]; rotulo(mm, String(Math.round(d)), false, true); cotasTela.push({ kind: 'porta', campo: 'pos', id: po.id, x: mm[0], y: mm[1], val: d, fim: fim, off: fim ? of1 : of0 });
-      }
-    }
+    if (!fantasma) cotasPorta(ch, po, ativo || !!(acao && acao.tipo === 'porta' && acao.po === po));
   });
   if (!fantasma && sel && sel.kind === 'pilar') {
     const p = pv.pilares.find(z => z.id === sel.id);
@@ -371,16 +361,17 @@ function inicio(x, y, e) {
     if (sel && sel.kind === 'chain') { const ch = chainById(sel.id); if (ch) { const i = ch.pts.findIndex(p => Math.hypot(w2s(p)[0] - x, w2s(p)[1] - y) < (penAtual ? 15 : 26)); if (i >= 0) { antes(); acao.tipo = 'vertice'; acao.ch = ch; acao.i = i; return; } } }
     if (sel && sel.kind === 'pilar') { const p0 = pav().pilares.find(p => p.id === sel.id); const lh = p0 && pilarLados(p0).find(l => { const s = w2s(l.mid); return Math.hypot(s[0] - x, s[1] - y) < (penAtual ? 15 : 26); }); if (lh) { antes(); acao.tipo = 'pilarLado'; acao.p = p0; acao.lado = lh.k; return; } }
     if (sel && sel.kind === 'pilar') { const p = pav().pilares.find(p => p.id === sel.id); if (p && noPoligono(q, G.pilarPoly(p))) { antes(); acao.tipo = 'pilar'; acao.p = p; acao.dx = q[0] - p.c[0]; acao.dy = q[1] - p.c[1]; return; } }
-    if (sel && sel.kind === 'porta') { const po = pav().portas.find(p => p.id === sel.id); const ch = po && chainById(po.chain); if (ch) { const pg = G.portaPoly(ch, po); if (pg && noPoligono(q, pg)) { antes(); acao.tipo = 'porta'; acao.po = po; acao.ch = ch; return; } } }
+    { const m = portaEm(q, penAtual ? 6 : 14); if (m) { pegarPorta(m, q); return; } }
     acao.tipo = 'pan'; acao.ox = V.ox; acao.oy = V.oy;
-  } else if (modo === 'parede') { if (!drawing) drawing = { pts: [], hover: null }; acao.tipo = 'prever'; movimento(x, y, true); }
+  } else if (modo === 'parede') { if (!(drawing && drawing.pts.length)) { const m = portaEm(q, penAtual ? 6 : 14); if (m) { pegarPorta(m, q); return; } } if (!drawing) drawing = { pts: [], hover: null }; acao.tipo = 'prever'; movimento(x, y, true); }
   else if (modo === 'pilar') { acao.tipo = 'prever'; movimento(x, y, true); }
-  else if (modo === 'porta' || modo === 'janela') { acao.tipo = 'prever'; movimento(x, y, true); }
+  else if (modo === 'porta' || modo === 'janela') { const m = portaEm(q, penAtual ? 6 : 14); if (m) { pegarPorta(m, q); return; } acao.tipo = 'prever'; movimento(x, y, true); }
   else if (modo === 'apagar') { acao.tipo = 'tocar'; }
 }
 function movimento(x, y, apertado) {
   const q = s2w(x, y);
   if (acao && Math.hypot(x - acao.x, y - acao.y) > 6) acao.mov = true;
+  if (acao && acao.tipo === 'porta' && apertado) { const a = G.segA(acao.ch, acao.po.seg), b = G.segB(acao.ch, acao.po.seg), L = G.len(a, b), r = distSeg(q, a, b); acao.po.t = Math.max(acao.po.larg / 2, Math.min(L - acao.po.larg / 2, Math.round((r.t * L + acao.dt) / 10) * 10)); redesenhar(); return; }
   if (acao && acao.tipo === 'pan' && apertado) { V.ox = acao.ox + (x - acao.x); V.oy = acao.oy + (y - acao.y); redesenhar(); return; }
   if (modo === 'parede') {
     if (!drawing) drawing = { pts: [], hover: null };
@@ -403,10 +394,10 @@ function movimento(x, y, apertado) {
     const dir = [ax[0] * sg, ax[1] * sg], pt = [p.c[0] + dir[0] * r, p.c[1] + dir[1] * r], dd = raioDist(pt, dir, polisParedes(p.id)); if (dd != null && dd > 0 && dd * V.s < 14) nt = r + ext / 2 + dd;
     nt = Math.max(20, Math.round(nt * 10) / 10); const dl = nt - ext; if (k[0] === 'x') p.w = nt; else p.d = nt; p.c[0] += dir[0] * dl / 2; p.c[1] += dir[1] * dl / 2; renderBar(); redesenhar();
   }
-  else if (acao.tipo === 'porta') { const a = G.segA(acao.ch, acao.po.seg), b = G.segB(acao.ch, acao.po.seg), L = G.len(a, b); const r = distSeg(q, a, b); acao.po.t = Math.max(acao.po.larg / 2, Math.min(L - acao.po.larg / 2, Math.round(r.t * L / 10) * 10)); redesenhar(); }
   else if (acao.tipo === 'prever') { if (modo === 'pilar') hoverPilar = encaixe(q, null).p; if (modo === 'porta' || modo === 'janela') propPorta(q); redesenhar(); }
 }
 function propPorta(q) {
+  if (portaEm(q, penAtual ? 6 : 14)) { hoverPorta = null; redesenhar(); return; }
   const h = hit(q, penAtual ? 16 : 30); hoverPorta = null;
   if (h && h.kind === 'chain') {
     const ch = chainById(h.id), a = G.segA(ch, h.seg), b = G.segB(ch, h.seg), L = G.len(a, b);
@@ -418,6 +409,7 @@ function propPorta(q) {
 function soltar(x, y) {
   if (!acao) return; const a = acao, q = s2w(x, y);
   if (a.tipo === 'pan' && a.sempre) return;
+  if (a.tipo === 'porta') { if (!a.mov) { undo.pop(); const c = cotaEm(x, y); if (c) { abrirCota(c); return; } } mudou(); return; }   // toque sem arrastar: escolhe o vão (ou abre a medida tocada)
   if (modo === 'mover') {
     if (a.tipo === 'pan' && !a.mov) { const c = cotaEm(x, y); if (c) { abrirCota(c); return; } sel = hit(q, penAtual ? 12 : 24); mudou(); return; }
     if (a.tipo === 'vertice' || a.tipo === 'pilar' || a.tipo === 'pilarLado' || a.tipo === 'porta') { if (!a.mov) undo.pop(); mudou(); return; }
@@ -426,7 +418,8 @@ function soltar(x, y) {
   } else if (modo === 'pilar') {
     if (hoverPilar) { antes(); const p = { id: S.nextId++, c: hoverPilar, w: opc.pw, d: opc.pd, ang: 0, tipo: 'ALVENARIA' }; pav().pilares.push(p); sel = { kind: 'pilar', id: p.id }; hoverPilar = null; mudou(); }
   } else if (modo === 'porta' || modo === 'janela') {
-    if (hoverPorta) { antes(); const po = Object.assign({ id: S.nextId++, tipo: modo === 'janela' ? 'JANELA' : 'VERGA' }, modo === 'janela' ? { alt: opc.ja, peit: opc.jp } : {}, hoverPorta.po); pav().portas.push(po); sel = { kind: 'porta', id: po.id }; hoverPorta = null; mudou(); }
+    if (hoverPorta && pav().portas.some(o => o.chain === hoverPorta.po.chain && o.seg === hoverPorta.po.seg && Math.abs(o.t - hoverPorta.po.t) < (o.larg + hoverPorta.po.larg) / 2)) { toast('Já tem um vão aqui: arraste o vão para mudar de lugar', 3000); hoverPorta = null; redesenhar(); }
+    else if (hoverPorta) { antes(); const po = Object.assign({ id: S.nextId++, tipo: modo === 'janela' ? 'JANELA' : 'VERGA' }, modo === 'janela' ? { alt: opc.ja, peit: opc.jp } : {}, hoverPorta.po); pav().portas.push(po); sel = { kind: 'porta', id: po.id }; hoverPorta = null; mudou(); }
     else toast('Toque sobre uma parede (maior que a porta)');
   } else if (modo === 'apagar') {
     const h = hit(q, penAtual ? 14 : 26); hoverHit = null; if (h) { apagar(h); } else toast('Nada aqui');
@@ -606,6 +599,45 @@ function pilarLados(p) {
   const E = pilarEixos(p), polis = polisParedes(p.id), neg = (v) => [-v[0], -v[1]];
   return [['xp', E.ex, p.w / 2], ['xn', neg(E.ex), p.w / 2], ['yp', E.ey, p.d / 2], ['yn', neg(E.ey), p.d / 2]].map(z => { const mid = [p.c[0] + z[1][0] * z[2], p.c[1] + z[1][1] * z[2]]; return { k: z[0], dir: z[1], mid: mid, dist: raioDist(mid, z[1], polis) }; });
 }
+// ---- vão de porta / janela
+let padraoVao = null;
+function hachVao() {   // amarelo com hachura: a parte que a porta ou a janela corta na parede
+  if (padraoVao) return padraoVao;
+  const k = document.createElement('canvas'); k.width = k.height = 10; const g = k.getContext('2d');
+  g.fillStyle = '#fde047'; g.fillRect(0, 0, 10, 10); g.strokeStyle = '#a16207'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(-1, 11); g.lineTo(11, -1); g.moveTo(-1, 1); g.lineTo(1, -1); g.moveTo(9, 11); g.lineTo(11, 9); g.stroke();
+  return (padraoVao = ctx.createPattern(k, 'repeat'));
+}
+// porta/janela debaixo do toque (com folga de tolPx em volta, porque o vão é fino na tela)
+function portaEm(q, tolPx) {
+  const tol = tolPx / V.s; let m = null;
+  pav().portas.forEach(po => {
+    const ch = chainById(po.chain); if (!ch || po.seg >= G.nseg(ch)) return; const a = G.segA(ch, po.seg), b = G.segB(ch, po.seg), L = G.len(a, b); if (L < 1) return;
+    const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, nx = uy * ch.lado, ny = -ux * ch.lado, dx = q[0] - a[0], dy = q[1] - a[1], al = dx * ux + dy * uy - po.t, ac = dx * nx + dy * ny;
+    if (Math.abs(al) <= po.larg / 2 + tol && ac >= -tol && ac <= ch.esp + tol && (!m || Math.abs(al) < m.d)) m = { po: po, ch: ch, d: Math.abs(al) };
+  });
+  return m;
+}
+// começa a arrastar o vão ao longo da parede (para os dois lados), guardando onde o dedo pegou
+function pegarPorta(m, q) {
+  antes(); const a = G.segA(m.ch, m.po.seg), b = G.segB(m.ch, m.po.seg), L = G.len(a, b), r = distSeg(q, a, b);
+  acao.tipo = 'porta'; acao.po = m.po; acao.ch = m.ch; acao.dt = m.po.t - r.t * L; sel = { kind: 'porta', id: m.po.id }; renderBar(); redesenhar();
+}
+// cotas do vão até a parede mais próxima de cada lado (qualquer parede ou pilar que cruze a face de dentro), desenhadas do lado de fora da parede
+function cotasPorta(ch, po, ambos) {
+  const k = po.seg, a = G.segA(ch, k), b = G.segB(ch, k), L = G.len(a, b); if (L < 1) return;
+  const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, F = G.faceSeg(ch, k), auto = G.ladoAuto(ch), nl = [uy * ch.lado, -ux * ch.lado], rn = [uy * F.dir, -ux * F.dir];
+  const fo = auto ? ch.esp : 0, oo = auto ? 0 : ch.esp;   // face de dentro (sala) e face de fora, a partir da linha dos pontos
+  const P = (t, off, ex) => [a[0] + ux * t + nl[0] * off + rn[0] * ex, a[1] + uy * t + nl[1] * off + rn[1] * ex];
+  const polis = polisParedes(null), cor = po.tipo === 'JANELA' ? '#0891b2' : '#2563eb';
+  const lados = [[-1, po.t - po.larg / 2], [1, po.t + po.larg / 2]].map(z => ({ sg: z[0], t: z[1], d: raioDist(P(z[1], fo, 5), [ux * z[0], uy * z[0]], polis) })).filter(l => l.d != null && l.d > 0.5);
+  if (!lados.length) return;
+  (ambos ? lados : [lados.reduce((m, l) => l.d < m.d ? l : m)]).forEach(l => {
+    const off = 26 / V.s, A = w2s(P(l.t, oo, -off)), B = w2s(P(l.t + l.sg * l.d, oo, -off)), dx = B[0] - A[0], dy = B[1] - A[1], Ls = Math.hypot(dx, dy) || 1;
+    const tk = [-dy / Ls * 6, dx / Ls * 6], m = Ls >= 44 ? [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2] : [B[0] + dx / Ls * 24, B[1] + dy / Ls * 24];   // cota curta: o número fica do lado de fora
+    ctx.save(); ctx.strokeStyle = cor; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); [A, B].forEach(p => { ctx.moveTo(p[0] - tk[0], p[1] - tk[1]); ctx.lineTo(p[0] + tk[0], p[1] + tk[1]); }); ctx.stroke(); ctx.restore();
+    rotulo(m, String(Math.round(l.d)), false, true); cotasTela.push({ kind: 'porta', campo: 'pos', id: po.id, lado: l.sg, val: l.d, x: m[0], y: m[1] });
+  });
+}
 function cotaEm(x, y) { let best = null; cotasTela.forEach(c => { const d = Math.max(Math.abs(c.x - x) / 38, Math.abs(c.y - y) / 22); if (d <= 1 && (!best || d < best.d)) best = { c, d }; }); return best && best.c; }
 function fecharCota() { if (window.Calc) Calc.fechar(); }
 function abrirCota(c) {
@@ -613,8 +645,8 @@ function abrirCota(c) {
   if (c.kind === 'porta') {
     const po = pav().portas.find(p => p.id === c.id), ch = po && chainById(po.chain); if (!po || !ch) return; sel = { kind: 'porta', id: po.id }; redesenhar(); renderBar();
     const L = G.len(G.segA(ch, po.seg), G.segB(ch, po.seg));
-    if (c.campo === 'larg') { Calc.abrir(px, py, 'Largura da porta (mm)', po.larg, [{ txt: 'OK', cb: (n) => { if (n < 100) { toast('Largura muito pequena'); return; } antes(); po.larg = Math.min(n, L); po.t = Math.max(po.larg / 2, Math.min(L - po.larg / 2, po.t)); mudou(); } }]); return; }
-    Calc.abrir(px, py, 'Posição da porta: da quina até o vão (mm)', c.val, [{ txt: 'OK', cb: (n) => { if (n < 0) return; antes(); po.t = Math.max(po.larg / 2, Math.min(L - po.larg / 2, c.fim ? L - n - c.off - po.larg / 2 : n + c.off + po.larg / 2)); mudou(); } }]);
+    if (c.campo === 'larg') { Calc.abrir(px, py, po.tipo === 'JANELA' ? 'Largura da janela (mm)' : 'Largura da porta (mm)', po.larg, [{ txt: 'OK', cb: (n) => { if (n < 100) { toast('Largura muito pequena'); return; } antes(); po.larg = Math.min(n, L); po.t = Math.max(po.larg / 2, Math.min(L - po.larg / 2, po.t)); mudou(); } }]); return; }
+    Calc.abrir(px, py, (po.tipo === 'JANELA' ? 'Distância da janela' : 'Distância da porta') + ' até a parede (mm)', c.val, [{ txt: 'OK', cb: (n) => { if (n < 0) return; antes(); po.t = Math.max(po.larg / 2, Math.min(L - po.larg / 2, po.t + c.lado * (c.val - n))); mudou(); } }]);
     return;
   }
   if (c.kind === 'pilar') {

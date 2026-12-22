@@ -681,7 +681,7 @@ function desenharCortes() {
     const poli = (pg, f, st) => { c.beginPath(); pg.forEach((p, i) => { const t = W(p); i ? c.lineTo(t[0], t[1]) : c.moveTo(t[0], t[1]); }); c.closePath(); if (f) { c.fillStyle = f; c.fill(); } if (st) { c.strokeStyle = st; c.lineWidth = 1; c.stroke(); } };
     pv.chains.forEach(ch => G.chainPolys(ch).forEach(pg => poli(pg.pts, ch.tipo === 'DIVISORIA' ? '#bfdbfe' : '#9ca3af', '#374151')));
     pv.pilares.forEach(p => poli(G.pilarPoly(p), '#4b5563', '#111827'));
-    pv.portas.forEach(po => { const ch = chD(po.chain); if (ch) { const pg = G.portaPoly(ch, po); if (pg) poli(pg, '#fff', '#2563eb'); } });
+    pv.portas.forEach(po => { const ch = chD(po.chain); if (ch) { const pg = G.portaPoly(ch, po); if (pg) { poli(pg, '#fde047', null); poli(pg, hachura(c, '#a16207'), po.tipo === 'JANELA' ? '#0891b2' : '#2563eb'); } } });
     Object.keys(pv.vistas || {}).forEach(key => { const pr = key.split(':'), ch = chD(+pr[0]); if (!ch || +pr[1] >= G.nseg(ch)) return; const F = G.segFrame(ch, +pr[1], (pv.vistas[key] || {}).inv); ((pv.vistas[key] || {}).itens || []).forEach(it => { if (it.tipo !== 'PTO') poli(G.itemPoly(F, it), 'rgba(251,146,60,.8)', '#9a3412'); }); });
     const lin = (e, cor, trac) => {
       const pos = posCorte(pv, e), nome = e === 'L' ? 'A' : 'B';

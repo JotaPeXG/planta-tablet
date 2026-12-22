@@ -242,7 +242,7 @@ function glPronto() {
 Cena.prototype.montarGL = function () {
   const th = THREE, pos = [], nor = [], col = [], lin = [], TX = {}, mn = [1e12, 1e12, 1e12], mx = [-1e12, -1e12, -1e12], cc = {};
   // faces iguais e coladas (uma de costas para a outra, como a junção de dois trechos de parede) são internas: somem, e com elas as linhas
-  const qk = (p) => Math.round(p[0] * 2) + ',' + Math.round(p[1] * 2) + ',' + Math.round(p[2] * 2), fk = new Map(), fora = new Set(), arestas = new Map();
+  const qk = (p) => Math.round(p[0] * 2) + ',' + Math.round(p[1] * 2) + ',' + Math.round(p[2] * 2), fk = new Map(), fora = new Set(), arestas = new Map(), bordas = [];
   this.orig.forEach((f, i) => { const k = f.p.map(qk).sort().join('|'); let l = fk.get(k); if (!l) fk.set(k, l = []); l.push(i); });
   fk.forEach(l => { for (let a = 0; a < l.length; a++) for (let b = a + 1; b < l.length; b++) if (!fora.has(l[a]) && !fora.has(l[b]) && dot(this.orig[l[a]].n, this.orig[l[b]].n) < -0.99) { fora.add(l[a]); fora.add(l[b]); } });
   this.orig.forEach((f, fi) => {
@@ -255,10 +255,36 @@ Cena.prototype.montarGL = function () {
       else [a, b, d].forEach(p => { pos.push(p[0], p[1], p[2]); nor.push(f.n[0], f.n[1], f.n[2]); col.push(c.r, c.g, c.b); });
     }
     for (let i = 0; i < n; i++) if (!f.e || f.e[i]) {   // linha só onde duas faces formam quina (ângulo > ~14°) ou onde a aresta é de uma face só; faces no mesmo plano não ganham linha
-      const a = P[i], b = P[(i + 1) % n], ka = qk(a), kb = qk(b), key = ka < kb ? ka + '|' + kb : kb + '|' + ka; let e = arestas.get(key); if (!e) arestas.set(key, e = { a: a, b: b, ns: [] }); e.ns.push(f.n);
+      bordas.push([P[i], P[(i + 1) % n], f.n]);
     }
   });
-  arestas.forEach(e => { let vis = e.ns.length === 1; for (let i = 0; !vis && i < e.ns.length; i++) for (let j = i + 1; j < e.ns.length; j++) if (dot(e.ns[i], e.ns[j]) < 0.97) { vis = true; break; } if (vis) lin.push(e.a[0], e.a[1], e.a[2], e.b[0], e.b[1], e.b[2]); });
+  // junção em T (ex.: o pedaço de cima do vão encostado no pedaço inteiro da parede): a aresta é dividida nos pontos das outras peças que encostam nela,
+  // assim cada trecho é comparado com as faces que estão de fato ali
+  const vs = new Map(); this.orig.forEach((f, fi) => { if (!fora.has(fi)) f.p.forEach(p => vs.set(qk(p), p)); });
+  const CEL = 250, ck = (i, j, k) => i + ',' + j + ',' + k, grd = new Map();
+  vs.forEach(p => { const k = ck(Math.floor(p[0] / CEL), Math.floor(p[1] / CEL), Math.floor(p[2] / CEL)); let l = grd.get(k); if (!l) grd.set(k, l = []); l.push(p); });
+  const partes = (a, b) => {
+    const d = sub(b, a), L2 = dot(d, d), ts = [0, 1]; if (L2 < 1) return ts;
+    const lo = [0, 1, 2].map(i => Math.floor((Math.min(a[i], b[i]) - 1) / CEL)), hi = [0, 1, 2].map(i => Math.floor((Math.max(a[i], b[i]) + 1) / CEL));
+    if ((hi[0] - lo[0] + 1) * (hi[1] - lo[1] + 1) * (hi[2] - lo[2] + 1) > 4000) return ts;
+    for (let i = lo[0]; i <= hi[0]; i++) for (let j = lo[1]; j <= hi[1]; j++) for (let k = lo[2]; k <= hi[2]; k++) {
+      const l = grd.get(ck(i, j, k)); if (l) l.forEach(p => { const w = sub(p, a), t = dot(w, d) / L2; if (t <= 1e-4 || t >= 1 - 1e-4) return; const e = [w[0] - d[0] * t, w[1] - d[1] * t, w[2] - d[2] * t]; if (dot(e, e) < 0.25) ts.push(t); });
+    }
+    return ts.sort((x, y) => x - y);
+  };
+  bordas.forEach(([a, b, n]) => {
+    const ts = partes(a, b);
+    for (let i = 0; i + 1 < ts.length; i++) {
+      const p = lerp3(a, b, ts[i]), q = lerp3(a, b, ts[i + 1]), kp = qk(p), kq = qk(q); if (kp === kq) continue;
+      const key = kp < kq ? kp + '|' + kq : kq + '|' + kp; let e = arestas.get(key); if (!e) arestas.set(key, e = { a: p, b: q, ns: [] }); e.ns.push(n);
+    }
+  });
+  // faces de costas uma para a outra na mesma aresta são internas (encostadas) e não contam; sobra linha só onde há quina de verdade
+  arestas.forEach(e => {
+    const ns = e.ns.slice(); for (let i = 0; i < ns.length; i++) if (ns[i]) for (let j = i + 1; j < ns.length; j++) if (ns[j] && dot(ns[i], ns[j]) < -0.99) { ns[i] = ns[j] = null; break; }
+    const r = ns.filter(Boolean); let vis = r.length === 1; for (let i = 0; !vis && i < r.length; i++) for (let j = i + 1; j < r.length; j++) if (dot(r[i], r[j]) < 0.97) { vis = true; break; }
+    if (vis) lin.push(e.a[0], e.a[1], e.a[2], e.b[0], e.b[1], e.b[2]);
+  });
   if (this._cena3) { this._cena3.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
   const sc = new th.Scene(), g = new th.BufferGeometry();
   g.setAttribute('position', new th.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new th.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new th.Float32BufferAttribute(col, 3));

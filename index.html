@@ -60,6 +60,7 @@
 <body>
 <div id="app">
   <div class="top">
+    <button id="novo" style="background:#b91c1c">Novo</button>
     <button data-tela="planta" class="on tab">Planta</button>
     <button data-tela="previa" class="tab">Prévia 3D</button>
     <button data-tela="cortes" class="tab">Cortes</button>
@@ -114,7 +115,7 @@
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.23 · prévia 3D em WebGL (luz, sombra, profundidade) · 22/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.24 · botão Novo (desenho do zero) · 22/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -620,6 +621,10 @@ $('#pOk').addEventListener('click', () => {
   dlg.close(); atualizarPavs(); mudou();
 });
 $('#pExcluirPav').addEventListener('click', () => { if (!confirm('Excluir o pavimento ' + pav().nome + ' com tudo o que tem nele?')) return; antes(); S.pavs.splice(S.pav, 1); S.pav = Math.max(0, S.pav - 1); sel = null; dlg.close(); atualizarPavs(); mudou(); });
+$('#novo').addEventListener('click', () => {
+  if (!confirm('Começar um desenho novo do zero? Tudo o que está na tela será apagado (use Salvar / Enviar antes se quiser guardar). O botão Desfazer ainda recupera.')) return;
+  antes(); S = novoEstado(); sel = null; drawing = null; hoverPorta = hoverPilar = hoverHit = null; if (typeof Calc !== 'undefined') Calc.fechar(); setTela('planta'); atualizarPavs(); mudou(); ajustar(); toast('Desenho novo');
+});
 $('#pNovo').addEventListener('click', () => { if (!confirm('Começar uma planta nova? A atual será apagada daqui (salve antes se quiser guardar).')) return; antes(); S = novoEstado(); sel = null; drawing = null; dlg.close(); atualizarPavs(); mudou(); ajustar(); });
 
 // ---------------------------------------------------------------- arquivos

@@ -20,7 +20,7 @@
   }
   function entra(k) {
     if (k === 'C') expr = ''; else if (k === '⌫') expr = expr.slice(0, -1);
-    else if (k === '=') { const r = avaliar(expr); if (!isNaN(r)) expr = String(r); }
+    else if (k === '=') { const r = avaliar(expr); if (!isNaN(r)) expr = String(r); if (cbs.length === 1) { pinta(); aplica(0); return; } }
     else { if (/[+\-×÷]/.test(k) && !expr && k !== '−') return; expr += k; }
     pinta();
   }

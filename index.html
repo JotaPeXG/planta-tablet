@@ -24,7 +24,13 @@
   .top button.tab { background:#1e3a8a; } .top button.tab.on { background:var(--acc2); color:#111827; } .top button.tab2 { background:#0f766e; }
   .top .sep { width:1px; align-self:stretch; background:#4b5563; margin:0 4px; }
   .top select { padding:0 8px; }
-  .bot .stp { height:40px; min-width:64px; font-weight:700; }
+  .bot .spin { position:relative; display:flex; }
+  .bot .spin input[type=number] { width:118px; padding-right:38px; -moz-appearance:textfield; }
+  .bot .spin input::-webkit-inner-spin-button, .bot .spin input::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
+  .bot .spin .sp { position:absolute; right:1px; width:34px; height:19px; padding:0; border:0; border-left:1px solid #d1d5db; border-radius:0; background:#f3f4f6; color:#374151; font-size:10px; line-height:19px; }
+  .bot .spin .sp.up { top:1px; border-top-right-radius:5px; }
+  .bot .spin .sp.dn { bottom:1px; border-bottom-right-radius:5px; border-top:1px solid #d1d5db; height:18px; }
+  .bot .spin .sp:active { background:#dbeafe; }
   .bot label { display:flex; flex-direction:column; font-size:11px; color:#6b7280; gap:2px; }
   .bot input, .bot select { height:40px; border:1px solid #9ca3af; border-radius:6px; padding:0 8px; background:#fff; color:var(--txt); min-width:70px; font-size:16px; }
   .bot input[type=number] { width:96px; }
@@ -107,15 +113,15 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=37"></script>
-<script src="three.min.js?v=37"></script>
-<script src="calc.js?v=37"></script>
-<script src="vistas.js?v=37"></script>
-<script src="drive.js?v=37"></script>
+<script src="geom.js?v=38"></script>
+<script src="three.min.js?v=38"></script>
+<script src="calc.js?v=38"></script>
+<script src="vistas.js?v=38"></script>
+<script src="drive.js?v=38"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.37 · botões alinhados com as caixas na barra de baixo · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.38 · largura de porta e janela com setas de 100 mm na caixa · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -467,6 +473,8 @@ function removerSeg(pv, ch, k) {
 
 // ---------------------------------------------------------------- barra de baixo
 function opts(lista, atual) { return lista.map(v => '<option' + (String(v[0]) === String(atual) ? ' selected' : '') + ' value="' + v[0] + '">' + v[1] + '</option>').join(''); }
+// caixa numérica com setas ▲▼ dentro (o Chrome do tablet não mostra as setas nativas): cada toque anda 100 mm
+const spin100 = (id, v) => '<span class="spin"><input id="' + id + '" type="number" inputmode="numeric" min="100" step="100" value="' + v + '"><button id="' + id + 'p" class="sp up" tabindex="-1">▲</button><button id="' + id + 'm" class="sp dn" tabindex="-1">▼</button></span>';
 function renderBar() {
   const b = $('#bar'); let h = '';
   const tipoSel = (id, v) => '<label>Tipo<select id="' + id + '">' + opts([['ALVENARIA', 'Alvenaria'], ['DIVISORIA', 'Divisória']], v) + '</select></label>';
@@ -481,9 +489,9 @@ function renderBar() {
   } else if (modo === 'pilar') {
     h += '<label>Largura<input id="pW" type="number" inputmode="numeric" value="' + opc.pw + '"></label><label>Profundidade<input id="pD" type="number" inputmode="numeric" value="' + opc.pd + '"></label>' + gradeSel + '<span class="msg">Toque onde fica o pilar.</span>';
   } else if (modo === 'janela') {
-    h += '<button id="jLm" class="stp">−100</button><label>Largura da janela<input id="jL" type="number" inputmode="numeric" min="100" step="100" value="' + opc.jl + '"></label><button id="jLp" class="stp">+100</button><label>Altura da janela<input id="jA" type="number" inputmode="numeric" value="' + opc.ja + '"></label><label>Peitoril (piso até o vão)<input id="jP" type="number" inputmode="numeric" value="' + opc.jp + '"></label><span class="msg">Toque sobre a parede.</span>';
+    h += '<label>Largura da janela' + spin100('jL', opc.jl) + '</label><label>Altura da janela<input id="jA" type="number" inputmode="numeric" value="' + opc.ja + '"></label><label>Peitoril (piso até o vão)<input id="jP" type="number" inputmode="numeric" value="' + opc.jp + '"></label><span class="msg">Toque sobre a parede.</span>';
   } else if (modo === 'porta') {
-    h += '<button id="oLm" class="stp">−100</button><label>Largura do vão<input id="oL" type="number" inputmode="numeric" min="100" step="100" value="' + opc.pl + '"></label><button id="oLp" class="stp">+100</button><label>Altura da porta<input id="oH" type="number" inputmode="numeric" value="' + (S.ph || 2100) + '"></label><label>Tipo<select id="oTipo">' + opts([['CORTE', 'Recorta a parede'], ['VERGA', 'Parede sobre o vão']], opc.ptipo) + '</select></label><span class="msg">Toque sobre a parede.</span>';
+    h += '<label>Largura do vão' + spin100('oL', opc.pl) + '</label><label>Altura da porta<input id="oH" type="number" inputmode="numeric" value="' + (S.ph || 2100) + '"></label><label>Tipo<select id="oTipo">' + opts([['CORTE', 'Recorta a parede'], ['VERGA', 'Parede sobre o vão']], opc.ptipo) + '</select></label><span class="msg">Toque sobre a parede.</span>';
   } else if (modo === 'apagar') {
     h += '<span class="msg">Toque no que quer apagar: parede (só o trecho tocado), pilar ou porta.</span>';
   } else h += renderSel();
@@ -516,8 +524,10 @@ const bar = $('#bar');
 bar.addEventListener('click', (e) => {
   const id = e.target.id; if (!id) return;
   if (id === 'wLado') { S.lado = -S.lado; mudou(); }
-  else if (id === 'jLm' || id === 'jLp') { opc.jl = Math.max(100, Math.round(opc.jl / 100) * 100 + (id === 'jLp' ? 100 : -100)); renderBar(); }
-  else if (id === 'oLm' || id === 'oLp') { opc.pl = Math.max(100, Math.round(opc.pl / 100) * 100 + (id === 'oLp' ? 100 : -100)); renderBar(); }
+  else if (/^(jL|oL)[pm]$/.test(id)) {   // setas da largura: 800 -> 900 / 700; valor quebrado encaixa na centena (850 -> 900 / 800)
+    const inp = $('#' + id.slice(0, 2)), k = id[0] === 'j' ? 'jl' : 'pl', v = parseFloat(inp.value) || opc[k];
+    opc[k] = Math.max(100, id[2] === 'p' ? Math.floor(v / 100) * 100 + 100 : Math.ceil(v / 100) * 100 - 100); inp.value = opc[k];
+  }
   else if (id === 'wOrtho') { opc.ortho = !opc.ortho; renderBar(); }
   else if (id === 'wFim') concluir(false);
   else if (id === 'wFecha') { if (drawing && drawing.pts.length >= 3) concluir(true); else toast('Precisa de pelo menos 3 pontos'); }

@@ -13,7 +13,7 @@
   html,body { margin:0; height:100%; overflow:hidden; background:var(--bg); font-family:system-ui,Segoe UI,Roboto,sans-serif; color:var(--txt); touch-action:none; user-select:none; -webkit-user-select:none; }
   #app { display:flex; flex-direction:column; height:100%; }
   .top { background:var(--bar); display:flex; gap:6px; padding:6px; align-items:center; flex-wrap:wrap; }
-  .bot { background:#fff; border-top:1px solid #d1d5db; padding:6px 8px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; min-height:56px; }
+  .bot { background:#fff; border-top:1px solid #d1d5db; padding:6px 8px; display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap; min-height:56px; }   /* botões sempre alinhados com as caixas (não com o título delas) */
   button, select, input { font:inherit; }
   .top button, .top select { min-height:46px; min-width:46px; border:0; border-radius:8px; background:#374151; color:#fff; padding:0 14px; font-weight:600; }
   #cfgBox { position:fixed; right:8px; top:60px; z-index:40; display:none; flex-direction:column; gap:8px; width:290px; background:#fff; border:1px solid #d1d5db; border-radius:12px; padding:12px; box-shadow:0 8px 26px #0005; }
@@ -24,7 +24,7 @@
   .top button.tab { background:#1e3a8a; } .top button.tab.on { background:var(--acc2); color:#111827; } .top button.tab2 { background:#0f766e; }
   .top .sep { width:1px; align-self:stretch; background:#4b5563; margin:0 4px; }
   .top select { padding:0 8px; }
-  .bot .stp { height:44px; min-width:64px; align-self:flex-end; font-weight:700; }
+  .bot .stp { height:40px; min-width:64px; font-weight:700; }
   .bot label { display:flex; flex-direction:column; font-size:11px; color:#6b7280; gap:2px; }
   .bot input, .bot select { height:40px; border:1px solid #9ca3af; border-radius:6px; padding:0 8px; background:#fff; color:var(--txt); min-width:70px; font-size:16px; }
   .bot input[type=number] { width:96px; }
@@ -33,7 +33,7 @@
   .bot button.bad { color:var(--bad); border-color:var(--bad); }
   .bot button.pri { background:var(--acc); color:#fff; border-color:var(--acc); }
   .bot .grp { display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap; }
-  .bot .msg { color:#374151; font-size:13px; }
+  .bot .msg { color:#374151; font-size:13px; align-self:center; }
   #wrap { flex:1; position:relative; min-height:0; }
   canvas { position:absolute; inset:0; width:100%; height:100%; background:#fff; touch-action:none; }
   #ver { position:absolute; left:8px; bottom:4px; color:#6b7280; font-size:12px; background:#ffffffcc; padding:1px 6px; border-radius:4px; pointer-events:none; z-index:3; }
@@ -107,15 +107,15 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=36"></script>
-<script src="three.min.js?v=36"></script>
-<script src="calc.js?v=36"></script>
-<script src="vistas.js?v=36"></script>
-<script src="drive.js?v=36"></script>
+<script src="geom.js?v=37"></script>
+<script src="three.min.js?v=37"></script>
+<script src="calc.js?v=37"></script>
+<script src="vistas.js?v=37"></script>
+<script src="drive.js?v=37"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.36 · 3D sem linhas a mais em volta de porta e janela · 22/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.37 · botões alinhados com as caixas na barra de baixo · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 

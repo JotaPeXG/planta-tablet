@@ -113,15 +113,15 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=52"></script>
-<script src="three.min.js?v=52"></script>
-<script src="calc.js?v=52"></script>
-<script src="vistas.js?v=52"></script>
-<script src="drive.js?v=52"></script>
+<script src="geom.js?v=53"></script>
+<script src="three.min.js?v=53"></script>
+<script src="calc.js?v=53"></script>
+<script src="vistas.js?v=53"></script>
+<script src="drive.js?v=53"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.52 · bancada na planta, cotas da janela no corte, toque no A/B troca o corte · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.53 · porta/janela gruda no centro da parede (mira) · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -251,6 +251,9 @@ function desenhar() {
     ctx.save(); ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 3; ctx.beginPath(); imaLinhas.forEach(l => { const A = w2s(l[0]), B = w2s(l[1]); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); }); ctx.stroke(); ctx.restore();
   }
   if (hoverPorta) { poli(hoverPorta.pg, 'rgba(245,158,11,.5)', '#f59e0b'); }
+  // v1.53: mira no centro da parede enquanto põe ou arrasta porta/janela (vermelha quando o vão grudou no centro)
+  if (hoverPorta && hoverPorta.mira) mira(w2s(hoverPorta.mira.p), hoverPorta.mira.ok);
+  if (acao && acao.tipo === 'porta' && acao.mira) mira(w2s(acao.mira.p), acao.mira.ok);
   // alças da seleção
   if (sel && sel.kind === 'chain') { const ch = chainById(sel.id); if (ch) ch.pts.forEach((p, i) => setas(ctx, w2s(p), angTela(eixoCanto(ch, i, sel.seg || 0)), corAlca(i))); }   // cantos: setas, uma cor por canto
   if (sel && sel.kind === 'pilar' && modo === 'mover') { const p = pav().pilares.find(z => z.id === sel.id); if (p) pilarLados(p).forEach(l => setas(ctx, w2s(l.mid), angTela(l.dir), corAlca(COR_LADO[l.k]))); }   // alças: arraste uma lateral para mudar o tamanho
@@ -260,6 +263,21 @@ function desenhar() {
 function limitesVao(ch, k) {
   const a = G.segA(ch, k), b = G.segB(ch, k), L = G.len(a, b), pg = G.chainPolys(ch).find(q => q.k === k); if (!pg || L < 1) return [0, L];
   const s = (p) => ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / L; return [Math.max(0, s(pg.pts[3])), Math.min(L, s(pg.pts[2]))];
+}
+// centro da parede = meio da face que dá para a sala (a medida interna da cota), levado para a linha dos pontos (po.t), no meio da espessura.
+// Ímã: com o meio do vão perto do centro (16 px caneta / 26 px dedo) o vão gruda no centro, se couber ali.
+function centroParede(ch, k) {
+  const a = G.segA(ch, k), b = G.segB(ch, k), L = G.len(a, b) || 1, ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, F = G.faceSeg(ch, k), e = ch.esp / 2;
+  const t = (((F.a[0] + F.b[0]) / 2 - a[0]) * ux + ((F.a[1] + F.b[1]) / 2 - a[1]) * uy), nl = [uy * ch.lado, -ux * ch.lado];
+  return { t: t, p: [a[0] + ux * t + nl[0] * e, a[1] + uy * t + nl[1] * e] };
+}
+function imaCentro(ch, k, t, larg) {
+  const c = centroParede(ch, k), lv = limitesVao(ch, k), cabe = c.t - larg / 2 >= lv[0] - 0.5 && c.t + larg / 2 <= lv[1] + 0.5;
+  return { t: Math.round(c.t * 10) / 10, p: c.p, ok: cabe && Math.abs(t - c.t) <= (penAtual ? 16 : 26) / V.s };
+}
+function mira(s, ok) {   // ícone de mira: círculo com cruz (preto; vermelho quando o vão está no centro)
+  ctx.save(); ctx.lineCap = 'butt'; const r = 9, L = 16, tr = () => { ctx.beginPath(); ctx.arc(s[0], s[1], r, 0, 7); ctx.moveTo(s[0] - L, s[1]); ctx.lineTo(s[0] + L, s[1]); ctx.moveTo(s[0], s[1] - L); ctx.lineTo(s[0], s[1] + L); };
+  tr(); ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.stroke(); tr(); ctx.lineWidth = 2.2; ctx.strokeStyle = ok ? '#dc2626' : '#1f2937'; ctx.stroke(); ctx.restore();
 }
 function encaixarVao(ch, po) { const l = limitesVao(ch, po.seg); po.larg = Math.min(po.larg, l[1] - l[0]); po.t = Math.max(l[0] + po.larg / 2, Math.min(l[1] - po.larg / 2, po.t)); }
 // alças do vão (porta/janela): uma em cada ponta, no meio da espessura da parede; puxar muda só a largura (a outra ponta fica parada)
@@ -463,7 +481,7 @@ function inicio(x, y, e) {
 function movimento(x, y, apertado) {
   const q = s2w(x, y);
   if (acao && Math.hypot(x - acao.x, y - acao.y) > 6) acao.mov = true;
-  if (acao && acao.tipo === 'porta' && apertado) { const a = G.segA(acao.ch, acao.po.seg), b = G.segB(acao.ch, acao.po.seg), L = G.len(a, b), r = distSeg(q, a, b); acao.po.t = Math.round((r.t * L + acao.dt) / 10) * 10; encaixarVao(acao.ch, acao.po); redesenhar(); return; }
+  if (acao && acao.tipo === 'porta' && apertado) { const a = G.segA(acao.ch, acao.po.seg), b = G.segB(acao.ch, acao.po.seg), L = G.len(a, b), r = distSeg(q, a, b); acao.po.t = Math.round((r.t * L + acao.dt) / 10) * 10; encaixarVao(acao.ch, acao.po); acao.mira = imaCentro(acao.ch, acao.po.seg, acao.po.t, acao.po.larg); if (acao.mira.ok) acao.po.t = acao.mira.t; redesenhar(); return; }
   if (acao && acao.tipo === 'portaLado' && apertado) {   // largura do vão pela alça: arredonda a largura (grade ou 10 mm) e não passa do trecho nem de outro vão
     const po = acao.po, ch = acao.ch, a = G.segA(ch, po.seg), b = G.segB(ch, po.seg), L = G.len(a, b), sg = acao.sg, fixo = po.t - sg * po.larg / 2, gr = opc.grade > 0 ? opc.grade : 10, lv = limitesVao(ch, po.seg);
     let lim = sg > 0 ? lv[1] - fixo : fixo - lv[0]; pav().portas.forEach(o => { if (o === po || o.chain !== po.chain || o.seg !== po.seg) return; const d = sg > 0 ? o.t - o.larg / 2 - fixo : fixo - (o.t + o.larg / 2); if (d >= -0.5) lim = Math.min(lim, d); });
@@ -500,7 +518,7 @@ function propPorta(q) {
   if (h && h.kind === 'chain') {
     const ch = chainById(h.id), a = G.segA(ch, h.seg), b = G.segB(ch, h.seg), L = G.len(a, b);
     const lg = modo === 'janela' ? opc.jl : opc.pl;
-    const lv = limitesVao(ch, h.seg); if (lv[1] - lv[0] >= lg) { const r = distSeg(q, a, b), t = Math.max(lv[0] + lg / 2, Math.min(lv[1] - lg / 2, Math.round(r.t * L / 10) * 10)); const po = { chain: ch.id, seg: h.seg, t, larg: lg }; hoverPorta = { po, pg: G.portaPoly(ch, po) }; }
+    const lv = limitesVao(ch, h.seg); if (lv[1] - lv[0] >= lg) { const r = distSeg(q, a, b); let t = Math.max(lv[0] + lg / 2, Math.min(lv[1] - lg / 2, Math.round(r.t * L / 10) * 10)); const mi = imaCentro(ch, h.seg, t, lg); if (mi.ok) t = mi.t; const po = { chain: ch.id, seg: h.seg, t, larg: lg }; hoverPorta = { po, pg: G.portaPoly(ch, po), mira: mi }; }
   }
   redesenhar();
 }

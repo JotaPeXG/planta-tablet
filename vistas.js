@@ -500,6 +500,17 @@ function ajustarCuba(b) {
   b.cubaL = Math.max(200, Math.min(b.cubaL, b.w - 80)); b.cubaP = Math.max(200, Math.min(b.cubaP, b.p - 100));
   b.cubaX = Math.max(20, Math.min(b.cubaX, b.w - b.cubaL - 20)); b.cubaY = Math.max(20, Math.min(b.cubaY, b.p - b.cubaP - 40));
 }
+function desenharTopoCuba(b) {
+  const cv = q('#vpCubaTopo'); if (!cv || !b || b.cuba === 'NENHUMA' || !(b.w >= 1) || !(b.p >= 1)) return;
+  const A = prep(cv), c = A.c, m = 22, s = Math.min((A.w - 2 * m) / b.w, (A.h - 2 * m) / b.p), w = b.w * s, h = b.p * s, x0 = (A.w - w) / 2, y0 = m - 6, br = b.pedra === 'BRANCA';
+  c.fillStyle = (PEDRAS[b.pedra] || PEDRAS.ESCURA).cor; c.fillRect(x0, y0, w, h); c.fillStyle = c.createPattern(texPedra(br ? 'BRANCA' : 'ESCURA'), 'repeat'); c.fillRect(x0, y0, w, h);
+  c.strokeStyle = br ? '#6b7280' : '#9ca3af'; c.lineWidth = 1.4; c.strokeRect(x0, y0, w, h);
+  c.fillStyle = '#464650'; c.font = '11px system-ui,sans-serif'; c.textAlign = 'left'; c.textBaseline = 'top'; c.fillText('parede', x0 + 2, y0 - 15); c.fillText('frente ▼', x0 + 2, y0 + h + 3);
+  const cx = x0 + b.cubaX * s, cy = y0 + h - (b.cubaY + b.cubaP) * s, cw = b.cubaL * s, ch = b.cubaP * s, r1 = (n) => String(Math.round(n * 10) / 10);
+  c.fillStyle = 'rgba(214,220,228,.78)'; c.fillRect(cx, cy, cw, ch); c.strokeStyle = '#3c424e'; c.lineWidth = 1.4; c.strokeRect(cx, cy, cw, ch);
+  c.strokeStyle = '#e27818'; c.lineWidth = 1; c.beginPath(); c.moveTo(x0, cy + ch / 2); c.lineTo(cx, cy + ch / 2); c.moveTo(cx + cw / 2, cy + ch); c.lineTo(cx + cw / 2, y0 + h); c.stroke();
+  c.fillStyle = '#c8640a'; c.textBaseline = 'top'; c.fillText(r1(b.cubaX), x0 + (cx - x0) / 2 - 8, cy + ch / 2 - 15); c.fillText(r1(b.cubaY), cx + cw / 2 + 3, cy + ch + (y0 + h - cy - ch) / 2 - 7);
+}
 function cubaNova(b) { b.cubaX = (b.w - b.cubaL) / 2; b.cubaY = (b.p - b.cubaP) / 2; ajustarCuba(b); }
 function ladosLivres(v, F, b) {
   const top = b.z + b.h, toca = (x) => x <= 1 || x >= F.L - 1 || v.itens.some(o => o !== b && o.tipo === 'ALTO' && (Math.abs(o.x + o.w - x) < 2 || Math.abs(o.x - x) < 2) && o.z < top && o.z + o.h > top);
@@ -669,7 +680,8 @@ function formBancada(it) {
   [['RETA', 'Borda reta'], ['ESQUADRIA', 'Meia esquadria']].forEach(o => { h += '<button type="button" class="vpCard' + (it.bordaTipo === o[0] ? ' on' : '') + '" data-bt="' + o[0] + '">' + svgAcabamento(o[0]) + '<span>' + Math.round(Math.max(it.borda, 20)) + ' mm</span><b>' + o[1] + '</b></button>'; });
   h += '<h4 class="l" style="margin:8px 0 0">Encaixe nos módulos inferiores</h4>' + nm('sobF', 'Sobra na frente', it.sobF) + nm('sobE', 'Sobra na esquerda', it.sobE) + nm('sobD', 'Sobra na direita', it.sobD);
   h += '<h4 class="l" style="margin:8px 0 0">Cuba</h4><label class="l">Tipo da cuba<select data-f="cuba">' + [['NENHUMA', 'Sem cuba'], ['EMBUTIDA', 'Embutida por baixo'], ['SOBREPOR', 'De sobrepor']].map(o => '<option value="' + o[0] + '"' + (it.cuba === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label>';
-  if (it.cuba !== 'NENHUMA') h += nm('cubaL', 'Largura da cuba', it.cubaL) + nm('cubaP', 'Profundidade da cuba', it.cubaP) + nm('cubaH', 'Altura (fundo) da cuba', it.cubaH) + nm('cubaX', 'Posição: distância da esquerda', it.cubaX) + nm('cubaY', 'Posição: distância da frente', it.cubaY);
+  if (it.cuba !== 'NENHUMA') h += nm('cubaL', 'Largura da cuba', it.cubaL) + nm('cubaP', 'Profundidade da cuba', it.cubaP) + nm('cubaH', 'Altura (fundo) da cuba', it.cubaH) + nm('cubaX', 'Posição: distância da esquerda', it.cubaX) + nm('cubaY', 'Posição: distância da frente', it.cubaY)
+    + '<button id="vpCubaC" type="button">Centralizar cuba</button><canvas id="vpCubaTopo" class="l" style="position:static;width:100%;height:150px;display:block"></canvas>';
   h += '<button id="vpEnc" type="button" class="pri">Encaixar nos inferiores</button><button id="vpDup" type="button">Duplicar</button><button id="vpDel" type="button" class="bad">Excluir</button></div>';
   return h;
 }
@@ -994,6 +1006,7 @@ function montarVista(el) {
     else if (t.id === 'vpVirar') { const v = V_(), Fo = F_(); antes(); v.inv = !v.inv; const Fn = F_(), k = (Fo.P0[0] - Fn.P0[0]) * Fn.gx + (Fo.P0[1] - Fn.P0[1]) * Fn.gy; v.itens.forEach(it => { it.x = Math.round((k - it.x - (it.tipo === 'PTO' ? 0 : it.w)) * 10) / 10; }); if (typeof v.xc === 'number') v.xc = Math.max(0, Math.min(Fn.L, k - v.xc)); guardar(); renderLista(); renderForm(); desenharVista(); mini3D(true); toast('Lado da sala virado'); }
     else if (t.closest && t.closest('[data-it]')) { VE.sel = +t.closest('[data-it]').dataset.it; renderLista(); desenharVista(); }
     else if (t.closest && t.closest('[data-bt]')) { const it = itemSel(); if (it) { antes(); bancadaDef(it); it.bordaTipo = t.closest('[data-bt]').dataset.bt; salvarV(); } }
+    else if (t.id === 'vpCubaC') { const it = itemSel(); if (it) { antes(); cubaNova(it); salvarV(); } }
     else if (t.id === 'vpEnc') { const it = itemSel(); if (it) { antes(); encaixarBancada(it); salvarV(); } }
     else if (t.id === 'vpDup') { const it = itemSel(); if (it) { antes(); const n = Object.assign({}, it, { id: S.nextId++, x: Math.min(Math.max(0, F_().L - it.w), it.x + it.w) }); V_().itens.push(n); n.nome = nomeItem(V_(), n.tipo, n.sub); VE.sel = n.id; salvarV(); } }
     else if (t.id === 'vpDel') { const it = itemSel(); if (it) { antes(); const v = V_(); v.itens = v.itens.filter(x => x.id !== it.id); VE.sel = null; salvarV(); } }
@@ -1033,7 +1046,7 @@ function renderLista() {
 function renderForm() {
   const it = itemSel(), el = q('#vpForm'); if (!el) return;
   if (!it) { el.innerHTML = '<div class="dica">Nenhum item escolhido. Toque num item na vista ou na lista.</div>'; return; }
-  if (it.tipo === 'BANCADA') { el.innerHTML = formBancada(it); return; }
+  if (it.tipo === 'BANCADA') { el.innerHTML = formBancada(it); desenharTopoCuba(it); return; }
   const f = (id, tit, val, cls) => '<label class="' + (cls || '') + '">' + tit + '<input data-f="' + id + '" type="number" inputmode="decimal" value="' + Math.round(val * 10) / 10 + '"></label>';
   let h = '<div class="vpF2"><label class="l">Nome<input data-f="nome" type="text" value="' + it.nome.replace(/"/g, '&quot;') + '"></label>';
   if (it.tipo === 'PTO') h += '<label class="l">Tipo de ponto<select data-f="sub">' + PONTOS.map(p => '<option value="' + p[0] + '"' + (p[0] === it.sub ? ' selected' : '') + '>' + p[1] + '</option>').join('') + '</select></label>';

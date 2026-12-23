@@ -29,7 +29,7 @@ css.textContent = `
 .vpAlca { flex:none; width:14px; margin:0 -7px; z-index:5; cursor:col-resize; touch-action:none; position:relative; }
 .vpAlca::after { content:''; position:absolute; left:5px; top:calc(50% - 24px); width:4px; height:48px; border-radius:2px; background:#94a3b8; }
 .vpCard { display:flex; flex-direction:column; align-items:center; gap:2px; padding:6px; border:2px solid #d1d5db; border-radius:6px; background:#fff; font-size:12px; height:auto !important; }
-.vpCard.on { border-color:#2563eb; background:#dbeafe; }
+.vpCard.on, .tela button.vpCard.on { border-color:#2563eb; background:#dbeafe; color:#111827; }   /* escolhido = azul clarinho com borda azul (como no suplemento) */
 .vpCard b { color:#1d4ed8; font-weight:600; }
 .vpR h4 { margin:8px 0 2px; font-size:14px; }
 .vpR .g { display:flex; flex-wrap:wrap; gap:6px; }
@@ -665,11 +665,22 @@ function desBancadaCorte(c, X, Y, it, xc, v, F, patPedra, patAco) {
     c.strokeStyle = '#111827'; c.lineWidth = 1.2; c.stroke();
   });
 }
-function svgAcabamento(tipo) {
-  const pedra = '#303034', cor = '#e5e7eb';
-  return tipo === 'RETA'
-    ? '<svg viewBox="0 0 120 60" width="100%"><rect x="6" y="12" width="14" height="14" fill="' + pedra + '"/><rect x="6" y="24" width="86" height="8" fill="' + pedra + '"/><rect x="92" y="22" width="12" height="30" fill="' + pedra + '"/><text x="6" y="9" font-size="8" fill="#6b7280">parede</text><text x="76" y="9" font-size="8" fill="#6b7280">frente</text></svg>'
-    : '<svg viewBox="0 0 120 60" width="100%"><rect x="6" y="12" width="14" height="14" fill="' + pedra + '"/><polygon points="6,24 92,24 104,36 104,52 92,52 92,32 6,32" fill="' + pedra + '"/><line x1="92" y1="24" x2="104" y2="36" stroke="#ec4899"/><text x="6" y="9" font-size="8" fill="#6b7280">parede</text><text x="76" y="9" font-size="8" fill="#6b7280">frente</text></svg>';
+// cartões "Frontal da bancada (corte do acabamento)", iguais ao CartaoBorda do suplemento: o corte da pedra modelada (rodabanca na parede, tampo, faixa da frente)
+// reta = a faixa passa 10 mm acima do tampo e desce até completar a altura da borda; meia esquadria = tampo e borda se encontram a 45° (linha rosa tracejada)
+function desenharCartoesBorda(it) {
+  document.querySelectorAll('#vpForm canvas[data-cb]').forEach(cv => {
+    const A = prep(cv), c = A.c, k0 = A.w / 166, i = cv.dataset.cb === 'RETA' ? 0 : 1, sel = it.bordaTipo === cv.dataset.cb, br = it.pedra === 'BRANCA'; c.save(); c.scale(k0, k0);
+    const bh = Math.max(it.borda, it.esp), esp = it.esp, k = Math.min(1.25, 110 / Math.max(60, bh + 30)), xf = 166 - 26, yt = 50, ee = esp * k, hh = bh * k, xp = 14;
+    const pat = c.createPattern(texPedra(br ? 'BRANCA' : 'ESCURA'), 'repeat'), cor = (PEDRAS[it.pedra] || PEDRAS.ESCURA).cor, lin = br ? '#6b7280' : '#9ca3af';
+    const peca = (pts) => { c.beginPath(); pts.forEach((p, j) => j ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); c.fillStyle = cor; c.fill(); c.fillStyle = pat; c.fill(); c.strokeStyle = lin; c.lineWidth = 1.4; c.stroke(); };
+    const ret = (x, y, w, h) => peca([[x, y], [x + w, y], [x + w, y + h], [x, y + h]]);
+    ret(xp, yt - 30, ee, 30);   // rodabanca na parede
+    if (i === 0) { ret(xp, yt, xf - xp, ee); const y0 = yt - 10 * k, y1 = yt + (bh - 10) * k; ret(xf - ee, y0, ee, y1 - y0); c.beginPath(); c.moveTo(xf - ee, yt); c.lineTo(xf - ee, yt + ee); c.strokeStyle = lin; c.lineWidth = 1.4; c.stroke(); }
+    else { peca([[xp, yt], [xf, yt], [xf - ee, yt + ee], [xp, yt + ee]]); peca([[xf, yt], [xf, yt + hh], [xf - ee, yt + hh], [xf - ee, yt + ee]]); c.save(); c.setLineDash([4, 3]); c.strokeStyle = 'rgba(215,40,130,.86)'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(xf, yt); c.lineTo(xf - ee, yt + ee); c.stroke(); c.restore(); }
+    c.textAlign = 'left'; c.textBaseline = 'top'; c.font = '11px system-ui,sans-serif'; c.fillStyle = '#6b7280'; c.fillText('parede', 6, 6); c.fillText('frente', 166 - 48, 6); c.fillText(String(Math.round(it.borda * 10) / 10) + ' mm', 60, 174 - 44);
+    c.font = '600 13px system-ui,sans-serif'; c.fillStyle = sel ? '#2563eb' : '#374151'; c.fillText(i === 0 ? 'Borda reta' : 'Meia esquadria', 10, 174 - 24);
+    c.restore();
+  });
 }
 function formBancada(it) {
   bancadaDef(it); const F = F_(), nm = (id, tit, val) => '<label class="l">' + tit + '<input data-f="' + id + '" type="number" inputmode="decimal" value="' + Math.round(val * 10) / 10 + '"></label>';
@@ -677,7 +688,7 @@ function formBancada(it) {
   h += nm('w', 'Comprimento', it.w) + nm('p', 'Profundidade', it.p) + nm('x', 'Distância da esquerda', it.x) + nm('tampo', 'Altura do tampo', it.z + it.h) + nm('borda', 'Altura da borda (aparente)', it.borda) + nm('espelho', 'Altura do espelho (rodabanca)', it.espelho);
   h += '<label class="l">Pedra<select data-f="pedra">' + Object.keys(PEDRAS).map(k => '<option value="' + k + '"' + (it.pedra === k ? ' selected' : '') + '>' + PEDRAS[k].nome + '</option>').join('') + '</select></label>';
   h += '<h4 class="l" style="margin:8px 0 0">Frontal da bancada (corte do acabamento)</h4>';
-  [['RETA', 'Borda reta'], ['ESQUADRIA', 'Meia esquadria']].forEach(o => { h += '<button type="button" class="vpCard' + (it.bordaTipo === o[0] ? ' on' : '') + '" data-bt="' + o[0] + '">' + svgAcabamento(o[0]) + '<span>' + Math.round(Math.max(it.borda, 20)) + ' mm</span><b>' + o[1] + '</b></button>'; });
+  [['RETA', 'Borda reta'], ['ESQUADRIA', 'Meia esquadria']].forEach(o => { h += '<button type="button" class="vpCard' + (it.bordaTipo === o[0] ? ' on' : '') + '" data-bt="' + o[0] + '"><canvas data-cb="' + o[0] + '" style="position:static;width:100%;aspect-ratio:166/174;display:block;pointer-events:none;background:transparent"></canvas></button>'; });
   h += '<h4 class="l" style="margin:8px 0 0">Encaixe nos módulos inferiores</h4>' + nm('sobF', 'Sobra na frente', it.sobF) + nm('sobE', 'Sobra na esquerda', it.sobE) + nm('sobD', 'Sobra na direita', it.sobD);
   h += '<h4 class="l" style="margin:8px 0 0">Cuba</h4><label class="l">Tipo da cuba<select data-f="cuba">' + [['NENHUMA', 'Sem cuba'], ['EMBUTIDA', 'Embutida por baixo'], ['SOBREPOR', 'De sobrepor']].map(o => '<option value="' + o[0] + '"' + (it.cuba === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label>';
   if (it.cuba !== 'NENHUMA') h += nm('cubaL', 'Largura da cuba', it.cubaL) + nm('cubaP', 'Profundidade da cuba', it.cubaP) + nm('cubaH', 'Altura (fundo) da cuba', it.cubaH) + nm('cubaX', 'Posição: distância da esquerda', it.cubaX) + nm('cubaY', 'Posição: distância da frente', it.cubaY)
@@ -1046,7 +1057,7 @@ function renderLista() {
 function renderForm() {
   const it = itemSel(), el = q('#vpForm'); if (!el) return;
   if (!it) { el.innerHTML = '<div class="dica">Nenhum item escolhido. Toque num item na vista ou na lista.</div>'; return; }
-  if (it.tipo === 'BANCADA') { el.innerHTML = formBancada(it); desenharTopoCuba(it); return; }
+  if (it.tipo === 'BANCADA') { el.innerHTML = formBancada(it); desenharTopoCuba(it); desenharCartoesBorda(it); return; }
   const f = (id, tit, val, cls) => '<label class="' + (cls || '') + '">' + tit + '<input data-f="' + id + '" type="number" inputmode="decimal" value="' + Math.round(val * 10) / 10 + '"></label>';
   let h = '<div class="vpF2"><label class="l">Nome<input data-f="nome" type="text" value="' + it.nome.replace(/"/g, '&quot;') + '"></label>';
   if (it.tipo === 'PTO') h += '<label class="l">Tipo de ponto<select data-f="sub">' + PONTOS.map(p => '<option value="' + p[0] + '"' + (p[0] === it.sub ? ' selected' : '') + '>' + p[1] + '</option>').join('') + '</select></label>';

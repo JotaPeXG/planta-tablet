@@ -127,15 +127,15 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=67"></script>
-<script src="three.min.js?v=67"></script>
-<script src="calc.js?v=67"></script>
-<script src="vistas.js?v=67"></script>
-<script src="drive.js?v=67"></script>
+<script src="geom.js?v=68"></script>
+<script src="three.min.js?v=68"></script>
+<script src="calc.js?v=68"></script>
+<script src="vistas.js?v=68"></script>
+<script src="drive.js?v=68"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.67 · Configurações: botões na vertical ou na horizontal · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.68 · botão da caneta sai dos comandos · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -524,7 +524,23 @@ function cotasPilar(p) {
 const ptrs = new Map(); let pinca = null, ignorar = false, acao = null;
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
 function atualizarDedo() { const b = $('#dedo'); b.textContent = opc.dedoMove ? 'Dedo: move a tela' : 'Dedo: desenha'; b.classList.toggle('on', opc.dedoMove); }
+// v1.68: BOTÃO DA CANETA = sair de todos os comandos (pedido do usuário): fecha a calculadora, volta para Mover (a parede em andamento é concluída,
+// como ao trocar de ferramenta) e, se já estava em Mover, tira a seleção. O botão lateral chega como pointerdown com button 2 (5 = borracha),
+// inclusive com a caneta no ar (apertar o botão também conta como "apertado" na Pointer Events); com a ponta encostada, como buttons & 2 no meio do traço.
+let penBt = 0;
+function sairComandos() {
+  if (window.Calc) Calc.fechar(); fecharCota();
+  if (tela !== 'planta') return;
+  if (modo !== 'mover' || drawing) {
+    if (drawing && drawing.pts.length >= 2) concluir(false); drawing = null; modo = 'mover'; acao = null; hoverPilar = hoverPorta = hoverHit = null;
+    document.querySelectorAll('[data-modo]').forEach(x => x.classList.toggle('on', x.dataset.modo === 'mover')); toast('Saiu do comando: Mover');
+  } else if (sel) { sel = null; toast('Seleção tirada'); }
+  renderBar(); redesenhar();
+}
+const botaoCaneta = (e) => e.pointerType === 'pen' && (e.button === 2 || e.button === 5);
 cv.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'pen') penBt = e.buttons & 34;
+  if (botaoCaneta(e)) { e.preventDefault(); sairComandos(); return; }   // não desenha nem seleciona com esse toque
   penAtual = e.pointerType === 'pen';
   if (penAtual) { penDown = true; if (!opc.dedoManual && !opc.dedoMove) { opc.dedoMove = true; atualizarDedo(); toast('Caneta detectada: o dedo só move a tela (botão "Dedo" muda isso)', 3200); } }
   else if (e.pointerType === 'touch' && (penDown || Date.now() - penFim < 350 || e.width > 50 || e.height > 50)) return;   // palma da mão
@@ -535,6 +551,7 @@ cv.addEventListener('pointerdown', (e) => {
 });
 cv.addEventListener('pointerleave', (e) => { if (e.pointerType === 'pen' && !ptrs.has(e.pointerId)) { if (drawing) drawing.hover = null; hoverPilar = hoverPorta = hoverHit = null; redesenhar(); } });
 cv.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'pen') { const b = e.buttons & 34; if (b && !penBt) { penBt = b; ptrs.delete(e.pointerId); sairComandos(); return; } penBt = b; }   // botão apertado no meio do traço
   const p = ptrs.get(e.pointerId); if (p) { p.x = e.offsetX; p.y = e.offsetY; }
   if (pinca && ptrs.size >= 2) {
     const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;

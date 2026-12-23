@@ -442,17 +442,31 @@ function triangular(pg) {
   if (idx.length === 3) tris.push(idx.slice());
   return tris;
 }
+// dois contornos se tocam (encostados a até tol mm ou um entrando no outro)
+function polisTocam(A, B, tol) {
+  const dentro = (q, P) => { let d = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j]; if ((a[1] > q[1]) !== (b[1] > q[1]) && q[0] < (b[0] - a[0]) * (q[1] - a[1]) / (b[1] - a[1]) + a[0]) d = !d; } return d; };
+  const dSeg = (q, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy, t = L2 ? Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / L2)) : 0; return Math.hypot(q[0] - a[0] - t * dx, q[1] - a[1] - t * dy); };
+  const perto = (q, P) => dentro(q, P) || P.some((a, i) => dSeg(q, a, P[(i + 1) % P.length]) <= tol);
+  return A.some(q => perto(q, B)) || B.some(q => perto(q, A));
+}
+// v1.50: altura do pilar na Prévia 3D = a da parede mais alta em que ele encosta (baixou a parede, o pilar baixa junto; pilar solto fica inteiro)
+function alturaPilar(p, pgs) {
+  const pp = G.pilarPoly(p); let h = 0;
+  pgs.forEach(w => { if (polisTocam(pp, w.pts, 5)) h = Math.max(h, w.hp); });
+  return h || S.pe;
+}
 function construirPlanta(o) {
   const lista = [], rots = [], cont = { n: 0, w: 0 };
   o.pavs.forEach(pi => {
-    const pv = S.pavs[pi], z0 = pavZ(pi), laje = LAJE(), hw = S.pe, xs = [], ys = [];
+    const pv = S.pavs[pi], z0 = pavZ(pi), laje = LAJE(), hw = S.pe, xs = [], ys = [], pgs = [];
     pv.chains.forEach(ch => G.chainPolys(ch).forEach(pg => {
       const hp = Math.min(S.pe, (pv.baixas && pv.baixas[ch.id + ':' + pg.k]) || S.pe), php = Math.min(PH(), hp);
+      pgs.push({ pts: pg.pts, hp: hp });
       if (o.rotParedes) { const a = G.segA(ch, pg.k), b = G.segB(ch, pg.k), sk = pi + '|' + ch.id + ':' + pg.k; rots.push({ p: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z0 + hp + 120], t: 'P' + (++cont.w), sel: sk, on: !!(o.sel && o.sel.has(sk)) }); }   // botão da parede: tocar marca/desmarca
       pg.pts.forEach(p => { xs.push(p[0]); ys.push(p[1]); });
       paredePecas(lista, pg.pts, abertDe(pv, ch, G.segFrame(ch, pg.k), pg.k, hp), z0, hp, o.sel && o.sel.has(pi + '|' + ch.id + ':' + pg.k) ? '#fbbf24' : (ch.tipo === 'DIVISORIA' ? COR_DIV : COR_ALV));
     }));
-    pv.pilares.forEach(p => { const pg = G.pilarPoly(p); pg.forEach(q => { xs.push(q[0]); ys.push(q[1]); }); addBox(lista, prisma(pg, z0, z0 + hw), p.tipo === 'DIVISORIA' ? COR_DIV : COR_ALV, { pil: true }); });   // mesma cor da parede
+    pv.pilares.forEach(p => { const pg = G.pilarPoly(p); pg.forEach(q => { xs.push(q[0]); ys.push(q[1]); }); addBox(lista, prisma(pg, z0, z0 + Math.min(hw, alturaPilar(p, pgs))), p.tipo === 'DIVISORIA' ? COR_DIV : COR_ALV, { pil: true }); });   // mesma cor da parede; baixa junto com a parede em que encosta
     if (xs.length) addPiso(lista, pv, z0, laje, xs, ys);
     if (o.modulos) itensDe(pv, z0, lista, o.numeros ? rots : null, cont);
   });

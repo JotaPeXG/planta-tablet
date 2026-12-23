@@ -20,6 +20,8 @@
   .top button, .top select { min-height:32px; flex:0 0 auto; border:0; border-radius:8px; background:#374151; color:#fff; padding:3px 6px; font-weight:600; font-size:12.5px; line-height:1.12; white-space:normal; }
   #cfgBox { position:fixed; left:136px; bottom:8px; z-index:40; display:none; flex-direction:column; gap:8px; width:290px; background:#fff; border:1px solid #d1d5db; border-radius:12px; padding:12px; box-shadow:0 8px 26px #0005; }
   #cfgBox button { min-height:46px; border:0; border-radius:8px; background:#2563eb; color:#fff; font-weight:700; font-size:15px; }
+  #cfgBox label { display:flex; flex-direction:column; gap:4px; font-size:13px; color:#374151; font-weight:600; }
+  #cfgBox select { height:44px; border:1px solid #9ca3af; border-radius:8px; padding:0 8px; font-size:15px; background:#fff; color:#111827; }
   #cfgVer { font-size:13px; color:#374151; } #cfgSt { font-size:14px; font-weight:700; }
   .top button.on { background:var(--acc); }
   .top button.pri { background:var(--ok); }
@@ -27,6 +29,12 @@
   .top button.c1 { background:#3e5f8a; } .top button.c2 { background:#5783bc; } .top button.c3 { background:#6a9cde; } .top button.c4 { background:#a0c5f7; color:#3e5f8a; } .top button.c5 { background:#cadffb; color:#3e5f8a; }
   .top button.tab.on, .top button.tab2.on { box-shadow:0 0 0 3px #fff; }
   .top .sep { height:1px; flex:0 0 1px; background:#4b5563; margin:2px 0; }
+  /* v1.67: Configurações > Botões "na horizontal, em cima" = a barra como era até a v1.65 (classe horiz no #app; padrão = vertical à esquerda) */
+  #app.horiz { flex-direction:column; }
+  #app.horiz .top { flex-direction:row; flex-wrap:wrap; align-items:center; width:auto; flex:0 0 auto; gap:6px; padding:6px; overflow:visible; }
+  #app.horiz .top button, #app.horiz .top select { min-height:46px; min-width:46px; padding:0 14px; font-size:16px; line-height:normal; white-space:nowrap; }
+  #app.horiz .top .sep { width:1px; height:auto; flex:0 0 1px; align-self:stretch; margin:0 4px; }
+  #app.horiz #cfgBox { left:auto; right:8px; top:60px; bottom:auto; }
   .top select { padding:0 8px; }
   .bot .spin { position:relative; display:flex; }
   .bot .spin input[type=number] { width:118px; padding-right:38px; -moz-appearance:textfield; }
@@ -97,7 +105,7 @@
     <button id="config" aria-label="Configurações" title="Configurações" style="font-size:22px">⚙</button>
   </div>
   <div id="main">
-  <div id="cfgBox"><b>Configurações</b><button id="cfgAtualizar" class="pri">Atualizar app</button><div id="cfgVer"></div><div id="cfgSt"></div></div>
+  <div id="cfgBox"><b>Configurações</b><label>Botões<select id="cfgBarra"><option value="v">Na vertical, à esquerda</option><option value="h">Na horizontal, em cima</option></select></label><button id="cfgAtualizar" class="pri">Atualizar app</button><div id="cfgVer"></div><div id="cfgSt"></div></div>
   <div id="wrap"><canvas id="cv"></canvas><div id="zoom"><button id="zmais" aria-label="Aproximar">+</button><button id="zmenos" aria-label="Afastar">−</button></div><div id="ver"></div><div id="cotaEd"><small id="cotaTit">Medida da parede (mm)</small><input id="cotaIn" type="number" inputmode="decimal"><div class="l"><button id="cotaIni">MOVER DO INÍCIO</button><button id="cotaFim" class="pri">MOVER DO FIM</button></div><button id="cotaX">Cancelar</button></div><div id="toast"></div></div>
   <div class="bot" id="bar"></div>
   </div>
@@ -119,15 +127,15 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=66"></script>
-<script src="three.min.js?v=66"></script>
-<script src="calc.js?v=66"></script>
-<script src="vistas.js?v=66"></script>
-<script src="drive.js?v=66"></script>
+<script src="geom.js?v=67"></script>
+<script src="three.min.js?v=67"></script>
+<script src="calc.js?v=67"></script>
+<script src="vistas.js?v=67"></script>
+<script src="drive.js?v=67"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.66 · cotas em cadeia, pilar até a alvenaria, tomadas da legenda, botões na coluna da esquerda · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.67 · Configurações: botões na vertical ou na horizontal · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -1131,6 +1139,10 @@ async function verificarVersao() {
     return !!velha;
   } catch (e) { st.style.color = '#b91c1c'; st.textContent = 'Não foi possível verificar (sem internet ou arquivo aberto direto do tablet)'; return null; }
 }
+// v1.67: posição dos botões (Configurações): 'v' = coluna à esquerda (padrão), 'h' = barra em cima como antes; fica guardado no aparelho
+function posBotoes(p) { $('#app').classList.toggle('horiz', p === 'h'); $('#cfgBarra').value = p === 'h' ? 'h' : 'v'; window.dispatchEvent(new Event('resize')); }
+$('#cfgBarra').addEventListener('change', (e) => { try { localStorage.setItem('posBotoes', e.target.value); } catch (er) {} posBotoes(e.target.value); });
+posBotoes(localStorage.getItem('posBotoes') || 'v');
 $('#config').addEventListener('click', () => { const b = $('#cfgBox'); const abre = b.style.display !== 'flex'; b.style.display = abre ? 'flex' : 'none'; if (abre) verificarVersao(); });
 $('#cfgAtualizar').addEventListener('click', async () => {
   const st = $('#cfgSt'); st.style.color = '#6b7280'; st.textContent = 'Baixando a versão nova…'; guardar();

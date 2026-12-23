@@ -14,11 +14,19 @@
   /* v1.66: botões numa coluna à esquerda (pedido do usuário); o resto (telas, desenho e barra de baixo) fica em #main */
   #app { display:flex; flex-direction:row; height:100%; }
   #main { flex:1; min-width:0; display:flex; flex-direction:column; position:relative; }
-  .top { background:var(--bar); display:flex; flex-direction:column; gap:3px; padding:6px; width:var(--lb,124px); flex:0 0 var(--lb,124px); align-items:stretch; overflow-y:auto; overflow-x:hidden; touch-action:pan-y; scrollbar-width:thin; }
+  .top { background:var(--bar); display:flex; flex-direction:column; gap:3px; padding:6px; width:var(--lb,124px); flex:0 0 var(--lb,124px); align-items:stretch; overflow-y:auto; overflow-x:hidden; touch-action:pan-y; scrollbar-width:none; }
+  .top::-webkit-scrollbar { display:none; }
+  /* v1.73: barra de rolagem PRÓPRIA da coluna de botões, sempre à vista (a do navegador some sozinha e só voltava passando o mouse/caneta por cima) */
+  .rolBotoes { flex:0 0 12px; background:var(--bar); position:relative; touch-action:none; cursor:pointer; }
+  .rolBotoes::before { content:''; position:absolute; left:5px; width:2px; top:4px; bottom:4px; border-radius:1px; background:#374151; }
+  .rolBotoes > div { position:absolute; left:2px; right:2px; top:4px; border-radius:4px; background:#9ca3af; display:none; }
+  .rolBotoes.on > div { display:block; }
+  .rolBotoes.arr > div { background:#a0c5f7; }
+  #app.horiz .rolBotoes { display:none; }
   .bot { background:#fff; border-top:1px solid #d1d5db; padding:6px 8px; display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap; min-height:56px; }   /* botões sempre alinhados com as caixas (não com o título delas) */
   button, select, input { font:inherit; }
   .top button, .top select { min-height:32px; flex:0 0 auto; border:0; border-radius:8px; background:#374151; color:#fff; padding:3px 6px; font-weight:600; font-size:12.5px; line-height:1.12; white-space:normal; }
-  #cfgBox { position:fixed; left:calc(var(--lb,124px) + 22px); bottom:8px; z-index:40; display:none; flex-direction:column; gap:8px; width:290px; background:#fff; border:1px solid #d1d5db; border-radius:12px; padding:12px; box-shadow:0 8px 26px #0005; }
+  #cfgBox { position:fixed; left:calc(var(--lb,124px) + 34px); bottom:8px; z-index:40; display:none; flex-direction:column; gap:8px; width:290px; background:#fff; border:1px solid #d1d5db; border-radius:12px; padding:12px; box-shadow:0 8px 26px #0005; }
   #cfgBox button { min-height:46px; border:0; border-radius:8px; background:#2563eb; color:#fff; font-weight:700; font-size:15px; }
   #cfgBox label { display:flex; flex-direction:column; gap:4px; font-size:13px; color:#374151; font-weight:600; }
   #cfgBox select { height:44px; border:1px solid #9ca3af; border-radius:8px; padding:0 8px; font-size:15px; background:#fff; color:#111827; }
@@ -110,6 +118,7 @@
     <button id="salvar" class="pri">Salvar / Enviar</button>
     <button id="config" aria-label="Configurações" title="Configurações" style="font-size:22px">⚙</button>
   </div>
+  <div id="rolBot" class="rolBotoes" title="Arraste para rolar os botões"><div></div></div>
   <div id="topDiv" class="divBotoes" title="Arraste para aumentar ou diminuir a coluna de botões (dois toques: volta ao normal)"></div>
   <div id="main">
   <div id="cfgBox"><b>Configurações</b><label>Botões<select id="cfgBarra"><option value="v">Na vertical, à esquerda</option><option value="h">Na horizontal, em cima</option></select></label><button id="cfgAtualizar" class="pri">Atualizar app</button><div id="cfgVer"></div><div id="cfgSt"></div></div>
@@ -134,15 +143,15 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=72"></script>
-<script src="three.min.js?v=72"></script>
-<script src="calc.js?v=72"></script>
-<script src="vistas.js?v=72"></script>
-<script src="drive.js?v=72"></script>
+<script src="geom.js?v=73"></script>
+<script src="three.min.js?v=73"></script>
+<script src="calc.js?v=73"></script>
+<script src="vistas.js?v=73"></script>
+<script src="drive.js?v=73"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.72 · dois toques no vazio saem dos comandos em todo o app · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.73 · barra de rolagem dos botões sempre à vista · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -1225,12 +1234,32 @@ function largBotoes(w, salvar) {
   if (salvar) { try { localStorage.setItem('largBotoes', w); } catch (e) {} } window.dispatchEvent(new Event('resize')); return w;
 }
 (() => {
-  const d = $('#topDiv'); let arr = false, ult = 0;
-  d.addEventListener('pointerdown', (e) => { e.preventDefault(); try { d.setPointerCapture(e.pointerId); } catch (_) {} arr = true; });
-  d.addEventListener('pointermove', (e) => { if (arr) ult = largBotoes(e.clientX - $('.top').getBoundingClientRect().left, false); });
+  const d = $('#topDiv'); let arr = false, ult = 0, ofs = 0;
+  d.addEventListener('pointerdown', (e) => { e.preventDefault(); try { d.setPointerCapture(e.pointerId); } catch (_) {} arr = true; ofs = e.clientX - $('.top').getBoundingClientRect().right; });   /* ofs: a alça fica depois da barra de rolagem; a largura não pula ao começar a arrastar */
+  d.addEventListener('pointermove', (e) => { if (arr) ult = largBotoes(e.clientX - ofs - $('.top').getBoundingClientRect().left, false); });
   const fim = () => { if (!arr) return; arr = false; if (ult) largBotoes(ult, true); };
   d.addEventListener('pointerup', fim); d.addEventListener('pointercancel', fim);
   d.addEventListener('dblclick', () => largBotoes(124, true));
+})();
+// v1.73: barra de rolagem da coluna sempre à vista (pedido): barrinha arrastável; toque fora dela traz a barrinha para o toque; some só quando cabe tudo
+function atualizarRol() {
+  const tp = $('.top'), rb = $('#rolBot'), pol = rb.firstElementChild, sobra = tp.scrollHeight - tp.clientHeight, ok = sobra > 1 && !$('#app').classList.contains('horiz');
+  rb.classList.toggle('on', ok); if (!ok) { rb._g = null; return; }
+  const H = Math.max(1, rb.clientHeight - 8), h = Math.min(H, Math.max(28, H * tp.clientHeight / tp.scrollHeight));
+  pol.style.height = h + 'px'; pol.style.top = (4 + (H - h) * Math.min(1, tp.scrollTop / sobra)) + 'px'; rb._g = { H: H, h: h, sobra: sobra };
+}
+(() => {
+  const tp = $('.top'), rb = $('#rolBot'), pol = rb.firstElementChild; let arr = null;
+  tp.addEventListener('scroll', atualizarRol, { passive: true }); window.addEventListener('resize', atualizarRol);
+  if (window.ResizeObserver) { const ro = new ResizeObserver(atualizarRol); ro.observe(tp); [...tp.children].forEach(c => ro.observe(c)); }
+  rb.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); atualizarRol(); const g = rb._g; if (!g) return; try { rb.setPointerCapture(e.pointerId); } catch (_) {}
+    const r = pol.getBoundingClientRect(); if (e.clientY < r.top || e.clientY > r.bottom) { tp.scrollTop = (e.clientY - rb.getBoundingClientRect().top - 4 - g.h / 2) / Math.max(1, g.H - g.h) * g.sobra; atualizarRol(); }
+    arr = { y: e.clientY, s: tp.scrollTop }; rb.classList.add('arr');
+  });
+  rb.addEventListener('pointermove', (e) => { const g = rb._g; if (!arr || !g) return; tp.scrollTop = arr.s + (e.clientY - arr.y) * g.sobra / Math.max(1, g.H - g.h); atualizarRol(); });
+  const fim = () => { arr = null; rb.classList.remove('arr'); }; rb.addEventListener('pointerup', fim); rb.addEventListener('pointercancel', fim);
+  rb.addEventListener('wheel', (e) => { e.preventDefault(); tp.scrollTop += e.deltaY; }, { passive: false });   // roda do mouse em cima da barra também rola
 })();
 largBotoes(+localStorage.getItem('largBotoes') || 124, false);
 function posBotoes(p) { $('#app').classList.toggle('horiz', p === 'h'); $('#cfgBarra').value = p === 'h' ? 'h' : 'v'; window.dispatchEvent(new Event('resize')); }

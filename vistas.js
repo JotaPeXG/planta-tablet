@@ -84,10 +84,20 @@ function cotaH(c, x1, x2, y, txt, cor, lst, cb, tit, val) {
   const b = rot(c, (x1 + x2) / 2, y, String(txt), { cor: cor, borda: cb ? '#93c5fd' : null });
   if (cb && lst) { b.cb = cb; b.tit = tit || 'Medida (mm)'; b.val = val === undefined ? txt : val; lst.push(b); }
 }
+// v1.77: número da cota vertical EM PÉ (de baixo para cima, como na planta); a caixa do toque fica em pé também
+function rotV(c, x, y, txt, o) {
+  o = o || {}; const fs = o.fs || 13; c.font = (o.b ? '600 ' : '') + fs + 'px system-ui,sans-serif';
+  const w = c.measureText(txt).width + 10, h = fs + 8;
+  c.save(); c.translate(x, y); c.rotate(-Math.PI / 2);
+  c.fillStyle = o.bg || 'rgba(255,255,255,.93)'; c.fillRect(-w / 2, -h / 2, w, h);
+  if (o.borda) { c.strokeStyle = o.borda; c.lineWidth = 1; c.strokeRect(-w / 2 + .5, -h / 2 + .5, w - 1, h - 1); }
+  c.fillStyle = o.cor || '#374151'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, 0, 1); c.restore();
+  return { x: x - h / 2 - 8, y: y - w / 2 - 6, w: h + 16, h: w + 12 };
+}
 function cotaV(c, x, y1, y2, txt, cap, cor, lst, cb, tit, val) {
   cor = cor || '#1d4ed8'; linha(c, x, y1, x, y2, cor, 1); linha(c, x - 5, y1, x + 5, y1, cor, 1); linha(c, x - 5, y2, x + 5, y2, cor, 1);
-  const ym = (y1 + y2) / 2, b = rot(c, x, ym, String(txt), { cor: cor, b: true, borda: cb ? '#93c5fd' : null });
-  if (cap) { c.font = '11px system-ui,sans-serif'; c.fillStyle = cor; c.textAlign = 'center'; c.fillText(cap, x, ym + 22); }
+  const ym = (y1 + y2) / 2, b = rotV(c, x, ym, String(txt), { cor: cor, b: true, borda: cb ? '#93c5fd' : null });
+  if (cap) { c.save(); c.translate(x + 15, ym); c.rotate(-Math.PI / 2); c.font = '11px system-ui,sans-serif'; c.fillStyle = cor; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(cap, 0, 0); c.restore(); }   // legenda (PEITORIL, PORTA...) em pé, ao lado da linha
   if (cb && lst) { b.cb = cb; b.tit = tit || 'Medida (mm)'; b.val = val === undefined ? txt : val; lst.push(b); }
 }
 function noBox(lst, x, y) { for (let i = lst.length - 1; i >= 0; i--) { const b = lst[i]; if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return b; } return null; }

@@ -104,10 +104,11 @@ const LUZ = nrm([-0.35, -0.55, 0.75]);
 
 function addBox(lista, c8, cor, o) {
   o = o || {}; const cen = avg(c8), fs = [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
+  const sol = { pg: c8.slice(0, 4).map(p => [p[0], p[1]]), z0: Math.min(c8[0][2], c8[4][2]), z1: Math.max(c8[0][2], c8[4][2]), pil: !!o.pil };   // o volume (prisma) da peça: usado para as linhas em volta do pilar
   fs.forEach((ix, fi) => {
     if (o.semBase && fi === 0) return;
     const p = ix.map(i => c8[i]), c = avg(p); let n = nrm(cr(sub(p[1], p[0]), sub(p[3], p[0]))); if (dot(n, sub(c, cen)) < 0) n = [-n[0], -n[1], -n[2]];
-    lista.push({ p: p, c: c, n: n, cor: cor, e: [1, 1, 1, 1], capa: o.capa || 1, max: o.max });
+    lista.push({ p: p, c: c, n: n, cor: cor, e: [1, 1, 1, 1], capa: o.capa || 1, max: o.max, sol: sol });
   });
 }
 const prisma = (pg, za, zb) => pg.map(p => [p[0], p[1], za]).concat(pg.map(p => [p[0], p[1], zb]));
@@ -255,9 +256,44 @@ Cena.prototype.montarGL = function () {
       else [a, b, d].forEach(p => { pos.push(p[0], p[1], p[2]); nor.push(f.n[0], f.n[1], f.n[2]); col.push(c.r, c.g, c.b); });
     }
     for (let i = 0; i < n; i++) if (!f.e || f.e[i]) {   // linha só onde duas faces formam quina (ângulo > ~14°) ou onde a aresta é de uma face só; faces no mesmo plano não ganham linha
-      bordas.push([P[i], P[(i + 1) % n], f.n]);
+      bordas.push([P[i], P[(i + 1) % n], f.n, !!f.sol]);
     }
   });
+  // ---- pilar fundido com a parede: perto de um pilar a linha não sai das faces e sim do volume ocupado em volta da aresta
+  // (só há linha onde existe quina de verdade); e entram as linhas onde as faces do pilar cruzam as outras peças (o encontro vertical do pilar com a parede)
+  const sols = [], visto = new Set(); this.orig.forEach(f => { if (f.sol && !visto.has(f.sol)) { visto.add(f.sol); sols.push(f.sol); } });
+  sols.forEach(s => { const xs = s.pg.map(p => p[0]), ys = s.pg.map(p => p[1]); s.bb = [Math.min(...xs), Math.min(...ys), s.z0, Math.max(...xs), Math.max(...ys), s.z1]; });
+  const fbb = (f) => f.bb || (f.bb = [0, 1, 2].map(i => Math.min(...f.p.map(p => p[i]))).concat([0, 1, 2].map(i => Math.max(...f.p.map(p => p[i])))));
+  const perto = (bb, p, t) => p[0] >= bb[0] - t && p[0] <= bb[3] + t && p[1] >= bb[1] - t && p[1] <= bb[4] + t && p[2] >= bb[2] - t && p[2] <= bb[5] + t;
+  const bbX = (a, b, t) => a[0] <= b[3] + t && b[0] <= a[3] + t && a[1] <= b[4] + t && b[1] <= a[4] + t && a[2] <= b[5] + t && b[2] <= a[5] + t;
+  const pils = sols.filter(s => s.pil).map(s => { const viz = new Set(sols.filter(o => bbX(s.bb, o.bb, 6))); return { s: s, fs: this.orig.filter(f => f.sol && viz.has(f.sol)), own: this.orig.filter(f => f.sol === s) }; });
+  const corta = (F, H) => {   // segmento onde a face F cruza a face H (as duas são convexas)
+    const d0 = cr(F.n, H.n), dl = Math.hypot(d0[0], d0[1], d0[2]); if (dl < 0.02) return null;
+    const d = [d0[0] / dl, d0[1] / dl, d0[2] / dl], h1 = dot(F.n, F.p[0]), h2 = dot(H.n, H.p[0]), c = dot(F.n, H.n), k = 1 - c * c;
+    const x0 = [0, 1, 2].map(i => ((h1 - h2 * c) * F.n[i] + (h2 - h1 * c) * H.n[i]) / k); let t0 = -1e9, t1 = 1e9;
+    for (const f of [F, H]) for (let i = 0; i < f.p.length; i++) {
+      const a = f.p[i], b = f.p[(i + 1) % f.p.length]; let m = cr(f.n, sub(b, a)); if (dot(sub(f.c, a), m) < 0) m = [-m[0], -m[1], -m[2]];
+      const ml = Math.hypot(m[0], m[1], m[2]) || 1, g = dot(sub(x0, a), m) / ml, h = dot(d, m) / ml;
+      if (Math.abs(h) < 1e-9) { if (g < -0.5) return null; continue; }   // reta paralela à borda: vale se estiver em cima dela ou para dentro
+      const t = -g / h; if (h > 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t);
+    }
+    return t1 - t0 >= 1 ? [lerp3(x0, [x0[0] + d[0], x0[1] + d[1], x0[2] + d[2]], t0), lerp3(x0, [x0[0] + d[0], x0[1] + d[1], x0[2] + d[2]], t1)] : null;
+  };
+  pils.forEach(P => P.own.forEach(F => P.fs.forEach(H => { if (H.sol === P.s) return; const sg = corta(F, H); if (sg) bordas.push([sg[0], sg[1], null, true, F.n]); })));
+  const cortesPilar = (a, b, ts) => {   // a aresta é partida onde cruza os planos das faces em volta de um pilar
+    if (!pils.length) return; const d = sub(b, a), ebb = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2]), Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.max(a[2], b[2])];
+    pils.forEach(P => { if (!bbX(ebb, P.s.bb, 3)) return; P.fs.forEach(f => { const den = dot(d, f.n); if (Math.abs(den) < 1e-9) return; const t = dot(sub(f.p[0], a), f.n) / den; if (t > 1e-4 && t < 1 - 1e-4 && perto(fbb(f), lerp3(a, b, t), 1)) ts.push(t); }); });
+  };
+  const naPlanta = (q, pg) => { let r = false; for (let i = 0, j = pg.length - 1; i < pg.length; j = i++) if ((pg[i][1] > q[1]) !== (pg[j][1] > q[1]) && q[0] < (pg[j][0] - pg[i][0]) * (q[1] - pg[i][1]) / (pg[j][1] - pg[i][1]) + pg[i][0]) r = !r; return r; };
+  const quina = (e, m) => {   // 8 pontos a 2 mm em volta da aresta: tudo cheio, tudo vazio ou meia-volta contínua (plano) = sem linha
+    const viz = sols.filter(s => perto(s.bb, m, 3)), dentro = (p) => viz.some(s => p[2] > s.z0 + 1e-6 && p[2] < s.z1 - 1e-6 && perto(s.bb, p, 0) && naPlanta(p, s.pg));
+    const d = nrm(sub(e.b, e.a)); let u = e.fr || (Math.abs(d[2]) < 0.9 ? cr(d, [0, 0, 1]) : cr(d, [1, 0, 0])); const ud = dot(u, d); u = nrm([u[0] - d[0] * ud, u[1] - d[1] * ud, u[2] - d[2] * ud]);
+    const v = cr(d, u); let bits = 0, n = 0;
+    for (let k = 0; k < 8; k++) { const an = (k + 0.5) * Math.PI / 4, cs = Math.cos(an) * 2, sn = Math.sin(an) * 2; if (dentro([m[0] + u[0] * cs + v[0] * sn, m[1] + u[1] * cs + v[1] * sn, m[2] + u[2] * cs + v[2] * sn])) { bits |= 1 << k; n++; } }
+    if (n === 0 || n === 8) return false;
+    if (n === 4) for (let k = 0; k < 8; k++) if ((((bits >> k) | (bits << (8 - k))) & 255) === 15) return false;
+    return true;
+  };
   // junção em T (ex.: o pedaço de cima do vão encostado no pedaço inteiro da parede): a aresta é dividida nos pontos das outras peças que encostam nela,
   // assim cada trecho é comparado com as faces que estão de fato ali
   const vs = new Map(); this.orig.forEach((f, fi) => { if (!fora.has(fi)) f.p.forEach(p => vs.set(qk(p), p)); });
@@ -265,22 +301,25 @@ Cena.prototype.montarGL = function () {
   vs.forEach(p => { const k = ck(Math.floor(p[0] / CEL), Math.floor(p[1] / CEL), Math.floor(p[2] / CEL)); let l = grd.get(k); if (!l) grd.set(k, l = []); l.push(p); });
   const partes = (a, b) => {
     const d = sub(b, a), L2 = dot(d, d), ts = [0, 1]; if (L2 < 1) return ts;
+    cortesPilar(a, b, ts);
     const lo = [0, 1, 2].map(i => Math.floor((Math.min(a[i], b[i]) - 1) / CEL)), hi = [0, 1, 2].map(i => Math.floor((Math.max(a[i], b[i]) + 1) / CEL));
-    if ((hi[0] - lo[0] + 1) * (hi[1] - lo[1] + 1) * (hi[2] - lo[2] + 1) > 4000) return ts;
+    if ((hi[0] - lo[0] + 1) * (hi[1] - lo[1] + 1) * (hi[2] - lo[2] + 1) > 4000) return ts.sort((x, y) => x - y);
     for (let i = lo[0]; i <= hi[0]; i++) for (let j = lo[1]; j <= hi[1]; j++) for (let k = lo[2]; k <= hi[2]; k++) {
       const l = grd.get(ck(i, j, k)); if (l) l.forEach(p => { const w = sub(p, a), t = dot(w, d) / L2; if (t <= 1e-4 || t >= 1 - 1e-4) return; const e = [w[0] - d[0] * t, w[1] - d[1] * t, w[2] - d[2] * t]; if (dot(e, e) < 0.25) ts.push(t); });
     }
     return ts.sort((x, y) => x - y);
   };
-  bordas.forEach(([a, b, n]) => {
+  bordas.forEach(([a, b, n, so, fr]) => {
     const ts = partes(a, b);
     for (let i = 0; i + 1 < ts.length; i++) {
       const p = lerp3(a, b, ts[i]), q = lerp3(a, b, ts[i + 1]), kp = qk(p), kq = qk(q); if (kp === kq) continue;
-      const key = kp < kq ? kp + '|' + kq : kq + '|' + kp; let e = arestas.get(key); if (!e) arestas.set(key, e = { a: p, b: q, ns: [] }); e.ns.push(n);
+      const key = kp < kq ? kp + '|' + kq : kq + '|' + kp; let e = arestas.get(key); if (!e) arestas.set(key, e = { a: p, b: q, ns: [], ok: true, fr: null });
+      if (n) e.ns.push(n); if (!so) e.ok = false; if (!e.fr) e.fr = n || fr;
     }
   });
   // faces de costas uma para a outra na mesma aresta são internas (encostadas) e não contam; sobra linha só onde há quina de verdade
   arestas.forEach(e => {
+    if (pils.length && e.ok) { const m = lerp3(e.a, e.b, 0.5); if (pils.some(P => perto(P.s.bb, m, 3))) { if (quina(e, m)) lin.push(e.a[0], e.a[1], e.a[2], e.b[0], e.b[1], e.b[2]); return; } }   // perto do pilar: pelo volume
     const ns = e.ns.slice(); for (let i = 0; i < ns.length; i++) if (ns[i]) for (let j = i + 1; j < ns.length; j++) if (ns[j] && dot(ns[i], ns[j]) < -0.99) { ns[i] = ns[j] = null; break; }
     const r = ns.filter(Boolean); let vis = r.length === 1; for (let i = 0; !vis && i < r.length; i++) for (let j = i + 1; j < r.length; j++) if (dot(r[i], r[j]) < 0.97) { vis = true; break; }
     if (vis) lin.push(e.a[0], e.a[1], e.a[2], e.b[0], e.b[1], e.b[2]);
@@ -329,7 +368,7 @@ Cena.prototype.desenhar = function () {
 };
 
 // ---------------------------------------------------------------- montagem da cena
-const COR_ALV = '#e5e7eb', COR_DIV = '#bfdbfe', COR_PIL = '#9ca3af';
+const COR_ALV = '#e5e7eb', COR_DIV = '#bfdbfe';   // o pilar usa a cor da parede (alvenaria ou divisória)
 const lerp2 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 function paredePecas(lista, pts, ops, z0, hw, cor) {
   // o corte do vão é perpendicular à parede (mesma posição ao longo do eixo na face de dentro e na de fora), sem ângulo no canto do vão
@@ -369,7 +408,7 @@ function construirPlanta(o) {
       pg.pts.forEach(p => { xs.push(p[0]); ys.push(p[1]); });
       paredePecas(lista, pg.pts, abertDe(pv, ch, G.segFrame(ch, pg.k), pg.k, hp), z0, hp, o.sel && o.sel.has(pi + '|' + ch.id + ':' + pg.k) ? '#fbbf24' : (ch.tipo === 'DIVISORIA' ? COR_DIV : COR_ALV));
     }));
-    pv.pilares.forEach(p => { const pg = G.pilarPoly(p); pg.forEach(q => { xs.push(q[0]); ys.push(q[1]); }); addBox(lista, prisma(pg, z0, z0 + hw), COR_PIL); });
+    pv.pilares.forEach(p => { const pg = G.pilarPoly(p); pg.forEach(q => { xs.push(q[0]); ys.push(q[1]); }); addBox(lista, prisma(pg, z0, z0 + hw), p.tipo === 'DIVISORIA' ? COR_DIV : COR_ALV, { pil: true }); });   // mesma cor da parede
     if (xs.length) {
       const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
       addBox(lista, prisma([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], z0 - laje, z0), '#d1d5db', { capa: 0, semBase: true });
@@ -584,7 +623,7 @@ function montarPrevia(el) {
     + '<button id="p3B">Paredes baixas ▾</button><label class="ck"><input type="checkbox" id="p3M" checked> Módulos</label><label class="ck"><input type="checkbox" id="p3N" checked> Números</label><span id="p3Pavs" style="display:flex;gap:6px"></span>'
     + '<span class="dica">1 dedo ou botão esquerdo gira · 2 dedos (ou botão do meio/direito) movem e dão zoom · duplo toque enquadra</span></div>'
     + '<div class="cvbox"><canvas id="p3C"></canvas><div id="p3PB" style="display:none;position:absolute;left:8px;top:8px;max-height:calc(100% - 16px);overflow:auto;background:#fff;border:1px solid #d1d5db;border-radius:8px;padding:8px 10px;box-shadow:0 4px 14px #0003;z-index:6;min-width:260px"></div></div>'
-    + '<div class="leg"><span><i style="background:#e5e7eb;border:1px solid #9ca3af"></i>Alvenaria</span><span><i style="background:#bfdbfe"></i>Divisória</span><span><i style="background:#9ca3af"></i>Pilar</span><span><i style="background:#d1d5db"></i>Laje / piso</span><span><i style="background:#fb923c"></i>Módulo</span><span><i style="background:#d6d3d1;border:1px solid #78716c"></i>Bancada</span></div>';
+    + '<div class="leg"><span><i style="background:#e5e7eb;border:1px solid #9ca3af"></i>Alvenaria</span><span><i style="background:#bfdbfe"></i>Divisória</span><span><i style="background:#d1d5db"></i>Laje / piso</span><span><i style="background:#fb923c"></i>Módulo</span><span><i style="background:#d6d3d1;border:1px solid #78716c"></i>Bancada</span></div>';
   P3.cena = new Cena(q('#p3C', el));
   el.addEventListener('click', (e) => { const v = e.target.dataset && e.target.dataset.v; if (v) P3.cena.vista(v); });
   const ch = () => { P3.modulos = q('#p3M').checked; P3.numeros = q('#p3N').checked; montarCenaPrevia(false); };
@@ -735,7 +774,7 @@ function desenharCortes() {
     CT.g = { s: s, ox: ox, oy: oy }; const W = (p) => [p[0] * s + ox, oy - p[1] * s];
     const poli = (pg, f, st) => { c.beginPath(); pg.forEach((p, i) => { const t = W(p); i ? c.lineTo(t[0], t[1]) : c.moveTo(t[0], t[1]); }); c.closePath(); if (f) { c.fillStyle = f; c.fill(); } if (st) { c.strokeStyle = st; c.lineWidth = 1; c.stroke(); } };
     pv.chains.forEach(ch => G.chainPolys(ch).forEach(pg => poli(pg.pts, ch.tipo === 'DIVISORIA' ? '#bfdbfe' : '#9ca3af', '#374151')));
-    pv.pilares.forEach(p => poli(G.pilarPoly(p), '#4b5563', '#111827'));
+    pv.pilares.forEach(p => { const pg = G.pilarPoly(p); poli(pg, '#fde047', null); poli(pg, hachura(c, '#a16207'), '#374151'); });   // mesma hachura de porta e janela
     pv.portas.forEach(po => { const ch = chD(po.chain); if (ch) { const pg = G.portaPoly(ch, po); if (pg) { poli(pg, '#fde047', null); poli(pg, hachura(c, '#a16207'), po.tipo === 'JANELA' ? '#0891b2' : '#2563eb'); } } });
     Object.keys(pv.vistas || {}).forEach(key => { const pr = key.split(':'), ch = chD(+pr[0]); if (!ch || +pr[1] >= G.nseg(ch)) return; const F = G.segFrame(ch, +pr[1], (pv.vistas[key] || {}).inv); ((pv.vistas[key] || {}).itens || []).forEach(it => { if (it.tipo !== 'PTO') poli(G.itemPoly(F, it), 'rgba(251,146,60,.8)', '#9a3412'); }); });
     const lin = (e, cor, trac) => {

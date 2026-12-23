@@ -113,15 +113,15 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=38"></script>
-<script src="three.min.js?v=38"></script>
-<script src="calc.js?v=38"></script>
-<script src="vistas.js?v=38"></script>
-<script src="drive.js?v=38"></script>
+<script src="geom.js?v=39"></script>
+<script src="three.min.js?v=39"></script>
+<script src="calc.js?v=39"></script>
+<script src="vistas.js?v=39"></script>
+<script src="drive.js?v=39"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.38 · largura de porta e janela com setas de 100 mm na caixa · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.39 · pilar: ímã na parede, hachura, L/P pela calculadora, 3D fundido com a parede · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -247,6 +247,9 @@ function desenhar() {
     } else if (drawing.hover) { guias(w2s(drawing.hover), w, h); ponto(w2s(drawing.hover), drawing.snapV ? '#f59e0b' : '#2563eb', 8); }
   }
   if (hoverPilar) { const pg = G.pilarPoly({ c: hoverPilar, w: opc.pw, d: opc.pd, ang: 0 }); poli(pg, 'rgba(37,99,235,.35)', '#2563eb'); }
+  if (imaLinhas && imaLinhas.length && ((modo === 'pilar' && hoverPilar) || (acao && acao.tipo === 'pilar'))) {   // face da parede que puxou o pilar (ímã)
+    ctx.save(); ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 3; ctx.beginPath(); imaLinhas.forEach(l => { const A = w2s(l[0]), B = w2s(l[1]); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); }); ctx.stroke(); ctx.restore();
+  }
   if (hoverPorta) { poli(hoverPorta.pg, 'rgba(245,158,11,.5)', '#f59e0b'); }
   // alças da seleção
   if (sel && sel.kind === 'chain') { const ch = chainById(sel.id); if (ch) ch.pts.forEach(p => ponto(w2s(p), '#f59e0b', 9)); }
@@ -286,7 +289,10 @@ function camada(pv, fantasma) {
       poli(pg.pts, ativo ? '#fbbf24' : (ch.tipo === 'DIVISORIA' ? '#bfdbfe' : '#9ca3af'), sl ? '#b45309' : '#374151');
     });
   });
-  pv.pilares.forEach(p => poli(G.pilarPoly(p), (sel && sel.kind === 'pilar' && sel.id === p.id && !fantasma) ? '#fbbf24' : '#4b5563', '#111827'));
+  pv.pilares.forEach(p => {   // mesma hachura de porta e janela; selecionado = contorno laranja grosso (igual ao vão)
+    const pg = G.pilarPoly(p); poli(pg, hachVao(), '#374151');
+    if (sel && sel.kind === 'pilar' && sel.id === p.id && !fantasma) { ctx.save(); ctx.lineWidth = 3; ctx.strokeStyle = '#ea580c'; ctx.beginPath(); pg.forEach((q, i) => { const s = w2s(q); i ? ctx.lineTo(s[0], s[1]) : ctx.moveTo(s[0], s[1]); }); ctx.closePath(); ctx.stroke(); ctx.restore(); }
+  });
   pv.portas.forEach(po => {
     const ch = pv.chains.find(c => c.id === po.chain); if (!ch) return; const pg = G.portaPoly(ch, po); if (!pg) return;
     const ativo = sel && sel.kind === 'porta' && sel.id === po.id && !fantasma;
@@ -385,7 +391,7 @@ function movimento(x, y, apertado) {
     drawing.hover = r.p; drawing.snapV = r.vertice; redesenhar(); return;
   }
   if (!acao || !apertado) {
-    if (modo === 'pilar') { hoverPilar = encaixe(q, null).p; redesenhar(); }
+    if (modo === 'pilar') { prevPilar(q); redesenhar(); }
     if (modo === 'porta' || modo === 'janela') { propPorta(q); }
     if (modo === 'mover') { hoverHit = hit(q, 12); redesenhar(); }
     if (modo === 'apagar') { hoverHit = hit(q, 14); redesenhar(); }
@@ -393,14 +399,14 @@ function movimento(x, y, apertado) {
   }
   if (acao.tipo === 'pan') { V.ox = acao.ox + (x - acao.x); V.oy = acao.oy + (y - acao.y); redesenhar(); }
   else if (acao.tipo === 'vertice') { const r = encaixe(q, null); acao.ch.pts[acao.i] = r.p; redesenhar(); }
-  else if (acao.tipo === 'pilar') { acao.p.c = encaixe([q[0] - acao.dx, q[1] - acao.dy], null).p; renderBar(); redesenhar(); }
+  else if (acao.tipo === 'pilar') { const r = imaPilar(encaixe([q[0] - acao.dx, q[1] - acao.dy], null).p, acao.p.w, acao.p.d, acao.p.ang || 0, acao.p.id); acao.p.c = r.c; imaLinhas = r.linhas; renderBar(); redesenhar(); }
   else if (acao.tipo === 'pilarLado') {   // muda o tamanho em tempo real: a aresta oposta fica parada; encosta na parede perto dela
     const p = acao.p, E = pilarEixos(p), k = acao.lado, ax = k[0] === 'x' ? E.ex : E.ey, sg = k[1] === 'p' ? 1 : -1, ext = k[0] === 'x' ? p.w : p.d, gr = opc.grade > 0 ? opc.grade : 10;
     let r = ((q[0] - p.c[0]) * ax[0] + (q[1] - p.c[1]) * ax[1]) * sg, nt = Math.round((r + ext / 2) / gr) * gr;
     const dir = [ax[0] * sg, ax[1] * sg], pt = [p.c[0] + dir[0] * r, p.c[1] + dir[1] * r], dd = raioDist(pt, dir, polisParedes(p.id)); if (dd != null && dd > 0 && dd * V.s < 14) nt = r + ext / 2 + dd;
     nt = Math.max(20, Math.round(nt * 10) / 10); const dl = nt - ext; if (k[0] === 'x') p.w = nt; else p.d = nt; p.c[0] += dir[0] * dl / 2; p.c[1] += dir[1] * dl / 2; renderBar(); redesenhar();
   }
-  else if (acao.tipo === 'prever') { if (modo === 'pilar') hoverPilar = encaixe(q, null).p; if (modo === 'porta' || modo === 'janela') propPorta(q); redesenhar(); }
+  else if (acao.tipo === 'prever') { if (modo === 'pilar') prevPilar(q); if (modo === 'porta' || modo === 'janela') propPorta(q); redesenhar(); }
 }
 function propPorta(q) {
   if (portaEm(q, penAtual ? 6 : 14)) { hoverPorta = null; redesenhar(); return; }
@@ -418,11 +424,13 @@ function soltar(x, y) {
   if (a.tipo === 'porta') { if (!a.mov) { undo.pop(); const c = cotaEm(x, y); if (c) { abrirCota(c); return; } } mudou(); return; }   // toque sem arrastar: escolhe o vão (ou abre a medida tocada)
   if (modo === 'mover') {
     if (a.tipo === 'pan' && !a.mov) { const c = cotaEm(x, y); if (c) { abrirCota(c); return; } sel = hit(q, penAtual ? 12 : 24); mudou(); return; }
-    if (a.tipo === 'vertice' || a.tipo === 'pilar' || a.tipo === 'pilarLado' || a.tipo === 'porta') { if (!a.mov) undo.pop(); mudou(); return; }
+    if ((a.tipo === 'pilar' || a.tipo === 'pilarLado') && !a.mov) { undo.pop(); imaLinhas = null; const c = cotaEm(x, y); if (c) { abrirCota(c); return; } mudou(); return; }   // toque sem arrastar no L / P (ou numa distância) abre a calculadora
+    if (a.tipo === 'vertice' || a.tipo === 'pilar' || a.tipo === 'pilarLado' || a.tipo === 'porta') { if (!a.mov) undo.pop(); imaLinhas = null; mudou(); return; }
   } else if (modo === 'parede') {
     if (drawing && drawing.hover) { const base = drawing.pts.length ? drawing.pts[drawing.pts.length - 1] : null; confirmarPonto(drawing.hover, base); }
   } else if (modo === 'pilar') {
-    if (hoverPilar) { antes(); const p = { id: S.nextId++, c: hoverPilar, w: opc.pw, d: opc.pd, ang: 0, tipo: 'ALVENARIA' }; pav().pilares.push(p); sel = { kind: 'pilar', id: p.id }; hoverPilar = null; mudou(); }
+    if (!a.mov) { const c = cotaEm(x, y); if (c && c.kind === 'pilar') { hoverPilar = null; imaLinhas = null; abrirCota(c); return; } }   // toque no L / P do pilar recém-posto: calculadora, não outro pilar
+    if (hoverPilar) { antes(); const p = { id: S.nextId++, c: hoverPilar, w: opc.pw, d: opc.pd, ang: 0, tipo: 'ALVENARIA' }; pav().pilares.push(p); sel = { kind: 'pilar', id: p.id }; hoverPilar = null; imaLinhas = null; mudou(); }
   } else if (modo === 'porta' || modo === 'janela') {
     if (hoverPorta && pav().portas.some(o => o.chain === hoverPorta.po.chain && o.seg === hoverPorta.po.seg && Math.abs(o.t - hoverPorta.po.t) < (o.larg + hoverPorta.po.larg) / 2)) { toast('Já tem um vão aqui: arraste o vão para mudar de lugar', 3000); hoverPorta = null; redesenhar(); }
     else if (hoverPorta) { antes(); const po = Object.assign({ id: S.nextId++, tipo: modo === 'janela' ? 'JANELA' : 'VERGA' }, modo === 'janela' ? { alt: opc.ja, peit: opc.jp } : {}, hoverPorta.po); pav().portas.push(po); sel = { kind: 'porta', id: po.id }; hoverPorta = null; mudou(); }
@@ -605,6 +613,24 @@ function raioDist(pt, dir, polis) {
   }
   return best;
 }
+// ímã do pilar: perto de uma face de parede (ou de outro pilar) paralela a um lado do pilar, o lado é puxado até ela; imaLinhas = faces que puxaram (em vermelho na tela)
+let imaLinhas = null;
+function imaPilar(c, w, d, ang, excl) {
+  const tol = (penAtual ? 16 : 26) / V.s, E = pilarEixos({ ang: ang }), polis = polisParedes(excl), res = [c[0], c[1]], linhas = [];
+  [[E.ey, E.ex, d / 2, w / 2], [E.ex, E.ey, w / 2, d / 2]].forEach(([nr, tg, meio, meioT]) => {
+    let best = null;
+    polis.forEach(pg => pg.forEach((a, i) => {
+      const b = pg[(i + 1) % pg.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1) return;
+      if (Math.abs((b[0] - a[0]) / L * nr[0] + (b[1] - a[1]) / L * nr[1]) > 0.02) return;   // só face paralela a este lado do pilar
+      const s = (a[0] - res[0]) * nr[0] + (a[1] - res[1]) * nr[1], ta = (a[0] - res[0]) * tg[0] + (a[1] - res[1]) * tg[1], tb = (b[0] - res[0]) * tg[0] + (b[1] - res[1]) * tg[1];
+      if (Math.max(ta, tb) < -meioT - tol || Math.min(ta, tb) > meioT + tol) return;   // a face tem de ficar de frente para o pilar
+      [s - meio, s + meio].forEach(dl => { if (Math.abs(dl) <= tol && (!best || Math.abs(dl) < Math.abs(best.dl))) best = { dl: dl, a: a, b: b }; });
+    }));
+    if (best) { res[0] += nr[0] * best.dl; res[1] += nr[1] * best.dl; linhas.push([best.a, best.b]); }
+  });
+  return { c: res, linhas: linhas };
+}
+function prevPilar(q) { const r = imaPilar(encaixe(q, null).p, opc.pw, opc.pd, 0, null); hoverPilar = r.c; imaLinhas = r.linhas; }
 function pilarLados(p) {
   const E = pilarEixos(p), polis = polisParedes(p.id), neg = (v) => [-v[0], -v[1]];
   return [['xp', E.ex, p.w / 2], ['xn', neg(E.ex), p.w / 2], ['yp', E.ey, p.d / 2], ['yn', neg(E.ey), p.d / 2]].map(z => { const mid = [p.c[0] + z[1][0] * z[2], p.c[1] + z[1][1] * z[2]]; return { k: z[0], dir: z[1], mid: mid, dist: raioDist(mid, z[1], polis) }; });

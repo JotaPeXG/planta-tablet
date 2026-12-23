@@ -113,15 +113,15 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=41"></script>
-<script src="three.min.js?v=41"></script>
-<script src="calc.js?v=41"></script>
-<script src="vistas.js?v=41"></script>
-<script src="drive.js?v=41"></script>
+<script src="geom.js?v=42"></script>
+<script src="three.min.js?v=42"></script>
+<script src="calc.js?v=42"></script>
+<script src="vistas.js?v=42"></script>
+<script src="drive.js?v=42"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.41 · setas de dimensionar, largura do vão puxando, textos e cotas novas · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.42 · distâncias do pilar até a parede só com o pilar selecionado · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -371,6 +371,7 @@ function cotasPilar(p) {
   const W = (u, v) => [p.c[0] + E.ex[0] * u + E.ey[0] * v, p.c[1] + E.ex[1] * u + E.ey[1] * v];
   cotaLinha(W(-hw, sgW * (hd + off)), W(hw, sgW * (hd + off)), p.w, cor, { kind: 'pilar', campo: 'w', id: p.id });
   cotaLinha(W(sgD * (hw + off), -hd), W(sgD * (hw + off), hd), p.d, cor, { kind: 'pilar', campo: 'd', id: p.id });
+  if (!(sel && sel.kind === 'pilar' && sel.id === p.id)) return;   // as distâncias até as paredes só com o pilar selecionado (largura e profundidade ficam sempre)
   const polis = polisParedes(p.id);
   lados.forEach(l => {
     if (l.dist == null || l.dist < 0.5) return;

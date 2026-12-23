@@ -113,15 +113,15 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=51"></script>
-<script src="three.min.js?v=51"></script>
-<script src="calc.js?v=51"></script>
-<script src="vistas.js?v=51"></script>
-<script src="drive.js?v=51"></script>
+<script src="geom.js?v=52"></script>
+<script src="three.min.js?v=52"></script>
+<script src="calc.js?v=52"></script>
+<script src="vistas.js?v=52"></script>
+<script src="drive.js?v=52"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.51 · botões MOVER DO INÍCIO / MOVER DO FIM · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.52 · bancada na planta, cotas da janela no corte, toque no A/B troca o corte · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -337,6 +337,13 @@ function camada(pv, fantasma) {
       poli(pg.pts, ativo ? '#fbbf24' : (ch.tipo === 'DIVISORIA' ? '#bfdbfe' : '#9ca3af'), sl ? '#b45309' : '#374151');
     });
   });
+  const bancs = window.Vistas && Vistas.bancadasPlanta ? Vistas.bancadasPlanta(pv) : [];
+  bancs.forEach(b => {   // bancada (v1.52): as peças de pedra como no 3D; risca todas por fora e depois pinta, assim só o contorno de fora fica com linha
+    const tex = Vistas.texPedra(b.pedra), pat = ctx.createPattern(tex, 'repeat');
+    ctx.save(); ctx.lineJoin = 'round'; ctx.beginPath(); b.pecas.forEach(pg => pg.forEach((p, i) => { const s = w2s(p); i ? ctx.lineTo(s[0], s[1]) : ctx.moveTo(s[0], s[1]); if (i === pg.length - 1) ctx.closePath(); }));
+    ctx.lineWidth = 3; ctx.strokeStyle = b.pedra === 'BRANCA' ? '#6b7280' : '#111827'; ctx.stroke(); ctx.fillStyle = b.cor; ctx.fill('nonzero'); ctx.fillStyle = pat; ctx.fill('nonzero'); ctx.restore();
+    if (b.cuba) poli(b.cuba, 'rgba(214,220,228,.92)', '#3c424e');
+  });
   pv.pilares.forEach(p => {   // mesma hachura de porta e janela; selecionado = contorno laranja grosso (igual ao vão)
     const pg = G.pilarPoly(p); poli(pg, hachVao(), '#374151');
     if (sel && sel.kind === 'pilar' && sel.id === p.id && !fantasma) { ctx.save(); ctx.lineWidth = 3; ctx.strokeStyle = '#ea580c'; ctx.beginPath(); pg.forEach((q, i) => { const s = w2s(q); i ? ctx.lineTo(s[0], s[1]) : ctx.moveTo(s[0], s[1]); }); ctx.closePath(); ctx.stroke(); ctx.restore(); }
@@ -359,6 +366,7 @@ function camada(pv, fantasma) {
   if (!fantasma) pv.pilares.forEach(p => {   // pilar: texto no meio e cotas sempre à vista, para dentro da planta
     cotasPilar(p); const s0 = w2s(p.c); rotuloAng(s0, 'PILAR ' + Math.round(p.w) + ' × ' + Math.round(p.d), angTela(pilarEixos(p).ex), '#92400e', false);
   });
+  if (!fantasma) bancs.forEach(cotasBancada);
   if (!fantasma) pv.chains.forEach(ch => {   // medida de cada parede (face de dentro, a que dá para a sala) em cota por fora da parede
     const auto = G.ladoAuto(ch), oo = auto ? 0 : ch.esp;
     for (let k = 0; k < G.nseg(ch); k++) {
@@ -371,6 +379,14 @@ function camada(pv, fantasma) {
     }
   });
   ctx.restore();
+}
+// cotas da bancada (para dentro da planta, como as do pilar): largura na frente, profundidade na ponta livre (sem ponta livre, por dentro da pedra); toque = digitar
+function cotasBancada(b) {
+  const it = b.it, off = 32 / V.s, cor = '#ea580c', M = b.M, alvo = (campo) => ({ kind: 'bancada', campo: campo, key: b.key, id: b.id });
+  cotaLinha(M(0, it.p + off), M(it.w, it.p + off), it.w, cor, alvo('w'));
+  const xp = b.livres[1] ? it.w + off : b.livres[0] ? -off : it.w - 40 / V.s;
+  cotaLinha(M(xp, 0), M(xp, it.p), it.p, cor, alvo('p'));
+  if (it.w * V.s > 60) rotuloAng(w2s(M(it.w / 2, it.p / 2)), 'BANCADA ' + Math.round(it.w) + ' × ' + Math.round(it.p), angTela([b.F.gx, b.F.gy]), '#374151', false);
 }
 // cotas do pilar (sempre à vista, para dentro da planta): largura e profundidade do lado mais livre e a distância de cada lado até a parede
 function cotasPilar(p) {
@@ -761,6 +777,10 @@ function abrirCota(c) {
     }
     Calc.abrir(px, py, (po.tipo === 'JANELA' ? 'Distância da janela' : 'Distância da porta') + ' até a parede (mm)', c.val, [{ txt: 'OK', cb: (n) => { if (n < 0) return; antes(); po.t = po.t + c.lado * (c.val - n); encaixarVao(ch, po); mudou(); } }]);
     return;
+  }
+  if (c.kind === 'bancada') {   // largura: cresce para o lado livre (a ponta encostada fica parada); profundidade: da parede para a frente
+    const v = pav().vistas && pav().vistas[c.key], it = v && (v.itens || []).find(o => o.id === c.id); if (!it) return;
+    Calc.abrir(px, py, c.campo === 'w' ? 'Largura da bancada (mm)' : 'Profundidade da bancada (mm)', it[c.campo], [{ txt: 'OK', cb: (n) => { antes(); if (!Vistas.mudarBancada(pav(), c.key, c.id, c.campo, n)) { undo.pop(); toast('Medida mínima: 200 mm'); return; } mudou(); } }]); return;
   }
   if (c.kind === 'pilar') {
     const p = pav().pilares.find(z => z.id === c.id); if (!p) return; sel = { kind: 'pilar', id: p.id }; redesenhar(); renderBar(); const E = pilarEixos(p);

@@ -854,7 +854,7 @@ function casco(pts) {
   return lo.slice(0, -1).concat(hi.slice(0, -1));
 }
 function fatias(pv, eixo, c) {
-  const UV = uvDe(eixo), pe = S.pe, ph = Math.min(PH(), pe), R = { cut: [], atras: [], vaosAtras: [], mods: [], modsAtras: [], pedra: [], pedraAtras: [], cotasB: [], cotasAlt: [] };
+  const UV = uvDe(eixo), pe = S.pe, ph = Math.min(PH(), pe), R = { cut: [], atras: [], vaosAtras: [], vaosCorte: [], mods: [], modsAtras: [], pedra: [], pedraAtras: [], cotasB: [], cotasAlt: [] };
   pv.chains.forEach(ch => G.chainPolys(ch).forEach(pg => {
     const iv = interv(pg.pts, c, UV), cor = ch.tipo === 'DIVISORIA' ? 'div' : 'alv';
     if (!iv) {
@@ -867,11 +867,11 @@ function fatias(pv, eixo, c) {
     }
     let pedacos = [[iv[0], iv[1]]]; const aberts = [];
     pv.portas.filter(po => po.chain === ch.id && po.seg === pg.k).forEach(po => {
-      const dv = interv(G.portaPoly(ch, po), c, UV); if (!dv) return; aberts.push({ u0: dv[0], u1: dv[1], ab: G.abertura(po, pe, ph) });
+      const dv = interv(G.portaPoly(ch, po), c, UV); if (!dv) return; aberts.push({ u0: dv[0], u1: dv[1], ab: G.abertura(po, pe, ph), po: po });
       const novo = []; pedacos.forEach(p => { if (dv[1] <= p[0] || dv[0] >= p[1]) novo.push(p); else { if (dv[0] > p[0]) novo.push([p[0], dv[0]]); if (dv[1] < p[1]) novo.push([dv[1], p[1]]); } }); pedacos = novo;
     });
     pedacos.forEach(p => R.cut.push({ u0: p[0], u1: p[1], z0: 0, z1: pe, k: cor }));
-    aberts.forEach(a => { const u0 = Math.max(a.u0, iv[0]), u1 = Math.min(a.u1, iv[1]); if (a.ab.zi > 0) R.cut.push({ u0: u0, u1: u1, z0: 0, z1: a.ab.zi, k: cor }); if (a.ab.zf < pe) R.cut.push({ u0: u0, u1: u1, z0: a.ab.zf, z1: pe, k: cor }); });
+    aberts.forEach(a => { const u0 = Math.max(a.u0, iv[0]), u1 = Math.min(a.u1, iv[1]); if (u1 > u0) R.vaosCorte.push({ u0: u0, u1: u1, ab: a.ab, po: a.po }); if (a.ab.zi > 0) R.cut.push({ u0: u0, u1: u1, z0: 0, z1: a.ab.zi, k: cor }); if (a.ab.zf < pe) R.cut.push({ u0: u0, u1: u1, z0: a.ab.zf, z1: pe, k: cor }); });
   }));
   pv.pilares.forEach(p => { const pg = G.pilarPoly(p), iv = interv(pg, c, UV); if (iv) R.cut.push({ u0: iv[0], u1: iv[1], z0: 0, z1: pe, k: 'pil' }); else { const at = atras(pg, c, UV); if (at) R.atras.push({ u0: at[0], u1: at[1], z0: 0, z1: pe }); } });
   Object.keys(pv.vistas || {}).forEach(key => {
@@ -903,11 +903,17 @@ function fatias(pv, eixo, c) {
 function montarCortes(el) {
   el.innerHTML = '<div class="barra"><b>Corte:</b><button data-e="L" class="on">Longitudinal</button><button data-e="T">Transversal</button><span class="dica" id="ctDica"></span></div>'
     + '<div class="cols"><div class="col cvbox" style="flex:0 0 42%;border-right:1px solid #d1d5db"><canvas id="ctP"></canvas></div><div class="col cvbox" style="flex:1"><canvas id="ctC"></canvas></div></div>';
-  el.addEventListener('click', (e) => { const x = e.target.dataset && e.target.dataset.e; if (x) { CT.eixo = x; el.querySelectorAll('[data-e]').forEach(b => b.classList.toggle('on', b.dataset.e === x)); desenharCortes(); } });
+  const ativar = (x) => { CT.eixo = x; el.querySelectorAll('[data-e]').forEach(b => b.classList.toggle('on', b.dataset.e === x)); desenharCortes(); };
+  el.addEventListener('click', (e) => { const x = e.target.dataset && e.target.dataset.e; if (x) ativar(x); });
   const cp = q('#ctP', el); let arr = false;
   const mover = (e) => { const g = CT.g; if (!g) return; const pv = pav(), r = cp.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; antesCorte(); if (CT.eixo === 'L') pv.cL = r10((g.oy - y) / g.s); else pv.cT = r10((x - g.ox) / g.s); desenharCortes(); };
   let mudouC = false; const antesCorte = () => { if (!mudouC) { antes(); mudouC = true; } };
-  cp.addEventListener('pointerdown', (e) => { arr = true; mudouC = false; try { cp.setPointerCapture(e.pointerId); } catch (_) {} mover(e); });
+  cp.addEventListener('pointerdown', (e) => {
+    arr = true; mudouC = false; try { cp.setPointerCapture(e.pointerId); } catch (_) {}
+    const r = cp.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, mk = (CT.marcas || []).find(m => Math.hypot(m.x - x, m.y - y) <= 24);
+    if (mk) { if (mk.e !== CT.eixo) ativar(mk.e); return; }   // v1.52: toque no círculo A/B ativa aquele corte (sem mudar a linha de lugar); arrastar a partir dele move a linha
+    mover(e);
+  });
   cp.addEventListener('pointermove', (e) => { if (arr) mover(e); });
   cp.addEventListener('pointerup', () => { arr = false; guardar(); }); cp.addEventListener('pointercancel', () => { arr = false; });
   const cc = q('#ctC', el); cc.addEventListener('pointerup', (e) => tocarCotas(CT.cotas, e, cc));
@@ -917,7 +923,7 @@ function desenharCortes() {
   const pv = pav(), b = bboxPv(pv), eixo = CT.eixo;
   // ---- planta pequena com a linha do corte
   const A = prep(q('#ctP')), c = A.c;
-  q('#ctDica').textContent = eixo === 'L' ? 'Toque ou arraste na planta: a linha A–A muda de lugar (olhando para cima). Toque numa medida azul do corte para mudar a altura.' : 'Toque ou arraste na planta: a linha B–B muda de lugar (olhando para a direita). Toque numa medida azul do corte para mudar a altura.';
+  q('#ctDica').textContent = (eixo === 'L' ? 'Toque ou arraste na planta: a linha A–A muda de lugar (olhando para cima).' : 'Toque ou arraste na planta: a linha B–B muda de lugar (olhando para a direita).') + ' Toque no círculo ' + (eixo === 'L' ? 'B' : 'A') + ' para trocar de corte. Toque numa medida do corte para mudar.';
   if (b) {
     const m = 46, s = Math.min((A.w - 2 * m) / Math.max(b.x1 - b.x0, 500), (A.h - 2 * m) / Math.max(b.y1 - b.y0, 500)), ox = (A.w - (b.x1 - b.x0) * s) / 2 - b.x0 * s, oy = (A.h + (b.y1 - b.y0) * s) / 2 + b.y0 * s;
     CT.g = { s: s, ox: ox, oy: oy }; const W = (p) => [p[0] * s + ox, oy - p[1] * s];
@@ -928,10 +934,10 @@ function desenharCortes() {
     Object.keys(pv.vistas || {}).forEach(key => { const pr = key.split(':'), ch = chD(+pr[0]); if (!ch || +pr[1] >= G.nseg(ch)) return; const F = G.segFrame(ch, +pr[1], (pv.vistas[key] || {}).inv); ((pv.vistas[key] || {}).itens || []).forEach(it => { if (it.tipo !== 'PTO') poli(G.itemPoly(F, it), 'rgba(251,146,60,.8)', '#9a3412'); }); });
     const lin = (e, cor, trac) => {
       const pos = posCorte(pv, e), nome = e === 'L' ? 'A' : 'B';
-      if (e === 'L') { const y = oy - pos * s; linha(c, 14, y, A.w - 14, y, cor, 1.6, trac); marc(c, 22, y, nome, cor, 'cima'); marc(c, A.w - 22, y, nome, cor, 'cima'); }
-      else { const x = pos * s + ox; linha(c, x, 14, x, A.h - 14, cor, 1.6, trac); marc(c, x, 22, nome, cor, 'dir'); marc(c, x, A.h - 22, nome, cor, 'dir'); }
+      if (e === 'L') { const y = oy - pos * s; linha(c, 14, y, A.w - 14, y, cor, 1.6, trac); marc(c, 22, y, nome, cor, 'cima'); marc(c, A.w - 22, y, nome, cor, 'cima'); CT.marcas.push({ x: 22, y: y, e: e }, { x: A.w - 22, y: y, e: e }); }
+      else { const x = pos * s + ox; linha(c, x, 14, x, A.h - 14, cor, 1.6, trac); marc(c, x, 22, nome, cor, 'dir'); marc(c, x, A.h - 22, nome, cor, 'dir'); CT.marcas.push({ x: x, y: 22, e: e }, { x: x, y: A.h - 22, e: e }); }
     };
-    lin(eixo === 'L' ? 'T' : 'L', '#9ca3af', [6, 5]); lin(eixo, '#dc2626', [6, 4]);
+    CT.marcas = []; lin(eixo === 'L' ? 'T' : 'L', '#9ca3af', [6, 5]); lin(eixo, '#dc2626', [6, 4]);
   } else { c.fillStyle = '#6b7280'; c.font = '14px system-ui'; c.textAlign = 'center'; c.fillText('Desenhe a planta primeiro.', A.w / 2, A.h / 2); }
   // ---- o corte
   const B = prep(q('#ctC')), d = B.c; CT.cotas = [];
@@ -977,7 +983,16 @@ function desenharCortes() {
     cotaV(d, xr, Y(z0), Y(z0 + pe), pe, 'PÉ-DIREITO', '#1d4ed8', CT.cotas, (n) => { if (n > 500) { antes(); S.pe = n; guardar(); desenharCortes(); } }, 'Pé-direito (mm)');
     cotaV(d, xr + 70, Y(z0 - laje), Y(z0 + pe), pe + laje, 'TOTAL', '#1d4ed8', null, null);
     const bl = rot(d, xr + 40, Y(z0 - laje / 2) + 12, laje + '  PISO', { cor: '#1d4ed8', b: true, borda: '#93c5fd', fs: 12 }); bl.cb = (n) => { if (n >= 0) { antes(); S.laje = n; guardar(); desenharCortes(); } }; bl.tit = 'Espessura do piso / laje (mm)'; bl.val = laje; CT.cotas.push(bl);
-    const xl = X(umin) - 44; cotaV(d, xl, Y(z0), Y(z0 + Math.min(PH(), pe)), PH(), 'PORTA', '#1d4ed8', CT.cotas, (n) => { if (n > 300) { antes(); S.ph = n; guardar(); desenharCortes(); } }, 'Altura da porta (mm)');
+    // v1.52: cotas do vão que a linha de corte atravessa (antes era uma cota fixa "PORTA" na esquerda, mesmo cortando janela):
+    // janela = PEITORIL (piso até o vão) + JANELA (vão vertical); porta = PORTA (altura). Ao lado do vão, do lado de fora do desenho; toque = digitar
+    const xl = X(umin) - 44;
+    r.vaosCorte.forEach(a => {
+      const esq = (a.u0 + a.u1) / 2 <= (umin + umax) / 2, x = esq ? X(a.u0) - 40 : X(a.u1) + 40, ab = a.ab, po = a.po;
+      if (ab.janela) {
+        if (ab.zi > 0) cotaV(d, x, Y(z0), Y(z0 + ab.zi), Math.round(ab.zi), 'PEITORIL', '#0891b2', CT.cotas, (n) => { if (n >= 0 && n < pe - 50) { antes(); po.peit = n; if (n + (po.alt == null ? 1200 : po.alt) > pe) po.alt = pe - n; guardar(); desenharCortes(); } }, 'Peitoril da janela (mm)');
+        cotaV(d, x, Y(z0 + ab.zi), Y(z0 + ab.zf), Math.round(ab.zf - ab.zi), 'JANELA', '#0891b2', CT.cotas, (n) => { if (n >= 50) { antes(); po.alt = Math.min(n, pe - ab.zi); guardar(); desenharCortes(); } }, 'Altura da janela (vão vertical, mm)');
+      } else cotaV(d, x, Y(z0), Y(z0 + ab.zf), Math.round(ab.zf), 'PORTA', '#1d4ed8', CT.cotas, (n) => { if (n > 300) { antes(); S.ph = n; guardar(); desenharCortes(); } }, 'Altura da porta (mm)');
+    });
     d.fillStyle = '#111827'; d.font = '12px system-ui'; d.textAlign = 'right'; d.fillText((z0 >= 0 ? '+' : '') + (z0 / 1000).toFixed(2), xl - 8, Y(z0));
   });
   // cotas entre as paredes cortadas (vão interno) no primeiro pavimento
@@ -1325,5 +1340,28 @@ function atualizar() {
   else if (telas.vista.style.display === 'flex') { if (!F_()) { setTela('planta'); return; } if (VE.sel && !itemSel()) VE.sel = null; renderLista(); renderForm(); desenharVista(); mini3D(false); }
 }
 window.addEventListener('resize', () => { if (telas.previa) { atualizar(); if (P3.cena) P3.cena.pedir(); if (VE.cena) VE.cena.pedir(); } });
-window.Vistas = { mostrar: mostrar, atualizar: atualizar, abrirParede: abrirParede, _t: { P3, construirPlanta: construirPlanta, fatias: fatias, Cena: Cena, VE: VE } };
+// v1.52: bancadas na PLANTA (pedido do usuário). Para cada bancada das vistas do pavimento: contorno de cada peça de pedra em planta
+// (as mesmas peças do 3D: recorte no pilar, borda, rodabanca), cuba, pontos para as cotas (para dentro da sala) e o texto.
+function bancadasPlanta(pv) {
+  const r = [];
+  Object.keys(pv.vistas || {}).forEach(key => {
+    const pr = key.split(':'), ch = pv.chains.find(c => c.id === +pr[0]), v = pv.vistas[key]; if (!ch || !v || +pr[1] >= G.nseg(ch) || G.len(G.segA(ch, +pr[1]), G.segB(ch, +pr[1])) < 1) return;
+    const F = G.segFrame(ch, +pr[1], v.inv);
+    (v.itens || []).forEach(it => {
+      if (it.tipo !== 'BANCADA') return; bancadaDef(it);
+      const lv = ladosLivres(v, F, it), pcs = pecasBancada(it, lv[0], lv[1], G.obstVista(pv, F)), M = (x, d) => G.paraMundo(F, it.x + x, d);
+      const pecas = pcs.filter(pc => !/^CUBA/.test(pc.nome)).map(pc => { const g = pegada(pc); return [M(g[0], -g[1]), M(g[2], -g[1]), M(g[2], -g[3]), M(g[0], -g[3])]; });
+      const cy = it.p - it.cubaY - it.cubaP, cuba = pcs.some(pc => /^CUBA/.test(pc.nome)) ? [M(it.cubaX, cy), M(it.cubaX + it.cubaL, cy), M(it.cubaX + it.cubaL, cy + it.cubaP), M(it.cubaX, cy + it.cubaP)] : null;
+      r.push({ key: key, id: it.id, it: it, F: F, livres: lv, pecas: pecas, cuba: cuba, M: M, pedra: it.pedra === 'BRANCA' ? 'BRANCA' : 'ESCURA', cor: (PEDRAS[it.pedra] || PEDRAS.ESCURA).cor });
+    });
+  });
+  return r;
+}
+// mudar largura (cresce para o lado livre, regra da v1.44) ou profundidade de uma bancada pela cota da planta
+function mudarBancada(pv, key, id, campo, n) {
+  const v = pv.vistas && pv.vistas[key], it = v && (v.itens || []).find(o => o.id === id), pr = key.split(':'), ch = pv.chains.find(c => c.id === +pr[0]); if (!it || !ch) return false;
+  bancadaDef(it); if (campo === 'w') { if (!(n >= 200)) return false; larguraLivre(v, G.segFrame(ch, +pr[1], v.inv), it, n); } else { if (!(n >= 200)) return false; it.p = n; ajustarCuba(it); }
+  return true;
+}
+window.Vistas = { mostrar: mostrar, atualizar: atualizar, abrirParede: abrirParede, bancadasPlanta: bancadasPlanta, mudarBancada: mudarBancada, texPedra: texPedra, _t: { P3, construirPlanta: construirPlanta, fatias: fatias, Cena: Cena, VE: VE, CT: CT } };
 })();

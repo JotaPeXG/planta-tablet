@@ -143,15 +143,15 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=80"></script>
-<script src="three.min.js?v=80"></script>
-<script src="calc.js?v=80"></script>
-<script src="vistas.js?v=80"></script>
-<script src="drive.js?v=80"></script>
+<script src="geom.js?v=81"></script>
+<script src="three.min.js?v=81"></script>
+<script src="calc.js?v=81"></script>
+<script src="vistas.js?v=81"></script>
+<script src="drive.js?v=81"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.80 · planta dos Cortes igual à planta, sem cotas · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.81 · cotas sem contorno, sem TOTAL e PISO no corte · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'); let ctx = cv.getContext('2d');   // let (v1.80): plantaLimpa desenha a mesma planta em outro canvas (planta pequena dos Cortes)
 
@@ -389,7 +389,7 @@ function normLeitura(a) { if (a >= Math.PI / 2 - 1e-6) a -= Math.PI; else if (a 
 function rotuloAng(s, txt, ang, cor, toque) {   // devolve o ângulo usado (para o toque na caixa girada)
   ang = normLeitura(ang);
   ctx.save(); ctx.translate(s[0], s[1]); ctx.rotate(ang); ctx.font = '11px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  const wd = ctx.measureText(txt).width + 10; ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.fillRect(-wd / 2, -8, wd, 16); if (toque) { ctx.strokeStyle = '#93c5fd'; ctx.lineWidth = 1; ctx.strokeRect(-wd / 2, -8, wd, 16); }
+  const wd = ctx.measureText(txt).width + 10; ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.fillRect(-wd / 2, -8, wd, 16);   // v1.81: sem o contorno azul-claro (pedido: todas as cotas sem contorno quadrado; o toque continua valendo)
   ctx.fillStyle = cor; ctx.fillText(txt, 0, 0.5); ctx.restore(); return ang;
 }
 // v1.77: número da cota ao longo da linha dela (pedido: cota vertical com o número em pé, lendo de baixo para cima); a horizontal continua deitada
@@ -406,7 +406,7 @@ function cotaLinha(Aw, Bw, val, cor, alvo, lateral) {   // lateral: cota curta p
 function poli(pg, fill, stroke) { ctx.beginPath(); pg.forEach((p, i) => { const s = w2s(p); i ? ctx.lineTo(s[0], s[1]) : ctx.moveTo(s[0], s[1]); }); ctx.closePath(); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.lineWidth = 1.5; ctx.strokeStyle = stroke; ctx.stroke(); } }
 function rotulo(s, txt, forte, toque) {
   ctx.font = (forte ? '600 15px' : '12px') + ' system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  const wd = ctx.measureText(txt).width + 8; ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fillRect(s[0] - wd / 2, s[1] - 9, wd, 18); if (toque) { ctx.strokeStyle = '#93c5fd'; ctx.lineWidth = 1; ctx.strokeRect(s[0] - wd / 2, s[1] - 9, wd, 18); }
+  const wd = ctx.measureText(txt).width + 8; ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fillRect(s[0] - wd / 2, s[1] - 9, wd, 18);   // v1.81: fundo branco corta a linha da cota, sem contorno quadrado (pedido)
   ctx.fillStyle = forte ? '#1d4ed8' : '#374151'; ctx.fillText(txt, s[0], s[1]);
 }
 function grade(w, h) {

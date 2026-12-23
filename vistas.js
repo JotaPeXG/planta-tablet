@@ -81,7 +81,7 @@ function linha(c, x1, y1, x2, y2, cor, lw, trac) { c.save(); c.strokeStyle = cor
 // cota horizontal; cb = o que fazer ao digitar um valor novo (toque no número)
 function cotaH(c, x1, x2, y, txt, cor, lst, cb, tit, val) {
   cor = cor || '#1d4ed8'; linha(c, x1, y, x2, y, cor, 1); linha(c, x1, y - 5, x1, y + 5, cor, 1); linha(c, x2, y - 5, x2, y + 5, cor, 1);
-  const b = rot(c, (x1 + x2) / 2, y, String(txt), { cor: cor, borda: cb ? '#93c5fd' : null });
+  const b = rot(c, (x1 + x2) / 2, y, String(txt), { cor: cor });   // v1.81: sem contorno quadrado (pedido); o toque continua valendo
   if (cb && lst) { b.cb = cb; b.tit = tit || 'Medida (mm)'; b.val = val === undefined ? txt : val; lst.push(b); }
 }
 // v1.77: número da cota vertical EM PÉ (de baixo para cima, como na planta); a caixa do toque fica em pé também
@@ -96,7 +96,7 @@ function rotV(c, x, y, txt, o) {
 }
 function cotaV(c, x, y1, y2, txt, cap, cor, lst, cb, tit, val) {
   cor = cor || '#1d4ed8'; linha(c, x, y1, x, y2, cor, 1); linha(c, x - 5, y1, x + 5, y1, cor, 1); linha(c, x - 5, y2, x + 5, y2, cor, 1);
-  const ym = (y1 + y2) / 2, b = rotV(c, x, ym, String(txt), { cor: cor, b: true, borda: cb ? '#93c5fd' : null });
+  const ym = (y1 + y2) / 2, b = rotV(c, x, ym, String(txt), { cor: cor, b: true });   // v1.81: sem contorno quadrado
   if (cap) { c.save(); c.translate(x + 22, ym); c.rotate(-Math.PI / 2);   /* v1.79: legenda mais longe do número (pedido): ~6 px de folga da caixa */ c.font = '11px system-ui,sans-serif'; c.fillStyle = cor; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(cap, 0, 0); c.restore(); }   // legenda (PEITORIL, PORTA...) em pé, ao lado da linha
   if (cb && lst) { b.cb = cb; b.tit = tit || 'Medida (mm)'; b.val = val === undefined ? txt : val; lst.push(b); }
 }
@@ -1133,7 +1133,7 @@ function desenharCortes() {
   if (!us.length) return;
   const umin = Math.min(...us), umax = Math.max(...us), zMax = pavZ(S.pavs.length - 1) + S.pe, zMin = -LAJE();
   const vaoDir = fs.some(f => f.r.vaosCorte.some(a => (a.u0 + a.u1) / 2 > (umin + umax) / 2));   // v1.78: cota de vão à direita empurra PÉ-DIREITO/TOTAL uma faixa para fora
-  const ml = 120, mr = 200 + (vaoDir ? 56 : 0), mt = 54, mb = 84, s = Math.min((B.w - ml - mr) / (umax - umin), (B.h - mt - mb) / (zMax - zMin)), x0 = ml + (B.w - ml - mr - (umax - umin) * s) / 2, yB = mt + (B.h - mt - mb + (zMax - zMin) * s) / 2 - LAJE() * s;
+  const ml = 120, mr = 140 + (vaoDir ? 56 : 0), mt = 54, mb = 84, s = Math.min((B.w - ml - mr) / (umax - umin), (B.h - mt - mb) / (zMax - zMin)), x0 = ml + (B.w - ml - mr - (umax - umin) * s) / 2, yB = mt + (B.h - mt - mb + (zMax - zMin) * s) / 2 - LAJE() * s;
   const X = (u) => x0 + (u - umin) * s, Y = (z) => yB - z * s;
   const pat = hachura(d, '#9a3412'), patPiso = hachura(d, '#374151'), patPE = hachura(d, PEDRAS.ESCURA.hach), patPB = hachura(d, PEDRAS.BRANCA.hach);
   d.font = '600 16px system-ui,sans-serif'; d.fillStyle = '#111827'; d.textAlign = 'left'; d.textBaseline = 'middle';
@@ -1168,14 +1168,13 @@ function desenharCortes() {
     d.fillStyle = '#2563eb'; d.font = '600 14px system-ui'; d.textAlign = 'left'; d.fillText(f.pv.nome, X(umin), Y(z0 + S.pe) - 10);
     // cotas verticais azuis
     // v1.78: em FAIXAS, sem sobrepor (pedido: no corte pela porta a cota PORTA caía em cima do PÉ-DIREITO): cotas dos vãos primeiro, perto do vão;
-    // duas cotas de vão do mesmo lado ficam a 56 px uma da outra; PÉ-DIREITO e TOTAL vão para depois da última cota de vão da direita
+    // duas cotas de vão do mesmo lado ficam a 56 px uma da outra; PÉ-DIREITO vai para depois da última cota de vão da direita
     const PASSO = 56, xd = [], xe = [], vaos = r.vaosCorte.map(a => { const esq = (a.u0 + a.u1) / 2 <= (umin + umax) / 2; return { a: a, esq: esq, x: esq ? X(a.u0) - 40 : X(a.u1) + 40 }; });
     vaos.filter(v => !v.esq).sort((p, q) => p.x - q.x).forEach(v => { const ult = xd[xd.length - 1]; if (ult != null && v.x < ult + PASSO) v.x = ult + PASSO; xd.push(v.x); });
     vaos.filter(v => v.esq).sort((p, q) => q.x - p.x).forEach(v => { const ult = xe[xe.length - 1]; if (ult != null && v.x > ult - PASSO) v.x = ult - PASSO; xe.push(v.x); });
     const xr = Math.max(X(umax) + 36, xd.length ? xd[xd.length - 1] + PASSO : -Infinity), pe = S.pe, laje = LAJE();
     cotaV(d, xr, Y(z0), Y(z0 + pe), pe, 'PÉ-DIREITO', '#1d4ed8', CT.cotas, (n) => { if (n > 500) { antes(); S.pe = n; guardar(); desenharCortes(); } }, 'Pé-direito (mm)');
-    cotaV(d, xr + 70, Y(z0 - laje), Y(z0 + pe), pe + laje, 'TOTAL', '#1d4ed8', null, null);
-    const bl = rot(d, xr + 40, Y(z0 - laje / 2) + 12, laje + '  PISO', { cor: '#1d4ed8', b: true, borda: '#93c5fd', fs: 12 }); bl.cb = (n) => { if (n >= 0) { antes(); S.laje = n; guardar(); desenharCortes(); } }; bl.tit = 'Espessura do piso / laje (mm)'; bl.val = laje; CT.cotas.push(bl);
+    // v1.81: sem a cota TOTAL e sem a do PISO (pedido do usuário)
     // v1.52: cotas do vão que a linha de corte atravessa (antes era uma cota fixa "PORTA" na esquerda, mesmo cortando janela):
     // janela = PEITORIL (piso até o vão) + JANELA (vão vertical); porta = PORTA (altura). Ao lado do vão, do lado de fora do desenho; toque = digitar
     const xl = X(umin) - 44;

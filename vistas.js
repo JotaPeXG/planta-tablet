@@ -406,6 +406,42 @@ function itensDe(pv, z0, lista, rots, cont, so) {
     });
   });
 }
+// piso do pavimento alinhado com as paredes: o contorno de FORA de cada cadeia fechada (em L, U... acompanha as paredes, sem sobrar piso no recorte);
+// parede solta e pilar fora dos cômodos ganham piso só embaixo deles; sem nenhuma cadeia fechada = retângulo em volta de tudo (como antes)
+function addPiso(lista, pv, z0, laje, xs, ys) {
+  const fech = pv.chains.filter(ch => ch.closed && G.chainPolys(ch).length >= 3);
+  if (!fech.length) { const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys); addBox(lista, prisma([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], z0 - laje, z0), '#d1d5db', { capa: 0, semBase: true }); return; }
+  const conts = fech.map(ch => G.chainPolys(ch).map(pg => G.ladoAuto(ch) ? pg.pts[0] : pg.pts[3]));   // espessura para dentro: a linha dos pontos é a face de fora; para fora: os pontos de fora (com esquadria)
+  const dentro = (pts) => { const c = [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length]; return conts.some(pg => naPlanta2(c, pg)); };
+  conts.forEach(pg => pisoPoly(lista, pg, z0 - laje, z0));
+  pv.chains.filter(ch => !fech.includes(ch)).forEach(ch => G.chainPolys(ch).forEach(pg => { if (!dentro(pg.pts)) pisoPoly(lista, pg.pts, z0 - laje, z0); }));
+  pv.pilares.forEach(p => { const pg = G.pilarPoly(p); if (!dentro(pg)) pisoPoly(lista, pg, z0 - laje, z0); });
+}
+function naPlanta2(q, pg) { let r = false; for (let i = 0, j = pg.length - 1; i < pg.length; j = i++) if ((pg[i][1] > q[1]) !== (pg[j][1] > q[1]) && q[0] < (pg[j][0] - pg[i][0]) * (q[1] - pg[i][1]) / (pg[j][1] - pg[i][1]) + pg[i][0]) r = !r; return r; }
+// laje com contorno qualquer (também côncavo): tampo em triângulos (as emendas internas não ganham linha), lados em retângulos, sem a face de baixo
+function pisoPoly(lista, pg0, zb, zt) {
+  let pg = pg0.map(p => [p[0], p[1]]).filter((p, i, a) => Math.hypot(p[0] - a[(i + 1) % a.length][0], p[1] - a[(i + 1) % a.length][1]) > 0.5); if (pg.length < 3) return;
+  let A = 0; pg.forEach((p, i) => { const q = pg[(i + 1) % pg.length]; A += p[0] * q[1] - q[0] * p[1]; }); if (A < 0) pg = pg.reverse();
+  const n = pg.length, cor = '#d1d5db', borda = (i, j) => (j === (i + 1) % n || i === (j + 1) % n) ? 1 : 0;
+  triangular(pg).forEach(t => { const p = t.map(i => [pg[i][0], pg[i][1], zt]); lista.push({ p: p, c: avg(p), n: [0, 0, 1], cor: cor, e: [borda(t[0], t[1]), borda(t[1], t[2]), borda(t[2], t[0])], capa: 1 }); });
+  for (let i = 0; i < n; i++) { const a = pg[i], b = pg[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); const p = [[a[0], a[1], zb], [b[0], b[1], zb], [b[0], b[1], zt], [a[0], a[1], zt]]; lista.push({ p: p, c: avg(p), n: [dy / L, -dx / L, 0], cor: cor, e: [1, 1, 1, 1], capa: 1 }); }
+}
+// triangulação por orelhas (contorno anti-horário, sem cruzar): trincas de índices
+function triangular(pg) {
+  const idx = pg.map((_, i) => i), tris = [], x = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); let voltas = 0;
+  while (idx.length > 3 && voltas++ < 10000) {
+    let ok = false;
+    for (let k = 0; k < idx.length && !ok; k++) {
+      const i0 = idx[(k - 1 + idx.length) % idx.length], i1 = idx[k], i2 = idx[(k + 1) % idx.length], a = pg[i0], b = pg[i1], c = pg[i2];
+      if (x(a, b, c) <= 1e-9) continue;   // canto côncavo ou reto: não é orelha
+      if (idx.some(j => j !== i0 && j !== i1 && j !== i2 && x(a, b, pg[j]) > 1e-9 && x(b, c, pg[j]) > 1e-9 && x(c, a, pg[j]) > 1e-9)) continue;
+      tris.push([i0, i1, i2]); idx.splice(k, 1); ok = true;
+    }
+    if (!ok) { const k = idx.findIndex((_, k) => Math.abs(x(pg[idx[(k - 1 + idx.length) % idx.length]], pg[idx[k]], pg[idx[(k + 1) % idx.length]])) <= 1e-9); if (k < 0) break; idx.splice(k, 1); }   // sobrou ponto reto: tira
+  }
+  if (idx.length === 3) tris.push(idx.slice());
+  return tris;
+}
 function construirPlanta(o) {
   const lista = [], rots = [], cont = { n: 0, w: 0 };
   o.pavs.forEach(pi => {
@@ -417,10 +453,7 @@ function construirPlanta(o) {
       paredePecas(lista, pg.pts, abertDe(pv, ch, G.segFrame(ch, pg.k), pg.k, hp), z0, hp, o.sel && o.sel.has(pi + '|' + ch.id + ':' + pg.k) ? '#fbbf24' : (ch.tipo === 'DIVISORIA' ? COR_DIV : COR_ALV));
     }));
     pv.pilares.forEach(p => { const pg = G.pilarPoly(p); pg.forEach(q => { xs.push(q[0]); ys.push(q[1]); }); addBox(lista, prisma(pg, z0, z0 + hw), p.tipo === 'DIVISORIA' ? COR_DIV : COR_ALV, { pil: true }); });   // mesma cor da parede
-    if (xs.length) {
-      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-      addBox(lista, prisma([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], z0 - laje, z0), '#d1d5db', { capa: 0, semBase: true });
-    }
+    if (xs.length) addPiso(lista, pv, z0, laje, xs, ys);
     if (o.modulos) itensDe(pv, z0, lista, o.numeros ? rots : null, cont);
   });
   return { lista: lista, rots: rots };

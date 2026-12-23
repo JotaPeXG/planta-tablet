@@ -885,7 +885,7 @@ function pontosPlanta(pv) {
     const F = G.segFrame(ch, +pr[1], v.inv);
     (v.itens || []).forEach(it => {
       if (it.tipo !== 'PTO') return; const cod = it.sub, l = layoutPonto(cod);
-      r.push({ p: G.paraMundo(F, it.x + it.w / 2, recuoPonto(F, it, pv)), n: [F.rx, F.ry], z: it.z + it.h / 2, tom: temModulo(cod, 'T') || cod.indexOf('TOMADA') === 0, key: temModulo(cod, 'K'), quadro: cod === 'QUADRO_ELETRICO',
+      r.push({ cod: cod, p: G.paraMundo(F, it.x + it.w / 2, recuoPonto(F, it, pv)), n: [F.rx, F.ry], z: it.z + it.h / 2, tom: temModulo(cod, 'T') || cod.indexOf('TOMADA') === 0, key: temModulo(cod, 'K'), quadro: cod === 'QUADRO_ELETRICO',
         nt: l ? l.reduce((n, x) => n + x.split('').filter(c => c === 'T').length, 0) : 0, nk: teclasPonto(cod), letra: pontoLetra(cod), cor: pontoGrupo(cod) === 'E' ? null : pontoCor(cod), va: it.va, circ: it.circ });
     });
   });
@@ -1603,5 +1603,5 @@ function sairComandosVistas(t) {
   if (VE.sel != null) { VE.sel = null; if (t === 'vista') { fez = true; renderLista(); renderForm(); desenharVista(); mini3D(false); } }
   return fez;
 }
-window.Vistas = { mostrar: mostrar, atualizar: atualizar, abrirParede: abrirParede, bancadasPlanta: bancadasPlanta, mudarBancada: mudarBancadaPlanta, mudarCuba: mudarCuba, pontosPlanta: pontosPlanta, texPedra: texPedra, sairComandos: sairComandosVistas, _t: { P3, construirPlanta: construirPlanta, fatias: fatias, Cena: Cena, VE: VE, CT: CT } };
+window.Vistas = { mostrar: mostrar, atualizar: atualizar, abrirParede: abrirParede, bancadasPlanta: bancadasPlanta, mudarBancada: mudarBancadaPlanta, mudarCuba: mudarCuba, pontosPlanta: pontosPlanta, texPedra: texPedra, sairComandos: sairComandosVistas, pdfAux: { fatias: fatias, uvDe: uvDe, posCorte: posCorte, pavZ: pavZ, LAJE: LAJE, bboxPv: bboxPv, pontoNome: pontoNome, pontoGrupo: pontoGrupo, tamPonto: tamPonto }, _t: { P3, construirPlanta: construirPlanta, fatias: fatias, Cena: Cena, VE: VE, CT: CT } };
 })();

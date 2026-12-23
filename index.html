@@ -87,6 +87,17 @@
   dialog button { height:42px; padding:0 16px; border-radius:8px; border:1px solid #9ca3af; background:#f9fafb; font-weight:600; }
   dialog button.pri { background:var(--acc); border-color:var(--acc); color:#fff; }
   dialog button.bad { color:var(--bad); border-color:var(--bad); margin-right:auto; }
+  /* v1.82: janela do PDF do detalhamento */
+  #dlgPdf { width:min(620px,96vw); max-height:92vh; overflow:auto; }
+  #dlgPdf textarea { width:100%; min-height:58px; font:inherit; font-size:14px; border:1px solid #9ca3af; border-radius:6px; padding:6px 8px; resize:vertical; }
+  #dlgPdf h4 { margin:14px 0 2px; font-size:14px; color:#111827; border-top:1px solid #e5e7eb; padding-top:10px; }
+  #dlgPdf .folhas { display:flex; flex-wrap:wrap; gap:6px 18px; }
+  #dlgPdf .folhas label { display:flex; align-items:center; gap:8px; margin:4px 0; font-size:15px; color:#111827; }
+  #dlgPdf .folhas input { width:22px; height:22px; }
+  #dlgPdf .dois { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; }
+  #dlgPdf .logo { display:flex; align-items:center; gap:10px; margin-top:4px; }
+  #dlgPdf .logo img { width:64px; height:64px; object-fit:contain; border:1px solid #e5e7eb; border-radius:6px; background:#fff; }
+  #dlgPdf small { color:#6b7280; }
 </style>
 </head>
 <body>
@@ -116,6 +127,7 @@
     <button id="abrir">Abrir</button>
     <button id="driveAbrir">Abrir do Drive</button>
     <button id="salvar" class="pri">Salvar / Enviar</button>
+    <button id="pdf" title="PDF do detalhamento: planta baixa, pontos e cortes em A3 com carimbo">Gerar PDF</button>
     <button id="config" aria-label="Configurações" title="Configurações" style="font-size:22px">⚙</button>
   </div>
   <div id="rolBot" class="rolBotoes" title="Arraste para rolar os botões"><div></div></div>
@@ -140,18 +152,36 @@
     <button class="pri" id="pOk" type="button">OK</button>
   </div>
 </dialog>
+<dialog id="dlgPdf">
+  <h3 style="margin:0 0 6px">PDF do detalhamento (A3)</h3>
+  <div class="folhas"><label><input type="checkbox" id="fPlanta" checked> Planta baixa</label><label><input type="checkbox" id="fPontos" checked> Planta de pontos</label><label><input type="checkbox" id="fCorteA" checked> Corte A–A</label><label><input type="checkbox" id="fCorteB" checked> Corte B–B</label></div>
+  <h4>Carimbo deste projeto</h4>
+  <label>Tipo de projeto</label><input id="cTipo">
+  <label>Nome do projeto</label><input id="cTitulo">
+  <label>Endereço da obra</label><textarea id="cEnd" rows="2"></textarea>
+  <label>Proprietários</label><input id="cProp">
+  <div class="dois"><div><label>Etapa</label><input id="cEtapa"></div><div><label>Revisão</label><input id="cRev"></div></div>
+  <label>Data</label><input id="cData">
+  <h4>Escritório <small>(fica guardado só neste aparelho)</small></h4>
+  <div class="logo"><img id="cLogoImg" alt=""><button type="button" id="cLogoBt">Escolher logo</button><button type="button" id="cLogoTira">Tirar</button><input type="file" id="cLogoArq" accept="image/*" hidden></div>
+  <label>Contatos (endereço, telefone, site, e-mail — uma linha cada)</label><textarea id="cCont" rows="4"></textarea>
+  <label>Responsáveis técnicos (um por linha)</label><textarea id="cResp" rows="2"></textarea>
+  <label>Observações especiais (uma por linha)</label><textarea id="cObs" rows="4"></textarea>
+  <div class="acoes" style="flex-wrap:wrap"><button type="button" id="cImport" style="margin-right:auto">Importar carimbo (arquivo)</button><input type="file" id="cImportArq" accept=".json,application/json" hidden><button type="button" id="pdfX">Cancelar</button><button type="button" class="pri" id="pdfOk">Gerar PDF</button></div>
+</dialog>
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=81"></script>
-<script src="three.min.js?v=81"></script>
-<script src="calc.js?v=81"></script>
-<script src="vistas.js?v=81"></script>
-<script src="drive.js?v=81"></script>
+<script src="geom.js?v=82"></script>
+<script src="three.min.js?v=82"></script>
+<script src="calc.js?v=82"></script>
+<script src="vistas.js?v=82"></script>
+<script src="drive.js?v=82"></script>
+<script src="pdf.js?v=82"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.81 · cotas sem contorno, sem TOTAL e PISO no corte · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.82 · botão Gerar PDF (detalhamento A3 com carimbo) · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'); let ctx = cv.getContext('2d');   // let (v1.80): plantaLimpa desenha a mesma planta em outro canvas (planta pequena dos Cortes)
 
@@ -1194,6 +1224,48 @@ async function salvar() {
   toast('Baixado: ' + nome + ' (pasta Downloads)', 3500);
 }
 $('#salvar').addEventListener('click', salvar);
+// v1.82: PDF do DETALHAMENTO (pdf.js): folhas A3 no modelo do usuário. Carimbo do projeto fica no projeto (S.carimbo); o do escritório (logo, contatos,
+// responsáveis, observações) fica só no aparelho (localStorage carimboEscritorio), nunca no código publicado. Importar = arquivo .json (formato planta-tablet-carimbo).
+const hojeBr = () => { const d = new Date(); return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear(); };
+function lerEscritorio() { try { return JSON.parse(localStorage.getItem('carimboEscritorio')) || {}; } catch (e) { return {}; } }
+let pdfLogo = '';
+function mostrarLogo() { const im = $('#cLogoImg'); im.src = pdfLogo || ''; im.style.visibility = pdfLogo ? 'visible' : 'hidden'; }
+function preencherPdf() {
+  const c = Object.assign({ tipo: 'PROJETO EXECUTIVO - CONSTRUÇÃO', titulo: S.nome || '', endereco: '', proprietarios: '', etapa: 'DETALHAMENTO', revisao: 'R00' }, S.carimbo || {}), e = lerEscritorio();
+  $('#cTipo').value = c.tipo; $('#cTitulo').value = c.titulo; $('#cEnd').value = c.endereco; $('#cProp').value = c.proprietarios; $('#cEtapa').value = c.etapa; $('#cRev').value = c.revisao; $('#cData').value = hojeBr();
+  pdfLogo = e.logo || ''; mostrarLogo(); $('#cCont').value = e.contatos || ''; $('#cResp').value = e.responsaveis || ''; $('#cObs').value = e.observacoes || '';
+}
+function guardarCarimbo() {
+  S.carimbo = { tipo: $('#cTipo').value.trim(), titulo: $('#cTitulo').value.trim(), endereco: $('#cEnd').value.trim(), proprietarios: $('#cProp').value.trim(), etapa: $('#cEtapa').value.trim(), revisao: $('#cRev').value.trim() }; guardar();
+  const e = { logo: pdfLogo, contatos: $('#cCont').value.trim(), responsaveis: $('#cResp').value.trim(), observacoes: $('#cObs').value.trim() };
+  try { localStorage.setItem('carimboEscritorio', JSON.stringify(e)); } catch (er) { toast('Logo grande demais para guardar no aparelho', 3500); }
+  return { projeto: Object.assign({ data: $('#cData').value.trim() || hojeBr() }, S.carimbo), escritorio: e };
+}
+$('#pdf').addEventListener('click', () => { if (drawing && drawing.pts.length >= 2) concluir(false); if (S.pavs.every(p => !p.chains.length && !p.pilares.length)) { toast('A planta está vazia'); return; } preencherPdf(); $('#dlgPdf').showModal(); });
+$('#pdfX').addEventListener('click', () => $('#dlgPdf').close());
+$('#cLogoBt').addEventListener('click', () => $('#cLogoArq').click());
+$('#cLogoTira').addEventListener('click', () => { pdfLogo = ''; mostrarLogo(); });
+$('#cLogoArq').addEventListener('change', (ev) => { const fi = ev.target.files[0]; ev.target.value = ''; if (!fi) return; const im = new Image(); im.onload = () => { const k = Math.min(1, 480 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); pdfLogo = c.toDataURL('image/png'); mostrarLogo(); URL.revokeObjectURL(im.src); }; im.src = URL.createObjectURL(fi); });
+$('#cImport').addEventListener('click', () => $('#cImportArq').click());
+$('#cImportArq').addEventListener('change', async (ev) => {
+  const fi = ev.target.files[0]; ev.target.value = ''; if (!fi) return;
+  try { const d = JSON.parse(await fi.text()), e = d && d.escritorio; if (!e) throw new Error('não é um arquivo de carimbo');
+    if (e.logo) { pdfLogo = e.logo; mostrarLogo(); } if (e.contatos != null) $('#cCont').value = e.contatos; if (e.responsaveis != null) $('#cResp').value = e.responsaveis; if (e.observacoes != null) $('#cObs').value = e.observacoes;
+    toast('Carimbo importado (fica guardado ao gerar o PDF)', 3000);
+  } catch (er) { toast('Não deu para ler o carimbo: ' + er.message, 4000); }
+});
+$('#pdfOk').addEventListener('click', async () => {
+  const car = guardarCarimbo(), op = Object.assign({ planta: $('#fPlanta').checked, pontos: $('#fPontos').checked, corteA: $('#fCorteA').checked, corteB: $('#fCorteB').checked }, car);
+  if (!op.planta && !op.pontos && !op.corteA && !op.corteB) { toast('Marque pelo menos uma folha'); return; }
+  $('#dlgPdf').close(); toast('Gerando o PDF…', 6000);
+  try { const r = await PdfDet.gerar(op), nome = (S.nome || 'planta').trim().replace(/[^\p{L}\p{N}\- ]+/gu, '_') + ' - DETALHAMENTO.pdf'; await entregarArquivo(r.blob, nome, 'application/pdf', r.folhas + ' folha(s)'); }
+  catch (er) { console.error(er); toast('Não deu para gerar o PDF: ' + er.message, 5000); }
+});
+async function entregarArquivo(blob, nome, tipo, info) {   // compartilhar (tablet) ou baixar (Downloads)
+  try { const fi = new File([blob], nome, { type: tipo }); if (navigator.canShare && navigator.canShare({ files: [fi] })) { await navigator.share({ files: [fi], title: nome }); toast('PDF enviado: ' + nome, 3500); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  toast('PDF baixado (' + info + '): ' + nome, 4000);
+}
 $('#driveAbrir').addEventListener('click', async () => {
   try {
     if (!Drive.ativo()) { toast('Configure o Drive em Projeto primeiro', 3000); return; }
@@ -1285,7 +1357,7 @@ $('#cfgAtualizar').addEventListener('click', async () => {
     if ('serviceWorker' in navigator) (await navigator.serviceWorker.getRegistrations()).forEach(r => r.unregister());
     if (window.caches) (await caches.keys()).forEach(k => caches.delete(k));
   } catch (e) {}
-  try { await Promise.all(['index.html', 'geom.js', 'three.min.js', 'calc.js', 'vistas.js', 'drive.js'].map(f => fetch(f + '?v=' + Date.now(), { cache: 'reload' }).then(() => fetch(f, { cache: 'reload' })))); } catch (e) {}   // renova também a cópia guardada pelo navegador (vale ~10 min no GitHub Pages)
+  try { await Promise.all(['index.html', 'geom.js', 'three.min.js', 'calc.js', 'vistas.js', 'drive.js', 'pdf.js'].map(f => fetch(f + '?v=' + Date.now(), { cache: 'reload' }).then(() => fetch(f, { cache: 'reload' })))); } catch (e) {}   // renova também a cópia guardada pelo navegador (vale ~10 min no GitHub Pages)
   location.href = location.pathname + '?atualizado=' + Date.now();
 });
 if (typeof G.faceSeg !== 'function' && !sessionStorage.getItem('recarregou')) { sessionStorage.setItem('recarregou', '1'); $('#cfgAtualizar').click(); }   // geom.js antigo guardado no tablet: baixa tudo de novo sozinho

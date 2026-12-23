@@ -12,10 +12,13 @@ No SolidWorks (suplemento Automação de Produção >= 2.243):
 Arquivos: index.html + geom.js (o app), sw.js + manifest.webmanifest + icones (instalação), build.js (gera planta-tablet.html).
 O .json traz as paredes já em polígonos (mm) e, em "app", o estado completo para reabrir no tablet (botão Abrir).
 v1.3 - novas telas (botões no topo):
-  Prévia 3D: a sala em 3D (gira com 1 dedo; 2 dedos movem/dão zoom; duplo toque enquadra), Paredes baixas, Módulos, Números e um botão por pavimento.
-  Cortes: Longitudinal (A-A) e Transversal (B-B). Toque/arraste na planta para mudar a linha; toque numa medida azul do corte (pé-direito, piso, porta) para digitar.
+  Prévia 3D: a sala em 3D (gira com 1 dedo; 2 dedos movem/dão zoom; Vista padrão enquadra), Paredes baixas, Módulos, Números e um botão por pavimento.
+  Cortes: Longitudinal (A-A) e Transversal (B-B). Toque/arraste na planta para mudar a linha; toque numa medida azul do corte (pé-direito, porta, janela) para digitar.
   Vista de parede: na Planta, toque numa parede (Mover) e em "Vista da parede". Abas Vista frontal / superior / de corte + prévia 3D da parede.
     Adicione módulo inferior, superior, armário alto, bancada e pontos elétricos/hidráulicos; arraste, use as alças (largura/altura/profundidade) e toque nos números azuis para digitar.
+  Gerar PDF: detalhamento em folhas A3 com carimbo (planta baixa com cotas e quadro de esquadrias, planta de pontos com legenda,
+    cortes A–A e B–B), escala automática. Os dados do escritório (logo, contatos, responsáveis, observações) ficam só no aparelho:
+    na primeira vez toque em "Importar carimbo (arquivo)" e escolha CARIMBO\carimbo-JP.json (nesta pasta do Drive).
   Os módulos e pontos vão no .json (campo "modulos" de cada pavimento, com polígono em planta, altura e portas). O suplemento ainda NÃO lê esse campo (só paredes, pilares e portas).
 Janelas ainda não existem (só portas).
 

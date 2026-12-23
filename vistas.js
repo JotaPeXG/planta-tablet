@@ -380,7 +380,8 @@ function paredePecas(lista, pts, ops, z0, hw, cor) {
   peca(cur, 1, z0, z0 + hw);
 }
 function abertDe(pv, ch, F, k, hw) {
-  return pv.portas.filter(po => po.chain === ch.id && po.seg === k).map(po => { const ab = G.abertura(po, hw, PH()); return { s0: Math.max(0, (po.t - po.larg / 2) / F.L), s1: Math.min(1, (po.t + po.larg / 2) / F.L), zi: ab.zi, zf: ab.zf }; }).sort((a, b) => a.s0 - b.s0);
+  const Lp = F.Lp || F.L;   // po.t é medido na linha dos pontos
+  return pv.portas.filter(po => po.chain === ch.id && po.seg === k).map(po => { const ab = G.abertura(po, hw, PH()); return { s0: Math.max(0, (po.t - po.larg / 2) / Lp), s1: Math.min(1, (po.t + po.larg / 2) / Lp), zi: ab.zi, zf: ab.zf }; }).sort((a, b) => a.s0 - b.s0);
 }
 function corItem(it) {
   if (it.tipo === 'PTO') { const t = PONTOS.find(x => x[0] === it.sub); return t ? t[3] : '#eab308'; }
@@ -393,7 +394,7 @@ function itensDe(pv, z0, lista, rots, cont, so) {
     const F = G.segFrame(ch, +pr[1], (pv.vistas[key] || {}).inv);
     (pv.vistas[key].itens || []).forEach((it, ix) => {
       const pg = G.itemPoly(F, it), c8 = prisma(pg, z0 + it.z, z0 + it.z + it.h); let zt = z0 + it.z + it.h;
-      if (it.tipo === 'BANCADA') zt = bancada3D(lista, F, it, z0, pv.vistas[key]); else addBox(lista, c8, corItem(it), { max: 300 });
+      if (it.tipo === 'BANCADA') zt = bancada3D(lista, F, it, z0, pv.vistas[key], G.obstVista(pv, F)); else addBox(lista, c8, corItem(it), { max: 300 });
       if (rots && (so || it.tipo !== 'PTO')) { const cc = avg(c8); rots.push({ p: [cc[0], cc[1], zt + 70], t: String(so ? ix + 1 : ++cont.n) }); }
     });
   });
@@ -425,15 +426,17 @@ function construirParede(id, seg) {
   pg.pts.forEach(p => { xs.push(p[0]); ys.push(p[1]); });
   let prof = 700; ((v && v.itens) || []).forEach(it => { prof = Math.max(prof, it.p + 100); G.itemPoly(F, it).forEach(p => { xs.push(p[0]); ys.push(p[1]); }); });
   [G.paraMundo(F, 0, prof), G.paraMundo(F, F.L, prof)].forEach(p => { xs.push(p[0]); ys.push(p[1]); });
+  const pils = pv.pilares.filter(p => G.obstVista({ pilares: [p] }, F).length); pils.forEach(p => G.pilarPoly(p).forEach(q => { xs.push(q[0]); ys.push(q[1]); }));   // pilares desta face
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
   addBox(lista, prisma([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], -LAJE(), 0), '#d1d5db', { capa: 0, semBase: true });
   paredePecas(lista, pg.pts, abertDe(pv, ch, F, seg, hw), 0, hw, ch.tipo === 'DIVISORIA' ? COR_DIV : COR_ALV);
+  pils.forEach(p => addBox(lista, prisma(G.pilarPoly(p), 0, hw), p.tipo === 'DIVISORIA' ? COR_DIV : COR_ALV, { pil: true }));
   itensDe(pv, 0, lista, rots, cont, { id: id, seg: seg });
   return { lista: lista, rots: rots };
 }
 
 
-// ============================================================ bancada de pedra (mesmas regras da VistaParede.cs / PecasBancada do suplemento, sem pilares)
+// ============================================================ bancada de pedra (mesmas regras da VistaParede.cs / PecasBancada do suplemento, com pilares desde a v1.40)
 // Pedra sempre de 20 mm. it.z = base da pedra; altura do tampo = z + 20. Coordenadas locais: x da esquerda da bancada, y de -P (frente) a 0 (parede).
 const PEDRAS = { ESCURA: { nome: 'Pedra escura', cor: '#303034', hach: '#9ca3af' }, BRANCA: { nome: 'Pedra branca', cor: '#f0f0f3', hach: '#374151' } };
 const ACO = '#bcc2ca';
@@ -463,36 +466,77 @@ function ladosLivres(v, F, b) {
   return [!toca(b.x), !toca(b.x + b.w)];
 }
 // devolve peças: caixas {x0,y0,x1,y1,z0,z1} ou perfis {perfil:[[h,z]..], eixo:'X'|'Y', a0, a1}; z relativo ao TOPO da pedra
-function pecasBancada(b, lE, lD) {
+// obst = pilares em x da VISTA {x0, x1, profundidade} (G.obstVista). A bancada contorna como a PecasBancada do suplemento (2.162/2.183/2.198):
+// o tampo ganha recorte em degrau atrás de cada pilar, pilar mais fundo que a bancada separa o tampo em pedaços (cada um com a sua borda),
+// a borda da ponta livre vai só até a face da parede NAQUELA ponta e o espelho (rodabanca) dá a volta no pilar.
+function pecasBancada(b, lE, lD, obst) {
   bancadaDef(b);
   const r = [], L = b.w, P = b.p, e = b.esp, bh = Math.max(b.borda, e), reta = b.bordaTipo === 'RETA', cor = (PEDRAS[b.pedra] || PEDRAS.ESCURA).cor;
   const xl = lE ? e : 0, xr = lD ? L - e : L, yl = -P + e;
   const box = (nome, c, x0, y0, x1, y1, z0, z1) => { if (x1 - x0 > 0.01 && y1 - y0 > 0.01) r.push({ nome: nome, cor: c, x0: x0, y0: y0, x1: x1, y1: y1, z0: z0, z1: z1 }); };
   const anel = (nome, c, o, i, z0, z1) => { box(nome, c, o[0], o[1], o[2], i[1], z0, z1); box(nome, c, o[0], i[3], o[2], o[3], z0, z1); box(nome, c, o[0], i[1], i[0], i[3], z0, z1); box(nome, c, i[2], i[1], o[2], i[3], z0, z1); };
-  let furo = null, emb = b.cuba === 'EMBUTIDA';
+  // pilares dentro do vão do tampo, em x relativo à bancada
+  const ob = (obst || []).map(o => [Math.max(o[0] - b.x, xl), Math.min(o[1] - b.x, xr), o[2]]).filter(o => o[1] - o[0] > 5 && o[2] > 5).sort((a, c) => a[0] - c[0]);
+  const fundos = ob.filter(o => o[2] >= -yl - 5);   // pilar que atravessa a bancada toda
+  const trechos = []; let ini = xl; fundos.forEach(o => { if (o[0] - ini > 20) trechos.push([ini, o[0]]); ini = Math.max(ini, o[1]); }); if (xr - ini > 20) trechos.push([ini, xr]); if (!trechos.length) trechos.push([xl, xr]);
+  // tampo de cada trecho: frente reta e fundo em degraus (a profundidade do pilar vira o fundo naquele pedaço), em retângulos
+  const rets = [];
+  trechos.forEach(t => {
+    const rec = ob.filter(o => o[2] < -yl - 5 && o[1] > t[0] + 0.1 && o[0] < t[1] - 0.1), xs = [t[0], t[1]];
+    rec.forEach(o => xs.push(Math.max(t[0], o[0]), Math.min(t[1], o[1])));
+    const u = [...new Set(xs.map(x => Math.round(x * 100) / 100))].sort((a, c) => a - c);
+    for (let i = 0; i + 1 < u.length; i++) { const xm = (u[i] + u[i + 1]) / 2; let d = 0; rec.forEach(o => { if (xm > o[0] && xm < o[1]) d = Math.max(d, o[2]); }); const ul = rets[rets.length - 1]; if (ul && Math.abs(ul[2] - u[i]) < 0.01 && Math.abs(ul[3] + d) < 0.01) ul[2] = u[i + 1]; else rets.push([u[i], yl, u[i + 1], -d]); }
+  });
+  let furo = null; const emb = b.cuba === 'EMBUTIDA';
   if (b.cuba !== 'NENHUMA') {
     const f = emb ? 0 : 30, cx0 = b.cubaX, cy0 = -P + b.cubaY, cw = b.cubaL, ch = b.cubaP; furo = [cx0 + f, cy0 + f, cx0 + cw - f, cy0 + ch - f];
-    if (!(furo[0] > xl + 5 && furo[2] < xr - 5 && furo[1] > yl + 5 && furo[3] < -5)) furo = null;
+    const livre = trechos.some(t => furo[0] > t[0] + 5 && furo[2] < t[1] - 5) && furo[1] > yl + 5 && furo[3] < -5 && !ob.some(o => furo[2] > o[0] - 5 && furo[0] < o[1] + 5 && furo[3] > -o[2] - 5);
+    if (!livre) furo = null;
     else {
       const R = (k) => [cx0 + k, cy0 + k, cx0 + cw - k, cy0 + ch - k];
       if (emb) { const fundo = -e - b.cubaH; anel('CUBA PAREDES', ACO, R(-10), R(2), fundo, -e); box('CUBA FUNDO', ACO, cx0, cy0, cx0 + cw, cy0 + ch, fundo - 3, fundo); }
       else { anel('CUBA BORDA', ACO, R(0), R(34), 0, 4); anel('CUBA PAREDES', ACO, R(28), R(32), -b.cubaH, 0); box('CUBA FUNDO', ACO, cx0 + 28, cy0 + 28, cx0 + cw - 28, cy0 + ch - 28, -b.cubaH - 3, -b.cubaH); }
     }
   }
-  if (furo) { box('TAMPO', cor, xl, yl, xr, furo[1], -e, 0); box('TAMPO', cor, xl, furo[3], xr, 0, -e, 0); box('TAMPO', cor, xl, furo[1], furo[0], furo[3], -e, 0); box('TAMPO', cor, furo[2], furo[1], xr, furo[3], -e, 0); }
-  else box('TAMPO', cor, xl, yl, xr, 0, -e, 0);
+  const menos = (q, f) => {   // retângulo q sem o furo f
+    if (!f || f[0] >= q[2] || f[2] <= q[0] || f[1] >= q[3] || f[3] <= q[1]) return [q];
+    const y0 = Math.max(q[1], f[1]), y1 = Math.min(q[3], f[3]); return [[q[0], q[1], q[2], y0], [q[0], y1, q[2], q[3]], [q[0], y0, Math.max(q[0], f[0]), y1], [Math.min(q[2], f[2]), y0, q[2], y1]];
+  };
+  rets.forEach(q => menos(q, furo).forEach(z => box('TAMPO', cor, z[0], z[1], z[2], z[3], -e, 0)));
+  // perfil da parede atrás da bancada, de 0 a L: {xa, xb, profundidade da face}; profundidade >= P - e = sem pedra (o pilar atravessa)
+  const perfil = [], obP = (obst || []).map(o => [Math.max(o[0] - b.x, 0), Math.min(o[1] - b.x, L), o[2]]).filter(o => o[1] - o[0] > 5 && o[2] > 5);
+  const cx = [...new Set([0, L].concat(...obP.map(o => [o[0], o[1]])))].sort((a, c) => a - c);
+  for (let i = 0; i + 1 < cx.length; i++) { if (cx[i + 1] - cx[i] < 0.5) continue; const xm = (cx[i] + cx[i + 1]) / 2; let dd = 0; obP.forEach(o => { if (xm > o[0] && xm < o[1]) dd = Math.max(dd, o[2]); });
+    if (perfil.length && Math.abs(perfil[perfil.length - 1][2] - dd) < 0.5) perfil[perfil.length - 1][1] = cx[i + 1]; else perfil.push([cx[i], cx[i + 1], dd]); }
+  if (!perfil.length) perfil.push([0, L, 0]);
+  const semPedra = P - e - 5, dE = perfil[0][2], dD = perfil[perfil.length - 1][2];
   const zb0 = reta ? -(bh - 10) : -bh, zb1 = reta ? 10 : 0, ye = b.espelho > 0 ? e : 0, yF = -P, yi = -P + e;
-  if (reta) {
-    box('BORDA FRENTE', cor, 0, -P, L, -P + e, zb0, zb1);
-    if (lE) { box('BORDA ESQUERDA', cor, 0, -P + e, e, -ye, zb0, zb1); if (ye > 0) box('BORDA ESQUERDA FUNDO', cor, 0, -e, e, 0, zb0, 0); }
-    if (lD) { box('BORDA DIREITA', cor, L - e, -P + e, L, -ye, zb0, zb1); if (ye > 0) box('BORDA DIREITA FUNDO', cor, L - e, -e, L, 0, zb0, 0); }
-  } else {
-    r.push({ nome: 'BORDA FRENTE', cor: cor, perfil: [[yF, 0], [yF, -bh], [yi, -bh], [yi, -e]], eixo: 'X', a0: 0, a1: L });
-    r.push({ nome: 'TAMPO CUNHA FRENTE', cor: cor, perfil: [[yF, 0], [yi, 0], [yi, -e]], eixo: 'X', a0: 0, a1: L });
-    if (lE) { r.push({ nome: 'BORDA ESQUERDA', cor: cor, perfil: [[0, 0], [0, -bh], [e, -bh], [e, -e]], eixo: 'Y', a0: yi, a1: 0 }); r.push({ nome: 'TAMPO CUNHA ESQUERDA', cor: cor, perfil: [[0, 0], [e, 0], [e, -e]], eixo: 'Y', a0: yi, a1: 0 }); }
-    if (lD) { r.push({ nome: 'BORDA DIREITA', cor: cor, perfil: [[L, 0], [L, -bh], [L - e, -bh], [L - e, -e]], eixo: 'Y', a0: yi, a1: 0 }); r.push({ nome: 'TAMPO CUNHA DIREITA', cor: cor, perfil: [[L, 0], [L - e, 0], [L - e, -e]], eixo: 'Y', a0: yi, a1: 0 }); }
+  trechos.forEach(t => {   // a borda acompanha CADA pedaço; só as pontas livres ganham borda de lado
+    const livE = lE && t[0] <= xl + 0.5, livD = lD && t[1] >= xr - 0.5, lo = livE ? 0 : t[0], hi = livD ? L : t[1];
+    if (reta) {
+      box('BORDA FRENTE', cor, lo, -P, hi, -P + e, zb0, zb1);
+      if (livE && dE < semPedra) { box('BORDA ESQUERDA', cor, 0, -P + e, e, -dE - ye, zb0, zb1); if (ye > 0) box('BORDA ESQUERDA FUNDO', cor, 0, -dE - e, e, -dE, zb0, 0); }
+      if (livD && dD < semPedra) { box('BORDA DIREITA', cor, L - e, -P + e, L, -dD - ye, zb0, zb1); if (ye > 0) box('BORDA DIREITA FUNDO', cor, L - e, -dD - e, L, -dD, zb0, 0); }
+    } else {
+      r.push({ nome: 'BORDA FRENTE', cor: cor, perfil: [[yF, 0], [yF, -bh], [yi, -bh], [yi, -e]], eixo: 'X', a0: lo, a1: hi });
+      r.push({ nome: 'TAMPO CUNHA FRENTE', cor: cor, perfil: [[yF, 0], [yi, 0], [yi, -e]], eixo: 'X', a0: lo, a1: hi });
+      if (livE && dE < semPedra) { r.push({ nome: 'BORDA ESQUERDA', cor: cor, perfil: [[0, 0], [0, -bh], [e, -bh], [e, -e]], eixo: 'Y', a0: yi, a1: -dE }); r.push({ nome: 'TAMPO CUNHA ESQUERDA', cor: cor, perfil: [[0, 0], [e, 0], [e, -e]], eixo: 'Y', a0: yi, a1: -dE }); }
+      if (livD && dD < semPedra) { r.push({ nome: 'BORDA DIREITA', cor: cor, perfil: [[L, 0], [L, -bh], [L - e, -bh], [L - e, -e]], eixo: 'Y', a0: yi, a1: -dD }); r.push({ nome: 'TAMPO CUNHA DIREITA', cor: cor, perfil: [[L, 0], [L - e, 0], [L - e, -e]], eixo: 'Y', a0: yi, a1: -dD }); }
+    }
+  });
+  if (b.espelho > 0) {   // espelho: faixas de 20 mm que seguem o perfil (parede, pilar) e se encaixam sem sobrepor; o canto de fora fica com quem avança
+    const h = b.espelho, np = perfil.length;
+    for (let i = 0; i < np; i++) {
+      let xa = perfil[i][0], xb = perfil[i][1]; const dd = perfil[i][2]; if (dd >= semPedra) continue;
+      if (i > 0) xa += perfil[i - 1][2] < dd ? -e : e; if (i < np - 1) xb += perfil[i + 1][2] < dd ? e : -e;
+      box('RODABANCA', cor, Math.max(0, xa), -dd - e, Math.min(L, xb), -dd, 0, h);
+    }
+    for (let i = 0; i + 1 < np; i++) {   // degrau: faixa de lado na face lateral do pilar
+      const s0 = perfil[i][1], d1 = perfil[i][2], d2 = perfil[i + 1][2]; if (Math.abs(d1 - d2) < 0.5) continue;
+      const dmx = Math.min(Math.max(d1, d2), P - e), dmn = Math.min(d1, d2); if (dmx - dmn < 1) continue;
+      if (d2 > d1) box('RODABANCA DEGRAU', cor, s0 - e, -dmx, s0, -dmn, 0, h); else box('RODABANCA DEGRAU', cor, s0, -dmx, s0 + e, -dmn, 0, h);
+    }
   }
-  if (b.espelho > 0) box('RODABANCA', cor, 0, -e, L, 0, 0, b.espelho);
   return r;
 }
 // laço 3D genérico (prisma entre dois contornos de mesmo tamanho)
@@ -505,9 +549,9 @@ function addPrismaGen(lista, A, B, cor, tex) {
     lista.push({ p: p, c: c, n: nn, cor: cor, e: null, capa: 1, tex: tex });
   });
 }
-function bancada3D(lista, F, it, z0, v) {
+function bancada3D(lista, F, it, z0, v, ob) {
   const lv = ladosLivres(v, F, it), top = z0 + it.z + it.h, W = (x, y, z) => { const m = G.paraMundo(F, it.x + x, -y); return [m[0], m[1], top + z]; };
-  pecasBancada(it, lv[0], lv[1]).forEach(pc => {
+  pecasBancada(it, lv[0], lv[1], ob).forEach(pc => {
     if (pc.perfil) { const f = (a) => pc.perfil.map(q => pc.eixo === 'X' ? W(a, q[0], q[1]) : W(q[0], a, q[1])); addPrismaGen(lista, f(pc.a0), f(pc.a1), pc.cor, pc.cor === ACO ? null : (it.pedra === 'BRANCA' ? 'BRANCA' : 'ESCURA')); }
     else addPrismaGen(lista, [[pc.x0, pc.y0], [pc.x1, pc.y0], [pc.x1, pc.y1], [pc.x0, pc.y1]].map(q => W(q[0], q[1], pc.z0)), [[pc.x0, pc.y0], [pc.x1, pc.y0], [pc.x1, pc.y1], [pc.x0, pc.y1]].map(q => W(q[0], q[1], pc.z1)), pc.cor, pc.cor === ACO ? null : (it.pedra === 'BRANCA' ? 'BRANCA' : 'ESCURA'));
   });
@@ -516,7 +560,7 @@ function bancada3D(lista, F, it, z0, v) {
 // pegada em planta de uma peça: [x0,y0,x1,y1] local
 const pegada = (pc) => pc.perfil ? (pc.eixo === 'X' ? [pc.a0, Math.min(...pc.perfil.map(q => q[0])), pc.a1, Math.max(...pc.perfil.map(q => q[0]))] : [Math.min(...pc.perfil.map(q => q[0])), pc.a0, Math.max(...pc.perfil.map(q => q[0])), pc.a1]) : [pc.x0, pc.y0, pc.x1, pc.y1];
 function desBancadaFrontal(c, X, Y, s, it, v, F, sl) {
-  const top = it.z + it.h, lv = ladosLivres(v, F, it), pcs = pecasBancada(it, lv[0], lv[1]).slice().sort((a, b) => (b.perfil ? b.perfil[0][0] : b.y1) - (a.perfil ? a.perfil[0][0] : a.y1));
+  const top = it.z + it.h, lv = ladosLivres(v, F, it), pcs = pecasBancada(it, lv[0], lv[1], G.obstVista(pav(), F)).slice().sort((a, b) => (b.perfil ? b.perfil[0][0] : b.y1) - (a.perfil ? a.perfil[0][0] : a.y1));
   const sx = (x) => X(it.x + x);
   pcs.forEach(pc => {
     if (/^CUBA/.test(pc.nome)) return; c.beginPath();
@@ -528,7 +572,7 @@ function desBancadaFrontal(c, X, Y, s, it, v, F, sl) {
   if (sl) { c.strokeStyle = '#2563eb'; c.lineWidth = 3; c.strokeRect(x, y, w, Math.max(h, 8)); }
 }
 function desBancadaPlanta(c, X, Y, s, it, v, F, sl) {
-  const lv = ladosLivres(v, F, it), pcs = pecasBancada(it, lv[0], lv[1]).filter(pc => !/^CUBA/.test(pc.nome));
+  const lv = ladosLivres(v, F, it), pcs = pecasBancada(it, lv[0], lv[1], G.obstVista(pav(), F)).filter(pc => !/^CUBA/.test(pc.nome));
   const z1 = (pc) => pc.perfil ? Math.max(...pc.perfil.map(q => q[1])) : pc.z1, ord = pcs.slice().sort((a, b) => z1(a) - z1(b));
   ord.forEach(pc => {
     const g = pegada(pc), x = X(it.x + g[0]), yy = Y(-g[3]), w = (g[2] - g[0]) * s, h = (g[3] - g[1]) * s;
@@ -546,7 +590,7 @@ function desBancadaPlanta(c, X, Y, s, it, v, F, sl) {
 // corte A–A da bancada no plano x (mm da esquerda da vista): hachura em cada peça cortada
 function desBancadaCorte(c, X, Y, it, xc, v, F, patPedra, patAco) {
   const top = it.z + it.h, lv = ladosLivres(v, F, it), xl = xc - it.x;
-  pecasBancada(it, lv[0], lv[1]).forEach(pc => {
+  pecasBancada(it, lv[0], lv[1], G.obstVista(pav(), F)).forEach(pc => {
     let poly = null;
     if (pc.perfil) { if (pc.eixo !== 'X' || xl < pc.a0 || xl > pc.a1) return; poly = pc.perfil.map(q => [-q[0], q[1]]); }
     else { if (xl < pc.x0 || xl > pc.x1) return; poly = [[-pc.y1, pc.z0], [-pc.y0, pc.z0], [-pc.y0, pc.z1], [-pc.y1, pc.z1]]; }
@@ -603,7 +647,7 @@ const PONTOS = [['TOMADA', 'Tomada baixa', 300, '#eab308'], ['TOMADA_BANCADA', '
   ['AGUA_FRIA', 'Água fria', 1100, '#0ea5e9'], ['AGUA_QUENTE', 'Água quente', 1100, '#ef4444'], ['ESGOTO', 'Esgoto', 500, '#6b7280'], ['GAS', 'Gás', 600, '#16a34a']];
 const ORDEM = ['ALTO', 'INF', 'BANCADA', 'SUP', 'PTO'];
 const chD = (id) => pav().chains.find(c => c.id === id);
-function vistaDe(id, seg) { const pv = pav(); pv.vistas = pv.vistas || {}; const k = id + ':' + seg; return pv.vistas[k] || (pv.vistas[k] = { itens: [] }); }
+function vistaDe(id, seg) { const pv = pav(); pv.vistas = pv.vistas || {}; const k = id + ':' + seg; return pv.vistas[k] || (pv.vistas[k] = { itens: [], ref: 'face' }); }
 function nomeItem(v, tipo, sub) {
   if (tipo === 'PTO') return (PONTOS.find(x => x[0] === sub) || PONTOS[0])[1];
   const n = v.itens.filter(i => i.tipo === tipo).length + 1; return TIPOS[tipo].nome + ' ' + (n < 10 ? '0' : '') + n;
@@ -734,7 +778,7 @@ function fatias(pv, eixo, c) {
       if (it.tipo === 'BANCADA') {   // pedra peça por peça: cortada = seção com hachura; atrás do plano = vista (contorno real); na frente do plano = não aparece
         const lv = ladosLivres(pv.vistas[key], F, it), top = it.z + it.h, W = (x, y, z) => { const m = G.paraMundo(F, it.x + x, -y); return [m[0], m[1], top + z]; };
         let corta = false, ve = false;
-        pecasBancada(it, lv[0], lv[1]).forEach(pc => {
+        pecasBancada(it, lv[0], lv[1], G.obstVista(pv, F)).forEach(pc => {
           let A, B;
           if (pc.perfil) { const f = (a) => pc.perfil.map(q => pc.eixo === 'X' ? W(a, q[0], q[1]) : W(q[0], a, q[1])); A = f(pc.a0); B = f(pc.a1); }
           else { const ring = (z) => [[pc.x0, pc.y0], [pc.x1, pc.y0], [pc.x1, pc.y1], [pc.x0, pc.y1]].map(q => W(q[0], q[1], z)); A = ring(pc.z0); B = ring(pc.z1); }
@@ -873,7 +917,7 @@ function montarVista(el) {
     else if (d.v) VE.cena.vista(d.v);
     else if (d.add) adicionar(d.add);
     else if (t.id === 'vpOk') setTela('planta');
-    else if (t.id === 'vpVirar') { const v = V_(), F = F_(); antes(); v.inv = !v.inv; v.itens.forEach(it => { it.x = Math.round((F.L - it.x - (it.tipo === 'PTO' ? 0 : it.w)) * 10) / 10; }); if (typeof v.xc === 'number') v.xc = F.L - v.xc; guardar(); renderLista(); renderForm(); desenharVista(); mini3D(true); toast('Lado da sala virado'); }
+    else if (t.id === 'vpVirar') { const v = V_(), Fo = F_(); antes(); v.inv = !v.inv; const Fn = F_(), k = (Fo.P0[0] - Fn.P0[0]) * Fn.gx + (Fo.P0[1] - Fn.P0[1]) * Fn.gy; v.itens.forEach(it => { it.x = Math.round((k - it.x - (it.tipo === 'PTO' ? 0 : it.w)) * 10) / 10; }); if (typeof v.xc === 'number') v.xc = Math.max(0, Math.min(Fn.L, k - v.xc)); guardar(); renderLista(); renderForm(); desenharVista(); mini3D(true); toast('Lado da sala virado'); }
     else if (t.closest && t.closest('[data-it]')) { VE.sel = +t.closest('[data-it]').dataset.it; renderLista(); desenharVista(); }
     else if (t.closest && t.closest('[data-bt]')) { const it = itemSel(); if (it) { antes(); bancadaDef(it); it.bordaTipo = t.closest('[data-bt]').dataset.bt; salvarV(); } }
     else if (t.id === 'vpEnc') { const it = itemSel(); if (it) { antes(); encaixarBancada(it); salvarV(); } }
@@ -892,6 +936,7 @@ function montarVista(el) {
   cv.addEventListener('pointerdown', vDown); cv.addEventListener('pointermove', vMove); cv.addEventListener('pointerup', vUp); cv.addEventListener('pointercancel', vUp);
 }
 function abrirParede(id, seg) {
+  G.migrarVistas(S);
   const ch = chD(id); if (!ch || seg >= G.nseg(ch) || G.len(G.segA(ch, seg), G.segB(ch, seg)) < 1) { toast('Escolha uma parede na planta (ferramenta Mover) primeiro'); return; }
   VE.id = id; VE.seg = seg; VE.sel = null; VE.aba = 'frontal'; document.querySelectorAll('#vpAbas [data-a]').forEach(b => b.classList.toggle('on', b.dataset.a === 'frontal'));
   setTela('vista');
@@ -948,6 +993,10 @@ function desFrontal(A, F, ch) {
     c.fillStyle = jn ? 'rgba(8,145,178,.12)' : 'rgba(37,99,235,.08)'; c.fillRect(X(xr[0]), Y(ab.zf), (xr[1] - xr[0]) * s, alt * s);
     c.save(); c.setLineDash([6, 4]); c.strokeStyle = cor; c.lineWidth = 1.5; c.strokeRect(X(xr[0]), Y(ab.zf), (xr[1] - xr[0]) * s, alt * s); c.restore(); c.fillStyle = cor; c.font = '11px system-ui'; c.textAlign = 'center'; c.fillText((jn ? 'JANELA ' : 'PORTA ') + Math.round(po.larg) + (jn ? ' × ' + Math.round(alt) + ' · peitoril ' + Math.round(ab.zi) : ''), X((xr[0] + xr[1]) / 2), Y(ab.zf) + 14);
   });
+  G.obstVista(pav(), F).forEach(o => {   // pilar na frente da parede: sombreado, com quanto avança na sala
+    c.fillStyle = 'rgba(156,163,175,.35)'; c.fillRect(X(o[0]), Y(pe), (o[1] - o[0]) * s, pe * s); c.strokeStyle = '#6b7280'; c.lineWidth = 1.5; c.strokeRect(X(o[0]), Y(pe), (o[1] - o[0]) * s, pe * s);
+    c.fillStyle = '#374151'; c.font = '11px system-ui'; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.fillText('PILAR · avança ' + Math.round(o[2]), X((o[0] + o[1]) / 2), Y(pe) + 14);
+  });
   const todos = v.itens;
   ordemItens(v).forEach(it => {
     const i = todos.indexOf(it), sl = it.id === VE.sel, T = TIPOS[it.tipo];
@@ -1002,6 +1051,8 @@ function desSuperior(A, F, ch) {
   VE.g = { s: s, X: X, Y: Y, x0: x0 };
   c.fillStyle = '#9ca3af'; c.fillRect(X(0), yW, F.L * s, F.esp * s); c.strokeStyle = '#374151'; c.lineWidth = 1.5; c.strokeRect(X(0), yW, F.L * s, F.esp * s);
   c.fillStyle = '#fff'; c.fillRect(X(0), Y(0), F.L * s, D * s); linha(c, X(0), Y(0), X(0), Y(D), '#d1d5db', 1); linha(c, X(F.L), Y(0), X(F.L), Y(D), '#d1d5db', 1);
+  const obs = G.obstVista(pav(), F), patP = hachura(c, '#a16207');
+  obs.forEach(o => { c.fillStyle = '#fde047'; c.fillRect(X(o[0]), Y(0), (o[1] - o[0]) * s, o[2] * s); c.fillStyle = patP; c.fillRect(X(o[0]), Y(0), (o[1] - o[0]) * s, o[2] * s); c.strokeStyle = '#374151'; c.lineWidth = 1.5; c.strokeRect(X(o[0]), Y(0), (o[1] - o[0]) * s, o[2] * s); });
   const todos = v.itens, ord = ['ALTO', 'INF', 'BANCADA', 'SUP', 'PTO'];
   ord.forEach(t => v.itens.filter(i => i.tipo === t).forEach(it => {
     const i = todos.indexOf(it), sl = it.id === VE.sel, T = TIPOS[t];
@@ -1012,6 +1063,7 @@ function desSuperior(A, F, ch) {
     else { c.fillStyle = T.cor; c.fillRect(x, y, w, h); c.strokeStyle = sl ? '#2563eb' : T.brd; c.lineWidth = sl ? 3 : 1.5; c.strokeRect(x, y, w, h); }
     badge(c, x + 14, y + 14 + ({ BANCADA: 24, SUP: 48 }[t] || 0), i + 1, sl);
   }));
+  obs.forEach(o => { c.save(); c.setLineDash([5, 4]); c.strokeStyle = '#374151'; c.lineWidth = 1.2; c.strokeRect(X(o[0]), Y(0), (o[1] - o[0]) * s, o[2] * s); c.restore(); });   // pilar por baixo de algum item continua à vista
   const it = itemSel();
   if (it && it.tipo !== 'PTO') {
     alca(c, X(it.x), Y(it.p / 2)); alca(c, X(it.x + it.w), Y(it.p / 2)); alca(c, X(it.x + it.w / 2), Y(it.p));
@@ -1036,6 +1088,7 @@ function desCorteParede(A, F, ch) {
   // os que ficam à direita do corte e não foram cortados aparecem leves
   v.itens.forEach(it => { if (it.tipo === 'PTO' || (it.x <= xc && xc <= it.x + it.w) || it.x + it.w < xc) return; c.fillStyle = '#ffedd5'; c.fillRect(X(0), Y(it.z + it.h), it.p * s, Math.max(2, it.h * s)); c.strokeStyle = '#fdba74'; c.lineWidth = 1; c.strokeRect(X(0), Y(it.z + it.h), it.p * s, Math.max(2, it.h * s)); });
   c.fillStyle = '#4b5563'; c.fillRect(x0, Y(pe), F.esp * s, pe * s);   // parede cortada
+  G.obstVista(pav(), F).filter(o => o[0] <= xc && xc <= o[1]).forEach(o => { c.fillStyle = '#4b5563'; c.fillRect(X(0), Y(pe), o[2] * s, pe * s); });   // pilar cortado
   c.fillStyle = patG; c.fillRect(x0 - 30, yP, (F.esp + D) * s + 60, LAJE() * s + 6); linha(c, x0 - 30, yP, x0 + (F.esp + D) * s + 30, yP, '#374151', 1.5);
   const cortados = v.itens.filter(it => it.tipo !== 'PTO' && it.x <= xc && xc <= it.x + it.w);
   cortados.forEach(it => {
@@ -1054,7 +1107,7 @@ function desCorteParede(A, F, ch) {
 }
 // ---- toques na vista
 function encX(it, x, F, g, ignorarId) {
-  const tol = 14 / g.s, alvos = [0, F.L]; V_().itens.forEach(o => { if (o.id !== it.id && o.tipo !== 'PTO') alvos.push(o.x, o.x + o.w); });
+  const tol = 14 / g.s, alvos = [0, F.L]; V_().itens.forEach(o => { if (o.id !== it.id && o.tipo !== 'PTO') alvos.push(o.x, o.x + o.w); }); G.obstVista(pav(), F).forEach(o => alvos.push(o[0], o[1]));
   pav().portas.filter(po => po.chain === VE.id && po.seg === VE.seg).forEach(po => { const r = G.xvPorta(F, po); alvos.push(r[0], r[1]); });
   let m = null; [[x, 0], [x + it.w, it.w]].forEach(e => alvos.forEach(a => { const d = Math.abs(e[0] - a); if (d < tol && (!m || d < m.d)) m = { d: d, x: a - e[1] }; }));
   return m ? m.x : r10(x);
@@ -1146,6 +1199,7 @@ function vUp(e) {
 const telas = {};
 function criar(id, montar) { const el = document.createElement('div'); el.className = 'tela'; el.id = id; document.getElementById('app').insertBefore(el, document.getElementById('wrap')); montar(el); telas[id] = el; return el; }
 function mostrar(t) {
+  G.migrarVistas(S);
   if (!telas.previa) { criar('telaPrevia', montarPrevia); criar('telaCortes', montarCortes); criar('telaVista', montarVista); telas.previa = q('#telaPrevia'); telas.cortes = q('#telaCortes'); telas.vista = q('#telaVista'); }
   ['previa', 'cortes', 'vista'].forEach(k => { telas[k].style.display = k === t ? 'flex' : 'none'; });
   if (t === 'previa') montarCenaPrevia(true);
@@ -1153,7 +1207,7 @@ function mostrar(t) {
   else if (t === 'vista') requestAnimationFrame(() => { renderLista(); renderForm(); desenharVista(); mini3D(true); });
 }
 function atualizar() {
-  if (!telas.previa) return;
+  G.migrarVistas(S); if (!telas.previa) return;
   if (telas.previa.style.display === 'flex') montarCenaPrevia(false);
   else if (telas.cortes.style.display === 'flex') desenharCortes();
   else if (telas.vista.style.display === 'flex') { if (!F_()) { setTela('planta'); return; } if (VE.sel && !itemSel()) VE.sel = null; renderLista(); renderForm(); desenharVista(); mini3D(false); }

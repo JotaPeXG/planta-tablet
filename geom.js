@@ -81,19 +81,70 @@
     var A = 0, n = ch.pts.length; for (var i = 0; i < n; i++) { var p = ch.pts[i], q = ch.pts[(i + 1) % n]; A += p[0] * q[1] - q[0] * p[1]; }
     return ch.lado * (A >= 0 ? 1 : -1) < 0;   // espessura para dentro do contorno
   };
+  // v1.40: a vista mede pela FACE DA SALA com a esquadria dos cantos (a mesma medida interna da planta). Antes, com a sala do lado da
+  // espessura, usava a linha dos pontos deslocada sem esquadria = medida de fora (a bancada entrava na parede do canto).
+  // L = comprimento da face da sala; Lp = comprimento da linha dos pontos (as portas e as peças da parede no 3D usam esse); a0 = início da linha dos pontos.
   G.segFrame = function (ch, k, inv) {
+    var a = segA(ch, k), b = segB(ch, k), L = len(a, b), ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, nx = uy * ch.lado, ny = -ux * ch.lado;
+    var flip = G.ladoAuto(ch) !== !!inv, rx = flip ? nx : -nx, ry = flip ? ny : -ny, A = a, B = b;
+    if (flip) {   // pontas da face com esquadria, projetadas na linha da face (vale também quando o canto é fechado demais e não tem esquadria)
+      var ea = extPoint(ch, k), eb = extPoint(ch, (k + 1) % ch.pts.length), sa = (ea[0] - a[0]) * ux + (ea[1] - a[1]) * uy, sb = (eb[0] - a[0]) * ux + (eb[1] - a[1]) * uy;
+      A = [a[0] + ux * sa + nx * ch.esp, a[1] + uy * sa + ny * ch.esp]; B = [a[0] + ux * sb + nx * ch.esp, a[1] + uy * sb + ny * ch.esp];
+    }
+    var rgx = -ry, rgy = rx, P0 = ((B[0] - A[0]) * rgx + (B[1] - A[1]) * rgy) >= 0 ? A : B;   // direita de quem olha a parede
+    return { a: A, b: B, a0: a, L: len(A, B), Lp: L, ux: ux, uy: uy, nx: nx, ny: ny, lado: ch.lado, esp: ch.esp, rx: rx, ry: ry, gx: rgx, gy: rgy, P0: P0 };
+  };
+  function segFrameV1(ch, k, inv) {   // como era até a v1.39 (só para converter as vistas antigas)
     var a = segA(ch, k), b = segB(ch, k), L = len(a, b), ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, nx = uy * ch.lado, ny = -ux * ch.lado;
     var flip = G.ladoAuto(ch) !== !!inv, rx = flip ? nx : -nx, ry = flip ? ny : -ny;
     if (flip) { a = [a[0] + nx * ch.esp, a[1] + ny * ch.esp]; b = [b[0] + nx * ch.esp, b[1] + ny * ch.esp]; }
-    var rgx = -ry, rgy = rx, P0 = ((b[0] - a[0]) * rgx + (b[1] - a[1]) * rgy) >= 0 ? a : b;   // direita de quem olha a parede
-    return { a: a, b: b, L: L, ux: ux, uy: uy, nx: nx, ny: ny, lado: ch.lado, esp: ch.esp, rx: rx, ry: ry, gx: rgx, gy: rgy, P0: P0 };
+    var rgx = -ry, rgy = rx; return { L: L, gx: rgx, gy: rgy, P0: ((b[0] - a[0]) * rgx + (b[1] - a[1]) * rgy) >= 0 ? a : b };
+  }
+  // vistas feitas antes da v1.40: os itens não mudam de lugar na obra, mas o que estava encostado numa ponta da parede (sozinho ou numa
+  // fileira de módulos encostados) continua encostado na ponta certa, e nada passa das pontas. Roda uma vez por vista (ref = 'face').
+  G.migrarVistas = function (S) {
+    if (!S || !S.pavs) return;
+    var r1 = function (n) { return Math.round(n * 10) / 10; };
+    S.pavs.forEach(function (pv) {
+      Object.keys(pv.vistas || {}).forEach(function (key) {
+        var v = pv.vistas[key]; if (!v || v.ref === 'face') return; v.ref = 'face';
+        var pr = key.split(':'), ch = pv.chains.filter(function (c) { return c.id === +pr[0]; })[0], k = +pr[1];
+        if (!ch || k >= nseg(ch) || len(segA(ch, k), segB(ch, k)) <= 1) return;
+        var Fo = segFrameV1(ch, k, v.inv), Fn = G.segFrame(ch, k, v.inv), Lo = Fo.L, Ln = Fn.L;
+        var dx = (Fo.P0[0] - Fn.P0[0]) * Fn.gx + (Fo.P0[1] - Fn.P0[1]) * Fn.gy; if (Math.abs(dx) < 0.05 && Math.abs(Lo - Ln) < 0.05) return;
+        var its = v.itens || [], mods = its.filter(function (i) { return i.tipo === 'INF' || i.tipo === 'ALTO' || i.tipo === 'SUP'; }), grupo = mods.map(function (_, i) { return i; });
+        var raiz = function (i) { while (grupo[i] !== i) i = grupo[i]; return i; }, linha = function (i) { return i.tipo === 'SUP' ? 1 : 0; };
+        mods.forEach(function (p, i) { mods.forEach(function (q, j) { if (j > i && linha(p) === linha(q) && (Math.abs(p.x + p.w - q.x) < 1 || Math.abs(q.x + q.w - p.x) < 1)) grupo[raiz(j)] = raiz(i); }); });
+        var desl = {}; mods.forEach(function (p, i) { var g = raiz(i), d = desl[g] || { e: false, d: false }; if (p.x < 1) d.e = true; if (p.x + p.w > Lo - 1) d.d = true; desl[g] = d; });
+        mods.forEach(function (p, i) { var d = desl[raiz(i)]; p.x = r1(p.x + (d.e ? 0 : d.d ? Ln - Lo : dx)); if (p.x + p.w > Ln) p.x = r1(Ln - p.w); if (p.x < 0) p.x = 0; });
+        its.forEach(function (it) {
+          if (it.tipo === 'BANCADA') {
+            var x0 = it.x < 1 ? 0 : it.x + dx, x1 = it.x + it.w > Lo - 1 ? Ln : it.x + it.w + dx; x0 = Math.max(0, x0); x1 = Math.min(Ln, x1);
+            if (typeof it.cubaX === 'number') it.cubaX = r1(it.cubaX - (x0 - it.x - dx));   // a cuba fica onde estava na obra
+            it.x = r1(x0); it.w = r1(Math.max(200, x1 - x0));
+          } else if (it.tipo === 'PTO') it.x = r1(Math.max(0, Math.min(Ln - (it.w || 0), it.x + dx)));
+        });
+        if (typeof v.xc === 'number') v.xc = r1(Math.max(0, Math.min(Ln, v.xc + dx)));
+      });
+    });
+  };
+  // pilares que encostam na face da sala e avançam na sala: {x0, x1, d} em x da vista (mm da esquerda) e profundidade a partir da face
+  G.obstVista = function (pv, F) {
+    var r = []; if (!pv || !F) return r;
+    (pv.pilares || []).forEach(function (p) {
+      var pg = G.pilarPoly(p), xs = [], ds = [];
+      pg.forEach(function (q) { var dx = q[0] - F.P0[0], dy = q[1] - F.P0[1]; xs.push(dx * F.gx + dy * F.gy); ds.push(dx * F.rx + dy * F.ry); });
+      var x0 = Math.max(0, Math.min.apply(null, xs)), x1 = Math.min(F.L, Math.max.apply(null, xs)), d0 = Math.min.apply(null, ds), d1 = Math.max.apply(null, ds);
+      if (x1 - x0 > 5 && d0 <= 2 && d1 > 5) r.push([Math.round(x0 * 10) / 10, Math.round(x1 * 10) / 10, Math.round(d1 * 10) / 10]);   // encosta (ou entra) na face e avança
+    });
+    return r.sort(function (a, b) { return a[0] - b[0]; });
   };
   G.paraMundo = function (F, xv, d) { return [F.P0[0] + F.gx * xv + F.rx * d, F.P0[1] + F.gy * xv + F.ry * d]; };
   G.itemPoly = function (F, it) {
     var p = it.tipo === 'PTO' ? 40 : it.p;
     return [G.paraMundo(F, it.x, 0), G.paraMundo(F, it.x + it.w, 0), G.paraMundo(F, it.x + it.w, p), G.paraMundo(F, it.x, p)];
   };
-  G.xvPorta = function (F, po) { var c = (F.a[0] + F.ux * po.t - F.P0[0]) * F.gx + (F.a[1] + F.uy * po.t - F.P0[1]) * F.gy; return [c - po.larg / 2, c + po.larg / 2]; };
+  G.xvPorta = function (F, po) { var a = F.a0 || F.a, c = (a[0] + F.ux * po.t - F.P0[0]) * F.gx + (a[1] + F.uy * po.t - F.P0[1]) * F.gy; return [c - po.larg / 2, c + po.larg / 2]; };   // po.t é medido na linha dos pontos
 
   // face da parede que dá para a SALA (é a medida certa da parede): se a espessura foi desenhada para dentro do contorno, é a linha deslocada (pontos de fora com esquadria); senão, a própria linha dos pontos
   G.faceSeg = function (ch, k) {
@@ -107,6 +158,7 @@
 
   // arquivo que o suplemento lê (Planta do DWG > Planta do tablet) + o estado inteiro do app para continuar a editar
   G.exportar = function (S) {
+    G.migrarVistas(S);
     return {
       formato: 'planta-tablet', versao: 1, nome: S.nome, unidade: 'mm', peDireito: S.pe, alturaPorta: S.ph || 2100, laje: S.laje || 20,
       pavimentos: S.pavs.map(function (pv) {

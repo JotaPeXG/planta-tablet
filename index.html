@@ -113,15 +113,15 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=56"></script>
-<script src="three.min.js?v=56"></script>
-<script src="calc.js?v=56"></script>
-<script src="vistas.js?v=56"></script>
-<script src="drive.js?v=56"></script>
+<script src="geom.js?v=57"></script>
+<script src="three.min.js?v=57"></script>
+<script src="calc.js?v=57"></script>
+<script src="vistas.js?v=57"></script>
+<script src="drive.js?v=57"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.56 · pontos elétricos/hidráulicos iguais aos do suplemento, pilar só pelos lados livres, linhas de corte · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.57 · calculadora: PARA CIMA / BAIXO / DIREITA / ESQUERDA · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -811,6 +811,9 @@ function imaPilar(c, w, d, ang, excl) {
   return { c: res, linhas: linhas };
 }
 function prevPilar(q) { const r = imaPilar(encaixe(q, null).p, opc.pw, opc.pd, 0, null); hoverPilar = r.c; imaLinhas = r.linhas; }
+// v1.57: botões da calculadora com o sentido em que a medida cresce na tela (pedido do usuário no lugar de "MOVER DO INÍCIO / FIM")
+const sentidoTela = (d) => Math.abs(d[0]) >= Math.abs(d[1]) ? (d[0] > 0 ? 'PARA A DIREITA' : 'PARA A ESQUERDA') : (d[1] > 0 ? 'PARA CIMA' : 'PARA BAIXO');
+const dirSeg = (ch, k) => { const a = G.segA(ch, k), b = G.segB(ch, k), L = G.len(a, b) || 1; return [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; };
 const ladoLivre = (l) => l.dist == null || l.dist > 1;   // v1.56: lado do pilar encostado na parede (ou dentro dela) fica parado
 // muda a largura (w) ou a profundidade (d) do pilar só pelos lados livres e sem passar da parede da frente deles: sg -1 = lado do início, 1 = do fim, 0 = escolhe sozinho
 function mudarPilar(p, campo, n, sg) {
@@ -879,7 +882,7 @@ function abrirCota(c) {
       const ok = (lado) => (n) => { if (n < 100) { toast('Largura muito pequena'); return; } antes();
         if (lado < 0) { po.larg = Math.min(n, fim - lv[0]); po.t = fim - po.larg / 2; } else if (lado > 0) { po.larg = Math.min(n, lv[1] - ini); po.t = ini + po.larg / 2; } else po.larg = n;
         encaixarVao(ch, po); mudou(); };
-      Calc.abrir(px, py, po.tipo === 'JANELA' ? 'Largura da janela (mm)' : 'Largura da porta (mm)', po.larg, [{ txt: 'MOVER DO INÍCIO', cor: corAlca(0), cb: ok(-1) }, { txt: 'MOVER DO FIM', cor: corAlca(1), cb: ok(1) }, { txt: 'Centro', cb: ok(0) }]); return;
+      Calc.abrir(px, py, po.tipo === 'JANELA' ? 'Largura da janela (mm)' : 'Largura da porta (mm)', po.larg, [{ txt: sentidoTela(dirSeg(ch, po.seg).map(v => -v)), lg: true, cor: corAlca(0), cb: ok(-1) }, { txt: sentidoTela(dirSeg(ch, po.seg)), lg: true, cor: corAlca(1), cb: ok(1) }, { txt: 'Centro', cb: ok(0) }]); return;
     }
     Calc.abrir(px, py, (po.tipo === 'JANELA' ? 'Distância da janela' : 'Distância da porta') + ' até a parede (mm)', c.val, [{ txt: 'OK', cb: (n) => { if (n < 0) return; antes(); po.t = po.t + c.lado * (c.val - n); encaixarVao(ch, po); mudou(); } }]);
     return;
@@ -900,14 +903,14 @@ function abrirCota(c) {
     // v1.56: só os botões dos lados livres (o lado encostado na parede fica parado), sem "Centro"; a medida não passa da parede da frente do lado que anda
     const campo = c.campo, cur = p[campo], L = {}; pilarLados(p).forEach(l => { L[l.k] = l; }); const kn = campo === 'w' ? 'xn' : 'yn', kp = campo === 'w' ? 'xp' : 'yp', bts = [];
     const ac = (sg) => (n) => { if (!(n >= 20)) { toast('Medida mínima: 20 mm'); return; } antes(); const r = mudarPilar(p, campo, n, sg); if (!r.ok) { undo.pop(); toast(r.msg, 3000); return; } if (r.msg) toast(r.msg, 3000); mudou(); };
-    if (ladoLivre(L[kn])) bts.push({ txt: 'MOVER DO INÍCIO', cor: corAlca(COR_LADO[kn]), cb: ac(-1) });
-    if (ladoLivre(L[kp])) bts.push({ txt: 'MOVER DO FIM', cor: corAlca(COR_LADO[kp]), cb: ac(1) });
+    if (ladoLivre(L[kn])) bts.push({ txt: sentidoTela(L[kn].dir), lg: true, cor: corAlca(COR_LADO[kn]), cb: ac(-1) });
+    if (ladoLivre(L[kp])) bts.push({ txt: sentidoTela(L[kp].dir), lg: true, cor: corAlca(COR_LADO[kp]), cb: ac(1) });
     if (!bts.length) { toast('O pilar está entre duas paredes nesse sentido: essa medida não muda', 3200); return; }
     Calc.abrir(px, py, campo === 'w' ? 'Largura do pilar (mm)' : 'Profundidade do pilar (mm)', cur, bts); return;
   }
   const ch = chainById(c.id); if (!ch) return; sel = { kind: 'chain', id: c.id, seg: c.k }; redesenhar(); renderBar();
   const L = G.faceSeg(ch, c.k).L, ap = (inicio) => (n) => { if (!(n > 0)) { toast('Digite uma medida maior que zero'); return; } antes(); esticarFace(ch, c.k, n, inicio); mudou(); toast('Parede com ' + n + ' mm'); };
-  Calc.abrir(px, py, 'Medida interna da parede (mm)', L, [{ txt: 'MOVER DO INÍCIO', cor: corAlca(c.k), cb: ap(true) }, { txt: 'MOVER DO FIM', cor: corAlca((c.k + 1) % ch.pts.length), cb: ap(false) }]);
+  Calc.abrir(px, py, 'Medida interna da parede (mm)', L, [{ txt: sentidoTela(dirSeg(ch, c.k).map(v => -v)), lg: true, cor: corAlca(c.k), cb: ap(true) }, { txt: sentidoTela(dirSeg(ch, c.k)), lg: true, cor: corAlca((c.k + 1) % ch.pts.length), cb: ap(false) }]);
 }
 function aplicarCmp() {
   const n = parseFloat($('#wCmp').value); if (!(n > 0) || !drawing || !drawing.pts.length) return;

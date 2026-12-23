@@ -93,7 +93,7 @@
     <button id="config" aria-label="Configurações" title="Configurações" style="font-size:22px">⚙</button>
   </div>
   <div id="cfgBox"><b>Configurações</b><button id="cfgAtualizar" class="pri">Atualizar app</button><div id="cfgVer"></div><div id="cfgSt"></div></div>
-  <div id="wrap"><canvas id="cv"></canvas><div id="zoom"><button id="zmais" aria-label="Aproximar">+</button><button id="zmenos" aria-label="Afastar">−</button></div><div id="ver"></div><div id="cotaEd"><small id="cotaTit">Medida da parede (mm)</small><input id="cotaIn" type="number" inputmode="decimal"><div class="l"><button id="cotaIni">Mexe o início</button><button id="cotaFim" class="pri">Mexe o fim</button></div><button id="cotaX">Cancelar</button></div><div id="toast"></div></div>
+  <div id="wrap"><canvas id="cv"></canvas><div id="zoom"><button id="zmais" aria-label="Aproximar">+</button><button id="zmenos" aria-label="Afastar">−</button></div><div id="ver"></div><div id="cotaEd"><small id="cotaTit">Medida da parede (mm)</small><input id="cotaIn" type="number" inputmode="decimal"><div class="l"><button id="cotaIni">MOVER DO INÍCIO</button><button id="cotaFim" class="pri">MOVER DO FIM</button></div><button id="cotaX">Cancelar</button></div><div id="toast"></div></div>
   <div class="bot" id="bar"></div>
 </div>
 
@@ -113,15 +113,15 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=50"></script>
-<script src="three.min.js?v=50"></script>
-<script src="calc.js?v=50"></script>
-<script src="vistas.js?v=50"></script>
-<script src="drive.js?v=50"></script>
+<script src="geom.js?v=51"></script>
+<script src="three.min.js?v=51"></script>
+<script src="calc.js?v=51"></script>
+<script src="vistas.js?v=51"></script>
+<script src="drive.js?v=51"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.50 · pilar baixa junto com a parede no 3D · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.51 · botões MOVER DO INÍCIO / MOVER DO FIM · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -757,7 +757,7 @@ function abrirCota(c) {
       const ok = (lado) => (n) => { if (n < 100) { toast('Largura muito pequena'); return; } antes();
         if (lado < 0) { po.larg = Math.min(n, fim - lv[0]); po.t = fim - po.larg / 2; } else if (lado > 0) { po.larg = Math.min(n, lv[1] - ini); po.t = ini + po.larg / 2; } else po.larg = n;
         encaixarVao(ch, po); mudou(); };
-      Calc.abrir(px, py, po.tipo === 'JANELA' ? 'Largura da janela (mm)' : 'Largura da porta (mm)', po.larg, [{ txt: 'Mexe o início', cor: corAlca(0), cb: ok(-1) }, { txt: 'Mexe o fim', cor: corAlca(1), cb: ok(1) }, { txt: 'Centro', cb: ok(0) }]); return;
+      Calc.abrir(px, py, po.tipo === 'JANELA' ? 'Largura da janela (mm)' : 'Largura da porta (mm)', po.larg, [{ txt: 'MOVER DO INÍCIO', cor: corAlca(0), cb: ok(-1) }, { txt: 'MOVER DO FIM', cor: corAlca(1), cb: ok(1) }, { txt: 'Centro', cb: ok(0) }]); return;
     }
     Calc.abrir(px, py, (po.tipo === 'JANELA' ? 'Distância da janela' : 'Distância da porta') + ' até a parede (mm)', c.val, [{ txt: 'OK', cb: (n) => { if (n < 0) return; antes(); po.t = po.t + c.lado * (c.val - n); encaixarVao(ch, po); mudou(); } }]);
     return;
@@ -766,11 +766,11 @@ function abrirCota(c) {
     const p = pav().pilares.find(z => z.id === c.id); if (!p) return; sel = { kind: 'pilar', id: p.id }; redesenhar(); renderBar(); const E = pilarEixos(p);
     if (c.campo === 'pos') { const l = pilarLados(p).find(z => z.k === c.lado); if (!l) return; Calc.abrir(px, py, 'Distância do pilar até a parede (mm)', c.val, [{ txt: 'OK', cb: (n) => { if (n < 0) return; antes(); p.c[0] += l.dir[0] * (c.val - n); p.c[1] += l.dir[1] * (c.val - n); mudou(); } }]); return; }
     const campo = c.campo, ax = campo === 'w' ? E.ex : E.ey, cur = p[campo], ac = (sg) => (n) => { if (!(n >= 20)) { toast('Medida mínima: 20 mm'); return; } antes(); const dl = n - cur; p[campo] = n; p.c[0] += ax[0] * sg * dl / 2; p.c[1] += ax[1] * sg * dl / 2; mudou(); };
-    Calc.abrir(px, py, campo === 'w' ? 'Largura do pilar (mm)' : 'Profundidade do pilar (mm)', cur, [{ txt: 'Mexe o início', cor: corAlca(COR_LADO[campo === 'w' ? 'xn' : 'yn']), cb: ac(-1) }, { txt: 'Mexe o fim', cor: corAlca(COR_LADO[campo === 'w' ? 'xp' : 'yp']), cb: ac(1) }, { txt: 'Centro', cb: ac(0) }]); return;
+    Calc.abrir(px, py, campo === 'w' ? 'Largura do pilar (mm)' : 'Profundidade do pilar (mm)', cur, [{ txt: 'MOVER DO INÍCIO', cor: corAlca(COR_LADO[campo === 'w' ? 'xn' : 'yn']), cb: ac(-1) }, { txt: 'MOVER DO FIM', cor: corAlca(COR_LADO[campo === 'w' ? 'xp' : 'yp']), cb: ac(1) }, { txt: 'Centro', cb: ac(0) }]); return;
   }
   const ch = chainById(c.id); if (!ch) return; sel = { kind: 'chain', id: c.id, seg: c.k }; redesenhar(); renderBar();
   const L = G.faceSeg(ch, c.k).L, ap = (inicio) => (n) => { if (!(n > 0)) { toast('Digite uma medida maior que zero'); return; } antes(); esticarFace(ch, c.k, n, inicio); mudou(); toast('Parede com ' + n + ' mm'); };
-  Calc.abrir(px, py, 'Medida interna da parede (mm)', L, [{ txt: 'Mexe o início', cor: corAlca(c.k), cb: ap(true) }, { txt: 'Mexe o fim', cor: corAlca((c.k + 1) % ch.pts.length), cb: ap(false) }]);
+  Calc.abrir(px, py, 'Medida interna da parede (mm)', L, [{ txt: 'MOVER DO INÍCIO', cor: corAlca(c.k), cb: ap(true) }, { txt: 'MOVER DO FIM', cor: corAlca((c.k + 1) % ch.pts.length), cb: ap(false) }]);
 }
 function aplicarCmp() {
   const n = parseFloat($('#wCmp').value); if (!(n > 0) || !drawing || !drawing.pts.length) return;

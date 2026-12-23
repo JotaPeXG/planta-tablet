@@ -8,7 +8,7 @@
     + '#calc .ops{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}#calc .ops button{height:50px;border:0;border-radius:25px;font-size:26px;font-weight:700;background:#475f9e;color:#fff}'
     + '#calc .num{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}#calc .num button{height:54px;border:0;border-radius:27px;font-size:24px;font-weight:600;background:#dbeafe;color:#0f172a}'
     + '#calc .num button.eq{grid-column:4;grid-row:3 / span 2;height:auto;background:#2563eb;color:#fff;font-size:34px}#calc .num button.z{grid-column:span 2}#calc .num button.u{background:#bfdbfe;font-size:20px}#calc .num button.c1{grid-column:4;grid-row:1}#calc .num button.c2{grid-column:4;grid-row:2}#calc .num button.p1{grid-column:3;grid-row:5;height:46px;background:#eff6ff}#calc .num button.p2{grid-column:4;grid-row:5;height:46px;background:#eff6ff}'
-    + '#calc .ac{display:flex;gap:8px}#calc .ac button{flex:1;height:46px;border:1px solid #9ca3af;border-radius:12px;background:#f9fafb;font-weight:600;font-size:14px}#calc .ac button.pri{background:#2563eb;border-color:#2563eb;color:#fff}';
+    + '#calc .ac{display:flex;flex-wrap:wrap;gap:8px}#calc .ac button.lg{order:-1;flex:1 1 calc(50% - 4px);font-size:13px}#calc .ac button{flex:1;height:46px;border:1px solid #9ca3af;border-radius:12px;background:#f9fafb;font-weight:600;font-size:14px}#calc .ac button.pri{background:#2563eb;border-color:#2563eb;color:#fff}';
   function avaliar(t) {
     const s = t.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/,/g, '.');
     if (!s.trim() || /[^0-9+\-*/.() ]/.test(s)) return NaN;
@@ -55,7 +55,7 @@
     abrir: function (x, y, titulo, valor, acoes) {
       if (!el) monta(); acoes = acoes && acoes.length ? acoes : [{ txt: 'OK' }]; cbs = acoes.map(a => a.cb);
       el.querySelector('small').textContent = titulo || 'Medida (mm)'; expr = String(Math.round(valor * 10) / 10); fresh = true; pinta();
-      el.querySelector('.ac').innerHTML = '<button type="button" data-a="x">Cancelar</button>' + acoes.map((a, i) => '<button type="button" data-a="' + i + '"' + (a.cor ? ' style="background:' + a.cor + ';border-color:' + a.cor + ';color:#fff"' : (i === acoes.length - 1 || a.pri ? ' class="pri"' : '')) + '>' + a.txt + '</button>').join('');   // cor = a da seta (alça) que esse botão mexe
+      el.querySelector('.ac').innerHTML = '<button type="button" data-a="x">Cancelar</button>' + acoes.map((a, i) => { const cl = [!a.cor && (i === acoes.length - 1 || a.pri) ? 'pri' : '', a.txt.length > 10 ? 'lg' : ''].filter(Boolean).join(' '); return '<button type="button" data-a="' + i + '"' + (cl ? ' class="' + cl + '"' : '') + (a.cor ? ' style="background:' + a.cor + ';border-color:' + a.cor + ';color:#fff"' : '') + '>' + a.txt + '</button>'; }).join('');   // cor = a da seta (alça) que esse botão mexe; texto comprido (MOVER DO INÍCIO/FIM) = meia linha em cima, Cancelar/Centro embaixo
       const dlg = document.querySelector('dialog[open]'); (dlg || document.body).appendChild(el); el.style.display = 'flex'; vivo = true; const w = 300, h = 470; const k = Math.min(1, (innerHeight - 16) / h); el.style.transformOrigin = 'top left'; el.style.transform = 'scale(' + k + ')';
       let sp = null; try { sp = JSON.parse(localStorage.getItem('calcPos')); } catch (e) {}
       if (sp && isFinite(sp[0]) && isFinite(sp[1])) { el.style.left = Math.max(0, Math.min(innerWidth - w * k, sp[0])) + 'px'; el.style.top = Math.max(0, Math.min(innerHeight - h * k, sp[1])) + 'px'; }   // lembra onde o usuário deixou

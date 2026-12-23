@@ -113,15 +113,15 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=57"></script>
-<script src="three.min.js?v=57"></script>
-<script src="calc.js?v=57"></script>
-<script src="vistas.js?v=57"></script>
-<script src="drive.js?v=57"></script>
+<script src="geom.js?v=58"></script>
+<script src="three.min.js?v=58"></script>
+<script src="calc.js?v=58"></script>
+<script src="vistas.js?v=58"></script>
+<script src="drive.js?v=58"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.57 · calculadora: PARA CIMA / BAIXO / DIREITA / ESQUERDA · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.58 · ímã de alinhamento ao desenhar parede (esquadro) · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -212,17 +212,26 @@ function hit(q, tolPx) {
   return melhor;
 }
 // encaixe: vértice existente > ortogonal (em relação ao último ponto) > grade
-function encaixe(q, base) {
+// v1.58: ímã de alinhamento (pedido do usuário; como o AlinharPonto do Editor de planta do suplemento): ao desenhar ou arrastar um canto de parede,
+// a coordenada livre gruda no x / y de um canto já existente quando passa perto, e aparece o tracejado laranja: a parede fecha no esquadro (90°)
+let ultAlin = [];
+function encaixe(q, base, opt) {
+  opt = opt || {}; ultAlin = [];
   const tol = (penAtual ? 11 : 20) / V.s; let p = [q[0], q[1]];
   let ref = null;
   if (base && opc.ortho) { const dx = p[0] - base[0], dy = p[1] - base[1]; if (Math.abs(dx) >= Math.abs(dy)) p[1] = base[1]; else p[0] = base[0]; ref = base; }
   const g = opc.grade;
   if (g > 0) { if (!ref) { p[0] = Math.round(p[0] / g) * g; p[1] = Math.round(p[1] / g) * g; } else {
     if (p[1] === ref[1]) p[0] = Math.round((p[0] - ref[0]) / g) * g + ref[0]; else p[1] = Math.round((p[1] - ref[1]) / g) * g + ref[1]; } }
+  if (opt.alinhar) {
+    const cands = []; pav().chains.forEach(c => c.pts.forEach(v => { if (v !== opt.excl) cands.push(v); })); if (drawing) drawing.pts.forEach(v => { if (v !== opt.excl && v !== base) cands.push(v); });
+    const livreX = !ref || p[1] === ref[1], livreY = !ref || p[0] === ref[0];
+    [[0, livreX], [1, livreY]].forEach(e => { if (!e[1]) return; const k = e[0]; let m = null; cands.forEach(v => { const d = Math.abs(v[k] - q[k]); if (d <= tol && (!m || d < m.d)) m = { d: d, v: v }; }); if (m) { p[k] = m.v[k]; ultAlin.push({ v: m.v, k: k }); } });
+  }
   let best = null;
   pav().chains.forEach(c => c.pts.forEach((v, i) => { const d = Math.hypot(v[0] - q[0], v[1] - q[1]); if (d <= tol && (!best || d < best.d)) best = { d, v, c, i }; }));
   if (drawing) drawing.pts.forEach((v, i) => { const d = Math.hypot(v[0] - q[0], v[1] - q[1]); if (d <= tol && (!best || d < best.d)) best = { d, v, c: null, i }; });
-  if (best && (!ref || Math.abs(best.v[0] - ref[0]) < 1 || Math.abs(best.v[1] - ref[1]) < 1)) return { p: [best.v[0], best.v[1]], vertice: true };
+  if (best && (!ref || Math.abs(best.v[0] - ref[0]) < 1 || Math.abs(best.v[1] - ref[1]) < 1) && best.v !== opt.excl) { ultAlin = []; return { p: [best.v[0], best.v[1]], vertice: true }; }
   return { p, vertice: false };
 }
 
@@ -248,6 +257,8 @@ function desenhar() {
       }
     } else if (drawing.hover) { guias(w2s(drawing.hover), w, h); ponto(w2s(drawing.hover), drawing.snapV ? '#f59e0b' : '#2563eb', 8); }
   }
+  { const alvo = drawing && drawing.hover ? drawing.hover : (acao && acao.tipo === 'vertice' ? acao.ch.pts[acao.i] : null);
+    if (alvo && ultAlin.length) { ctx.save(); ctx.strokeStyle = '#ea580c'; ctx.lineWidth = 1.6; ctx.setLineDash([7, 5]); ultAlin.forEach(a => { const A = w2s(a.v), B = w2s(alvo); ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke(); }); ctx.restore(); } }
   if (hoverPilar) { const pg = G.pilarPoly({ c: hoverPilar, w: opc.pw, d: opc.pd, ang: 0 }); poli(pg, 'rgba(37,99,235,.35)', '#2563eb'); }
   if (imaLinhas && imaLinhas.length && ((modo === 'pilar' && hoverPilar) || (acao && acao.tipo === 'pilar'))) {   // face da parede que puxou o pilar (ímã)
     ctx.save(); ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 3; ctx.beginPath(); imaLinhas.forEach(l => { const A = w2s(l[0]), B = w2s(l[1]); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); }); ctx.stroke(); ctx.restore();
@@ -549,7 +560,7 @@ function movimento(x, y, apertado) {
   if (acao && acao.tipo === 'pan' && apertado) { V.ox = acao.ox + (x - acao.x); V.oy = acao.oy + (y - acao.y); redesenhar(); return; }
   if (modo === 'parede') {
     if (!drawing) drawing = { pts: [], hover: null };
-    const base = drawing.pts.length ? drawing.pts[drawing.pts.length - 1] : null, r = encaixe(q, base);
+    const base = drawing.pts.length ? drawing.pts[drawing.pts.length - 1] : null, r = encaixe(q, base, { alinhar: true });
     drawing.hover = r.p; drawing.snapV = r.vertice; redesenhar(); return;
   }
   if (!acao || !apertado) {
@@ -560,7 +571,7 @@ function movimento(x, y, apertado) {
     return;
   }
   if (acao.tipo === 'pan') { V.ox = acao.ox + (x - acao.x); V.oy = acao.oy + (y - acao.y); redesenhar(); }
-  else if (acao.tipo === 'vertice') { const r = encaixe(q, null); acao.ch.pts[acao.i] = r.p; redesenhar(); }
+  else if (acao.tipo === 'vertice') { const r = encaixe(q, null, { alinhar: true, excl: acao.ch.pts[acao.i] }); acao.ch.pts[acao.i] = r.p; redesenhar(); }
   else if (acao.tipo === 'pilar') { const r = imaPilar(encaixe([q[0] - acao.dx, q[1] - acao.dy], null).p, acao.p.w, acao.p.d, acao.p.ang || 0, acao.p.id); acao.p.c = r.c; imaLinhas = r.linhas; renderBar(); redesenhar(); }
   else if (acao.tipo === 'pilarLado') {   // muda o tamanho em tempo real: a aresta oposta fica parada; encosta na parede perto dela
     const p = acao.p, E = pilarEixos(p), k = acao.lado, ax = k[0] === 'x' ? E.ex : E.ey, sg = k[1] === 'p' ? 1 : -1, ext = k[0] === 'x' ? p.w : p.d, gr = opc.grade > 0 ? opc.grade : 10;

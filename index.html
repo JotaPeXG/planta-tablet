@@ -113,15 +113,15 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=61"></script>
-<script src="three.min.js?v=61"></script>
-<script src="calc.js?v=61"></script>
-<script src="vistas.js?v=61"></script>
-<script src="drive.js?v=61"></script>
+<script src="geom.js?v=62"></script>
+<script src="three.min.js?v=62"></script>
+<script src="calc.js?v=62"></script>
+<script src="vistas.js?v=62"></script>
+<script src="drive.js?v=62"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.61 · calculadora sem parênteses · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.62 · janela baixa/alta e porta de abrir no desenho de planta · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -263,7 +263,7 @@ function desenhar() {
   if (imaLinhas && imaLinhas.length && ((modo === 'pilar' && hoverPilar) || (acao && acao.tipo === 'pilar'))) {   // face da parede que puxou o pilar (ímã)
     ctx.save(); ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 3; ctx.beginPath(); imaLinhas.forEach(l => { const A = w2s(l[0]), B = w2s(l[1]); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); }); ctx.stroke(); ctx.restore();
   }
-  if (hoverPorta) { poli(hoverPorta.pg, 'rgba(245,158,11,.5)', '#f59e0b'); }
+  if (hoverPorta) { poli(hoverPorta.pg, hachVao(), '#f59e0b'); }   // v1.62: amarelo com hachura só aqui, antes de tocar no lugar; depois de posto vira o desenho de planta (desenharVao)
   // v1.53: mira no centro da parede enquanto põe ou arrasta porta/janela (vermelha quando o vão grudou no centro)
   if (hoverPorta && hoverPorta.mira) mira(w2s(hoverPorta.mira.p), hoverPorta.mira.ok);
   if (acao && acao.tipo === 'porta' && acao.mira) mira(w2s(acao.mira.p), acao.mira.ok);
@@ -384,15 +384,13 @@ function camada(pv, fantasma) {
   pv.portas.forEach(po => {
     const ch = pv.chains.find(c => c.id === po.chain); if (!ch) return; const pg = G.portaPoly(ch, po); if (!pg) return;
     const ativo = sel && sel.kind === 'porta' && sel.id === po.id && !fantasma;
-    const jan = po.tipo === 'JANELA';
-    poli(pg, hachVao(), jan ? '#0891b2' : '#2563eb'); if (ativo) { ctx.save(); ctx.lineWidth = 3; ctx.strokeStyle = '#ea580c'; ctx.beginPath(); pg.forEach((p, i) => { const s = w2s(p); i ? ctx.lineTo(s[0], s[1]) : ctx.moveTo(s[0], s[1]); }); ctx.closePath(); ctx.stroke(); ctx.restore(); }
-    const a = w2s(pg[0]), b = w2s(pg[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    ctx.save(); ctx.strokeStyle = jan ? '#0891b2' : '#2563eb'; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.restore();
+    desenharVao(ch, po, pg); if (ativo) { ctx.save(); ctx.lineWidth = 3; ctx.strokeStyle = '#ea580c'; ctx.beginPath(); pg.forEach((p, i) => { const s = w2s(p); i ? ctx.lineTo(s[0], s[1]) : ctx.moveTo(s[0], s[1]); }); ctx.closePath(); ctx.stroke(); ctx.restore(); }
     if (!fantasma) cotasPorta(ch, po, ativo || !!(acao && (acao.tipo === 'porta' || acao.tipo === 'portaLado') && acao.po === po));
   });
   if (!fantasma) pv.portas.forEach(po => {   // texto no meio do vão: JANELA 1400 × 1200 · peitoril 1000 / PORTA 800 × 2100 (toque = largura)
     const ch = pv.chains.find(c => c.id === po.chain); if (!ch) return; const pg = G.portaPoly(ch, po); if (!pg || G.len(pg[0], pg[1]) * V.s < 20) return;
-    const ab = G.abertura(po, S.pe, S.ph || 2100), jan = po.tipo === 'JANELA', m = w2s([(pg[0][0] + pg[2][0]) / 2, (pg[0][1] + pg[2][1]) / 2]);
+    const ab = G.abertura(po, S.pe, S.ph || 2100), jan = po.tipo === 'JANELA', E = eixosVao(ch, po), fora = jan || po.folha === 'NENHUMA' || po.abre !== -1;
+    const m = E ? w2s(fora ? E.P(po.t, E.oo, -14 / V.s) : E.P(po.t, E.fo, 14 / V.s)) : w2s([(pg[0][0] + pg[2][0]) / 2, (pg[0][1] + pg[2][1]) / 2]);   // v1.62: texto colado na parede, do lado de fora (porta que abre para fora: do lado da sala), para não cobrir o desenho do vão
     const txt = jan ? 'JANELA ' + Math.round(po.larg) + ' × ' + Math.round(ab.zf - ab.zi) + ' · peitoril ' + Math.round(ab.zi) : 'PORTA ' + Math.round(po.larg) + ' × ' + Math.round(ab.zf);
     rotuloAng(m, txt, angTela([pg[1][0] - pg[0][0], pg[1][1] - pg[0][1]]), jan ? '#0891b2' : '#2563eb', true); cotasTela.push({ kind: 'porta', campo: 'larg', id: po.id, x: m[0], y: m[1] });
   });
@@ -707,6 +705,7 @@ function renderSel() {
     const p = pv.portas.find(x => x.id === sel.id); if (!p) return '';
     h += '<label>Largura<input id="dL" type="number" value="' + p.larg + '"></label><label>Distância do início da parede<input id="dT" type="number" value="' + Math.round(p.t - p.larg / 2 - offDe(p)) + '"></label>';
     if (p.tipo === 'JANELA') h += '<label>Altura da janela<input id="dA" type="number" value="' + (p.alt == null ? 1200 : p.alt) + '"></label><label>Peitoril (piso até o vão)<input id="dP" type="number" value="' + (p.peit == null ? 1000 : p.peit) + '"></label>';
+    if (p.tipo !== 'JANELA') h += '<label>Folha<select id="dFolha">' + opts([['ABRIR', 'De abrir'], ['NENHUMA', 'Sem folha (só o vão)']], p.folha === 'NENHUMA' ? 'NENHUMA' : 'ABRIR') + '</select></label>' + (p.folha === 'NENHUMA' ? '' : '<button id="dDob">Trocar lado da dobradiça</button><button id="dAbre">Abrir para o outro lado</button>');   // v1.62
     h += '<button id="dDel" class="bad">Apagar</button>';
   }
   return h;
@@ -727,6 +726,7 @@ bar.addEventListener('click', (e) => {
   else if (id === 'sLado') { const ch = chainById(sel.id); antes(); ch.lado = -ch.lado; mudou(); }
   else if (id === 'sDel') { apagar({ kind: 'chain', id: sel.id, seg: sel.seg || 0 }); }
   else if (id === 'sDelC') { antes(); const pv = pav(); pv.chains = pv.chains.filter(c => c.id !== sel.id); pv.portas = pv.portas.filter(p => p.chain !== sel.id); sel = null; mudou(); }
+  else if ((id === 'dDob' || id === 'dAbre') && sel && sel.kind === 'porta') { const p = pav().portas.find(x => x.id === sel.id); if (p) { antes(); if (id === 'dDob') p.dob = p.dob === 1 ? -1 : 1; else p.abre = p.abre === -1 ? 1 : -1; mudou(); } }
   else if (id === 'kDel' || id === 'dDel') { apagar({ kind: sel.kind, id: sel.id }); }
   else if (id === 'uDel' && sel && sel.kind === 'cuba') { apagar(sel); }
   else if (id === 'uCentro' && sel && sel.kind === 'cuba') { antes(); Vistas.mudarCuba(pav(), sel.key, sel.id, 'centro', 0); mudou(); }
@@ -771,6 +771,7 @@ bar.addEventListener('change', (e) => {
     else if (id === 'dT' && !isNaN(n)) { p.t = n + p.larg / 2 + offDe(p); if (ch) encaixarVao(ch, p); }
     else if (id === 'dA' && n > 0) p.alt = n;
     else if (id === 'dP' && n >= 0) p.peit = n;
+    else if (id === 'dFolha') p.folha = v === 'NENHUMA' ? 'NENHUMA' : 'ABRIR';
     mudou();
   }
 });
@@ -849,6 +850,35 @@ function hachVao() {   // amarelo com hachura: a parte que a porta ou a janela c
   const k = document.createElement('canvas'); k.width = k.height = 10; const g = k.getContext('2d');
   g.fillStyle = '#fde047'; g.fillRect(0, 0, 10, 10); g.strokeStyle = '#a16207'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(-1, 11); g.lineTo(11, -1); g.moveTo(-1, 1); g.lineTo(1, -1); g.moveTo(9, 11); g.lineTo(11, 9); g.stroke();
   return (padraoVao = ctx.createPattern(k, 'repeat'));
+}
+// v1.62: vão desenhado como na planta de arquitetura (desenhos do usuário). O amarelo com hachura fica só na prévia, antes de tocar no lugar.
+// Janela BAIXA (peitoril < 1500, abaixo do plano de corte): parede interrompida, faces finas (o peitoril visto de cima) e 2 linhas cheias no meio (a esquadria).
+// Janela ALTA (peitoril >= 1500, acima do corte): faces da parede contínuas e a esquadria tracejada. PORTA: batentes, folha de abrir e o arco tracejado do giro.
+const CORTE_PLANTA = 1500;
+function eixosVao(ch, po) {   // P(t, off, ex): t ao longo do trecho, off na espessura (fo = face da sala, oo = face de fora), ex para dentro da sala
+  const k = po.seg, a = G.segA(ch, k), b = G.segB(ch, k), L = G.len(a, b); if (L < 1) return null;
+  const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, F = G.faceSeg(ch, k), auto = G.ladoAuto(ch), nl = [uy * ch.lado, -ux * ch.lado], rn = [uy * F.dir, -ux * F.dir];
+  return { fo: auto ? ch.esp : 0, oo: auto ? 0 : ch.esp, P: (t, off, ex) => [a[0] + ux * t + nl[0] * off + rn[0] * ex, a[1] + uy * t + nl[1] * off + rn[1] * ex] };
+}
+function desenharVao(ch, po, pg) {
+  const E = eixosVao(ch, po); if (!E) return; const P = E.P, s0 = po.t - po.larg / 2, s1 = po.t + po.larg / 2, K = '#1f2937';
+  const linha = (A, B, lw, dash) => { const a = w2s(A), b = w2s(B); ctx.lineWidth = lw; ctx.setLineDash(dash || []); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); };
+  ctx.save(); ctx.lineCap = 'butt';
+  ctx.beginPath(); pg.forEach((p, i) => { const q = w2s(p); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); }); ctx.closePath(); ctx.fillStyle = '#fff'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.stroke();   // tira a parede (e o contorno dela) do vão
+  ctx.strokeStyle = K;
+  if (po.tipo === 'JANELA') {
+    const alta = G.abertura(po, S.pe, S.ph || 2100).zi >= CORTE_PLANTA, e = Math.abs(E.fo - E.oo), md = (E.fo + E.oo) / 2, g = Math.min(e * 0.6, Math.max(e * 0.24, 4 / V.s));
+    linha(P(s0, E.fo, 0), P(s1, E.fo, 0), alta ? 1.5 : 1); linha(P(s0, E.oo, 0), P(s1, E.oo, 0), alta ? 1.5 : 1);   // faces: finas na baixa (peitoril visto), cheias na alta (parede cortada continua)
+    [-1, 1].forEach(z => linha(P(s0, md + z * g / 2, 0), P(s1, md + z * g / 2, 0), 1.5, alta ? [5, 3] : null));   // esquadria: cheia na baixa, tracejada na alta (fica acima do corte)
+  } else if (po.folha !== 'NENHUMA') {   // porta de abrir: folha na dobradiça + arco do giro até o outro batente
+    const sw = po.abre === -1 ? -1 : 1, face = sw === 1 ? E.fo : E.oo, th = po.dob === 1 ? s1 : s0, to = po.dob === 1 ? s0 : s1, lw = Math.max(2.5, 35 * V.s), tl = th + (th === s0 ? 1 : -1) * lw / 2 / V.s;
+    ctx.strokeStyle = '#4b5563'; linha(P(tl, face, 0), P(tl, face, sw * po.larg), lw);
+    const H = w2s(P(th, face, 0)), T = w2s(P(th, face, sw * po.larg)), O = w2s(P(to, face, 0)), a1 = Math.atan2(T[1] - H[1], T[0] - H[0]), a2 = Math.atan2(O[1] - H[1], O[0] - H[0]);
+    let d = a2 - a1; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+    ctx.strokeStyle = K; ctx.lineWidth = 1.2; ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.arc(H[0], H[1], po.larg * V.s, a1, a2, d < 0); ctx.stroke();
+  }
+  ctx.strokeStyle = K; linha(P(s0, E.fo, 0), P(s0, E.oo, 0), 2.5); linha(P(s1, E.fo, 0), P(s1, E.oo, 0), 2.5);   // batentes (fim da parede dos dois lados)
+  ctx.restore();
 }
 // porta/janela debaixo do toque (com folga de tolPx em volta, porque o vão é fino na tela)
 function portaEm(q, tolPx) {

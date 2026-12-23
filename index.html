@@ -113,15 +113,15 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=42"></script>
-<script src="three.min.js?v=42"></script>
-<script src="calc.js?v=42"></script>
-<script src="vistas.js?v=42"></script>
-<script src="drive.js?v=42"></script>
+<script src="geom.js?v=43"></script>
+<script src="three.min.js?v=43"></script>
+<script src="calc.js?v=43"></script>
+<script src="vistas.js?v=43"></script>
+<script src="drive.js?v=43"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.42 · distâncias do pilar até a parede só com o pilar selecionado · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.43 · setas coloridas nos cantos e botões da calculadora na cor da seta · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -252,9 +252,9 @@ function desenhar() {
   }
   if (hoverPorta) { poli(hoverPorta.pg, 'rgba(245,158,11,.5)', '#f59e0b'); }
   // alças da seleção
-  if (sel && sel.kind === 'chain') { const ch = chainById(sel.id); if (ch) ch.pts.forEach(p => ponto(w2s(p), '#f59e0b', 9)); }
-  if (sel && sel.kind === 'pilar' && modo === 'mover') { const p = pav().pilares.find(z => z.id === sel.id); if (p) pilarLados(p).forEach(l => setas(ctx, w2s(l.mid), angTela(l.dir))); }   // alças: arraste uma lateral para mudar o tamanho
-  if (sel && sel.kind === 'porta' && (modo === 'mover' || modo === 'porta' || modo === 'janela')) { const po = pav().portas.find(z => z.id === sel.id); if (po) alcasPorta(po).forEach(h => setas(ctx, w2s(h.p), angTela(h.dir))); }   // vão: só a largura
+  if (sel && sel.kind === 'chain') { const ch = chainById(sel.id); if (ch) ch.pts.forEach((p, i) => setas(ctx, w2s(p), angTela(eixoCanto(ch, i)), corAlca(i))); }   // cantos: setas, uma cor por canto
+  if (sel && sel.kind === 'pilar' && modo === 'mover') { const p = pav().pilares.find(z => z.id === sel.id); if (p) pilarLados(p).forEach(l => setas(ctx, w2s(l.mid), angTela(l.dir), corAlca(COR_LADO[l.k]))); }   // alças: arraste uma lateral para mudar o tamanho
+  if (sel && sel.kind === 'porta' && (modo === 'mover' || modo === 'porta' || modo === 'janela')) { const po = pav().portas.find(z => z.id === sel.id); if (po) alcasPorta(po).forEach(h => setas(ctx, w2s(h.p), angTela(h.dir), corAlca(h.sg < 0 ? 0 : 1))); }   // vão: só a largura
 }
 // trecho onde cabe vão, na linha dos pontos: entre as pontas das DUAS faces (com a esquadria), para o vão não entrar na parede do canto
 function limitesVao(ch, k) {
@@ -290,7 +290,16 @@ function setas(cx, s, ang, cor) {
   [SETA1, SETA2].forEach(P => P.forEach((q, i) => i ? cx.lineTo(q[0], q[1]) : cx.moveTo(q[0], q[1])));
   cx.closePath(); cx.lineJoin = 'round'; cx.lineWidth = 3.2; cx.strokeStyle = '#fff'; cx.stroke(); cx.fillStyle = cor || '#f59e0b'; cx.fill(); cx.restore();
 }
-const angTela = (d) => Math.atan2(-d[1], d[0]);   // direção do mundo -> ângulo na tela (o y da tela é para baixo)
+const angTela = (d) => Math.atan2(-d[1], d[0]);
+// cada seta com uma cor (canto de parede i, lados do pilar, pontas do vão); os botões da calculadora usam a cor da seta que eles mexem (sem o azul dos botões)
+const CORES_ALCA = ['#f59e0b', '#16a34a', '#9333ea', '#dc2626', '#0891b2', '#db2777', '#92400e', '#65a30d'], corAlca = (i) => CORES_ALCA[((i % CORES_ALCA.length) + CORES_ALCA.length) % CORES_ALCA.length];
+const COR_LADO = { xn: 0, xp: 1, yn: 2, yp: 3 };   // pilar: lado do início / fim da largura e da profundidade
+function eixoCanto(ch, i) {   // seta do canto na diagonal (bissetriz); ponta de parede aberta ou canto reto = ao longo da parede
+  const n = ch.pts.length, v = ch.pts[i], un = (p) => { const L = Math.hypot(p[0] - v[0], p[1] - v[1]) || 1; return [(p[0] - v[0]) / L, (p[1] - v[1]) / L]; };
+  const a = (ch.closed || i > 0) && n > 1 ? un(ch.pts[(i - 1 + n) % n]) : null, b = (ch.closed || i < n - 1) && n > 1 ? un(ch.pts[(i + 1) % n]) : null;
+  if (a && b) { const s2 = [a[0] + b[0], a[1] + b[1]], L = Math.hypot(s2[0], s2[1]); return L > 0.1 ? [s2[0] / L, s2[1] / L] : b; }
+  return a || b || [1, 0];
+}   // direção do mundo -> ângulo na tela (o y da tela é para baixo)
 // texto ao longo da parede (sempre de pé para leitura), com fundo branco; toque = borda azul clara
 function rotuloAng(s, txt, ang, cor, toque) {
   if (ang >= Math.PI / 2 - 1e-6) ang -= Math.PI; else if (ang < -Math.PI / 2 - 1e-6) ang += Math.PI;
@@ -743,7 +752,13 @@ function abrirCota(c) {
   if (c.kind === 'porta') {
     const po = pav().portas.find(p => p.id === c.id), ch = po && chainById(po.chain); if (!po || !ch) return; sel = { kind: 'porta', id: po.id }; redesenhar(); renderBar();
     const L = G.len(G.segA(ch, po.seg), G.segB(ch, po.seg));
-    if (c.campo === 'larg') { Calc.abrir(px, py, po.tipo === 'JANELA' ? 'Largura da janela (mm)' : 'Largura da porta (mm)', po.larg, [{ txt: 'OK', cb: (n) => { if (n < 100) { toast('Largura muito pequena'); return; } antes(); po.larg = n; encaixarVao(ch, po); mudou(); } }]); return; }
+    if (c.campo === 'larg') {   // mexe a ponta do início, a do fim (cores das setas de cada ponta) ou as duas por igual
+      const lv = limitesVao(ch, po.seg), ini = po.t - po.larg / 2, fim = po.t + po.larg / 2;
+      const ok = (lado) => (n) => { if (n < 100) { toast('Largura muito pequena'); return; } antes();
+        if (lado < 0) { po.larg = Math.min(n, fim - lv[0]); po.t = fim - po.larg / 2; } else if (lado > 0) { po.larg = Math.min(n, lv[1] - ini); po.t = ini + po.larg / 2; } else po.larg = n;
+        encaixarVao(ch, po); mudou(); };
+      Calc.abrir(px, py, po.tipo === 'JANELA' ? 'Largura da janela (mm)' : 'Largura da porta (mm)', po.larg, [{ txt: 'Mexe o início', cor: corAlca(0), cb: ok(-1) }, { txt: 'Mexe o fim', cor: corAlca(1), cb: ok(1) }, { txt: 'Centro', cb: ok(0) }]); return;
+    }
     Calc.abrir(px, py, (po.tipo === 'JANELA' ? 'Distância da janela' : 'Distância da porta') + ' até a parede (mm)', c.val, [{ txt: 'OK', cb: (n) => { if (n < 0) return; antes(); po.t = po.t + c.lado * (c.val - n); encaixarVao(ch, po); mudou(); } }]);
     return;
   }
@@ -751,11 +766,11 @@ function abrirCota(c) {
     const p = pav().pilares.find(z => z.id === c.id); if (!p) return; sel = { kind: 'pilar', id: p.id }; redesenhar(); renderBar(); const E = pilarEixos(p);
     if (c.campo === 'pos') { const l = pilarLados(p).find(z => z.k === c.lado); if (!l) return; Calc.abrir(px, py, 'Distância do pilar até a parede (mm)', c.val, [{ txt: 'OK', cb: (n) => { if (n < 0) return; antes(); p.c[0] += l.dir[0] * (c.val - n); p.c[1] += l.dir[1] * (c.val - n); mudou(); } }]); return; }
     const campo = c.campo, ax = campo === 'w' ? E.ex : E.ey, cur = p[campo], ac = (sg) => (n) => { if (!(n >= 20)) { toast('Medida mínima: 20 mm'); return; } antes(); const dl = n - cur; p[campo] = n; p.c[0] += ax[0] * sg * dl / 2; p.c[1] += ax[1] * sg * dl / 2; mudou(); };
-    Calc.abrir(px, py, campo === 'w' ? 'Largura do pilar (mm)' : 'Profundidade do pilar (mm)', cur, [{ txt: campo === 'w' ? '◀ cresce' : '▼ cresce', cb: ac(-1) }, { txt: campo === 'w' ? 'cresce ▶' : 'cresce ▲', cb: ac(1) }, { txt: 'Centro', cb: ac(0) }]); return;
+    Calc.abrir(px, py, campo === 'w' ? 'Largura do pilar (mm)' : 'Profundidade do pilar (mm)', cur, [{ txt: 'Mexe o início', cor: corAlca(COR_LADO[campo === 'w' ? 'xn' : 'yn']), cb: ac(-1) }, { txt: 'Mexe o fim', cor: corAlca(COR_LADO[campo === 'w' ? 'xp' : 'yp']), cb: ac(1) }, { txt: 'Centro', cb: ac(0) }]); return;
   }
   const ch = chainById(c.id); if (!ch) return; sel = { kind: 'chain', id: c.id, seg: c.k }; redesenhar(); renderBar();
   const L = G.faceSeg(ch, c.k).L, ap = (inicio) => (n) => { if (!(n > 0)) { toast('Digite uma medida maior que zero'); return; } antes(); esticarFace(ch, c.k, n, inicio); mudou(); toast('Parede com ' + n + ' mm'); };
-  Calc.abrir(px, py, 'Medida interna da parede (mm)', L, [{ txt: 'Mexe o início', cb: ap(true) }, { txt: 'Mexe o fim', cb: ap(false) }]);
+  Calc.abrir(px, py, 'Medida interna da parede (mm)', L, [{ txt: 'Mexe o início', cor: corAlca(c.k), cb: ap(true) }, { txt: 'Mexe o fim', cor: corAlca((c.k + 1) % ch.pts.length), cb: ap(false) }]);
 }
 function aplicarCmp() {
   const n = parseFloat($('#wCmp').value); if (!(n > 0) || !drawing || !drawing.pts.length) return;

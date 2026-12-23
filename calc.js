@@ -1,5 +1,5 @@
 // Calculadora para digitar medidas: aceita + − × ÷ e parênteses. Usada por todas as cotas (planta e vista de parede).
-// Calc.abrir(x, y, titulo, valor, acoes) — acoes: [{ txt, cb(n), pri }]; sem acoes = só "OK".
+// Calc.abrir(x, y, titulo, valor, acoes) — acoes: [{ txt, cb(n), pri, cor }]; sem acoes = só "OK"; cor = fundo do botão (a cor da seta que ele mexe).
 (function () {
   let el = null, expr = '', cbs = [], vivo = false, fresh = false;   // fresh: valor inicial ainda não mexido; o 1º número digitado o substitui
   const CSS = '#calc{position:fixed;z-index:2147483000;display:none;background:#fff;border:3px solid #2563eb;border-radius:26px;padding:14px;box-shadow:0 10px 32px #0007;width:300px;flex-direction:column;gap:10px;touch-action:manipulation;user-select:none;-webkit-user-select:none}'
@@ -55,7 +55,7 @@
     abrir: function (x, y, titulo, valor, acoes) {
       if (!el) monta(); acoes = acoes && acoes.length ? acoes : [{ txt: 'OK' }]; cbs = acoes.map(a => a.cb);
       el.querySelector('small').textContent = titulo || 'Medida (mm)'; expr = String(Math.round(valor * 10) / 10); fresh = true; pinta();
-      el.querySelector('.ac').innerHTML = '<button type="button" data-a="x">Cancelar</button>' + acoes.map((a, i) => '<button type="button" data-a="' + i + '"' + (i === acoes.length - 1 || a.pri ? ' class="pri"' : '') + '>' + a.txt + '</button>').join('');
+      el.querySelector('.ac').innerHTML = '<button type="button" data-a="x">Cancelar</button>' + acoes.map((a, i) => '<button type="button" data-a="' + i + '"' + (a.cor ? ' style="background:' + a.cor + ';border-color:' + a.cor + ';color:#fff"' : (i === acoes.length - 1 || a.pri ? ' class="pri"' : '')) + '>' + a.txt + '</button>').join('');   // cor = a da seta (alça) que esse botão mexe
       const dlg = document.querySelector('dialog[open]'); (dlg || document.body).appendChild(el); el.style.display = 'flex'; vivo = true; const w = 300, h = 470; const k = Math.min(1, (innerHeight - 16) / h); el.style.transformOrigin = 'top left'; el.style.transform = 'scale(' + k + ')';
       let sp = null; try { sp = JSON.parse(localStorage.getItem('calcPos')); } catch (e) {}
       if (sp && isFinite(sp[0]) && isFinite(sp[1])) { el.style.left = Math.max(0, Math.min(innerWidth - w * k, sp[0])) + 'px'; el.style.top = Math.max(0, Math.min(innerHeight - h * k, sp[1])) + 'px'; }   // lembra onde o usuário deixou

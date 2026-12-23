@@ -979,7 +979,7 @@ function desenharVista() {
 }
 const ordemItens = (v) => v.itens.slice().sort((a, b) => ORDEM.indexOf(a.tipo) - ORDEM.indexOf(b.tipo));
 function badge(c, x, y, n, sel) { c.beginPath(); c.arc(x, y, 10, 0, 7); c.fillStyle = sel ? '#2563eb' : '#374151'; c.fill(); c.fillStyle = '#fff'; c.font = '600 11px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(n, x, y + 1); }
-function alca(c, x, y) { c.beginPath(); c.rect(x - 6.3, y - 6.3, 12.6, 12.6); c.fillStyle = '#2563eb'; c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.stroke(); }
+function alca(c, x, y, vert) { setas(c, [x, y], vert ? Math.PI / 2 : 0, '#2563eb'); }   // alça de dimensionar = setas duplas (as mesmas da planta), em azul
 
 // ---- vista frontal (de dentro da sala)
 function desFrontal(A, F, ch) {
@@ -1011,7 +1011,7 @@ function desFrontal(A, F, ch) {
     if (it.tipo !== 'BANCADA') badge(c, x + 14, y + 14, i + 1, sl);
     if (w > 90 && h > 44) { c.fillStyle = '#7c2d12'; c.font = '11px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(Math.round(it.w) + ' × ' + Math.round(it.h), x + w / 2, y + h - 12); }
   });
-  const it = itemSel(); if (it && it.tipo !== 'PTO') { alca(c, X(it.x), Y(it.z + it.h / 2)); alca(c, X(it.x + it.w), Y(it.z + it.h / 2)); if (it.tipo !== 'BANCADA') alca(c, X(it.x + it.w / 2), Y(it.z + it.h)); }
+  const it = itemSel(); if (it && it.tipo !== 'PTO') { alca(c, X(it.x), Y(it.z + it.h / 2)); alca(c, X(it.x + it.w), Y(it.z + it.h / 2)); if (it.tipo !== 'BANCADA') alca(c, X(it.x + it.w / 2), Y(it.z + it.h), true); }
   if (it && it.tipo === 'BANCADA') {   // cotas da pedra: medida geral, folgas laterais e alturas a partir do tampo
     bancadaDef(it); const top = it.z + it.h, yc = Y(top + it.espelho) - 26, r1 = (n) => Math.round(n * 10) / 10, dir = F.L - it.x - it.w;
     cotaH(c, X(it.x), X(it.x + it.w), yc, r1(it.w), '#ea580c', VE.cotas, (n) => { if (n >= 20) { antes(); it.w = n; ajustarCuba(it); salvarV(); } }, 'Largura geral da pedra (mm)');
@@ -1066,7 +1066,7 @@ function desSuperior(A, F, ch) {
   obs.forEach(o => { c.save(); c.setLineDash([5, 4]); c.strokeStyle = '#374151'; c.lineWidth = 1.2; c.strokeRect(X(o[0]), Y(0), (o[1] - o[0]) * s, o[2] * s); c.restore(); });   // pilar por baixo de algum item continua à vista
   const it = itemSel();
   if (it && it.tipo !== 'PTO') {
-    alca(c, X(it.x), Y(it.p / 2)); alca(c, X(it.x + it.w), Y(it.p / 2)); alca(c, X(it.x + it.w / 2), Y(it.p));
+    alca(c, X(it.x), Y(it.p / 2)); alca(c, X(it.x + it.w), Y(it.p / 2)); alca(c, X(it.x + it.w / 2), Y(it.p), true);
     cotaH(c, X(it.x), X(it.x + it.w), Y(it.p) + 36, Math.round(it.w), '#1d4ed8', VE.cotas, (n) => { if (n >= 20) { antes(); it.w = n; salvarV(); } }, 'Largura (mm)');
     cotaV(c, X(it.x + it.w) + 40, Y(0), Y(it.p), Math.round(it.p), null, '#1d4ed8', VE.cotas, (n) => { if (n >= 5) { antes(); it.p = n; salvarV(); } }, 'Profundidade (mm)');
   }

@@ -69,7 +69,7 @@
   #cotaEd small { color:#6b7280; text-align:center; }
   #zoom { position:absolute; right:12px; bottom:14px; display:flex; flex-direction:column; gap:8px; z-index:4; }
   #zoom button { width:52px; height:52px; border-radius:26px; border:1px solid #9ca3af; background:#fffffff0; font-size:26px; font-weight:700; color:#111827; box-shadow:0 2px 6px #0003; }
-  #toast { position:absolute; left:50%; top:12px; transform:translateX(-50%); background:#111827e6; color:#fff; padding:8px 14px; border-radius:8px; font-size:14px; opacity:0; transition:opacity .25s; pointer-events:none; z-index:5; }
+  #toast { position:absolute; left:50%; top:12px; transform:translateX(-50%); background:#111827e6; color:#fff; padding:8px 14px; border-radius:8px; font-size:14px; opacity:0; transition:opacity .25s; pointer-events:none; z-index:60; }
   #toast.on { opacity:1; }
   dialog { border:0; border-radius:12px; padding:18px; width:min(420px,92vw); touch-action:auto; user-select:auto; }
   dialog::backdrop { background:#0007; }
@@ -134,15 +134,15 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=71"></script>
-<script src="three.min.js?v=71"></script>
-<script src="calc.js?v=71"></script>
-<script src="vistas.js?v=71"></script>
-<script src="drive.js?v=71"></script>
+<script src="geom.js?v=72"></script>
+<script src="three.min.js?v=72"></script>
+<script src="calc.js?v=72"></script>
+<script src="vistas.js?v=72"></script>
+<script src="drive.js?v=72"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.71 · dois toques no vazio voltam para Mover · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.72 · dois toques no vazio saem dos comandos em todo o app · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -549,20 +549,39 @@ function atualizarDedo() { const b = $('#dedo'); b.textContent = opc.dedoMove ? 
 // como ao trocar de ferramenta) e, se já estava em Mover, tira a seleção. O botão lateral chega como pointerdown com button 2 (5 = borracha),
 // inclusive com a caneta no ar (apertar o botão também conta como "apertado" na Pointer Events); com a ponta encostada, como buttons & 2 no meio do traço.
 let penBt = 0;
+// v1.72: vale para o APP INTEIRO (pedido): dois toques no vazio em qualquer tela (Planta, Prévia 3D, Cortes, Vista de parede e o 3D
+// pequeno dela) ou o botão da caneta saem de todos os comandos: fecha calculadora, Configurações, escolha de ponto e painel Paredes baixas;
+// a ferramenta da planta volta para Mover (parede em andamento é concluída); na Vista de parede o item escolhido é solto.
+// Na Planta, já em Mover e sem nada aberto, tira a seleção (como na v1.68).
 function sairComandos() {
+  let fez = false;
   if (window.Calc) Calc.fechar(); fecharCota();
-  if (tela !== 'planta') return;
+  const cfg = $('#cfgBox'); if (cfg && cfg.style.display === 'flex') { cfg.style.display = 'none'; fez = true; }
   if (modo !== 'mover' || drawing) {
     if (drawing && drawing.pts.length >= 2) concluir(false); drawing = null; modo = 'mover'; acao = null; hoverPilar = hoverPorta = hoverHit = null;
-    document.querySelectorAll('[data-modo]').forEach(x => x.classList.toggle('on', x.dataset.modo === 'mover')); toast('Saiu do comando: Mover');
-  } else if (sel) { sel = null; toast('Seleção tirada'); }
-  renderBar(); redesenhar();
+    document.querySelectorAll('[data-modo]').forEach(x => x.classList.toggle('on', x.dataset.modo === 'mover')); fez = true;
+  }
+  if (window.Vistas && Vistas.sairComandos && Vistas.sairComandos(tela) && tela !== 'planta') fez = true;   /* só conta o que estava na tela à vista */
+  if (tela === 'planta') { if (fez) toast('Saiu dos comandos: Mover'); else if (sel) { sel = null; toast('Seleção tirada'); } renderBar(); redesenhar(); }
+  else if (fez) toast('Saiu dos comandos');
 }
+// detector de "dois toques no vazio" (um por área de desenho): dt(x, y, vazio, caneta, extra) devolve o 1º toque quando este é o 2º
+function criarDuplo() {
+  let u = null;
+  return function (x, y, vazio, caneta, extra) {
+    const t = Date.now(), a = u; u = null;
+    if (a && t - a.t < 400 && Math.hypot(x - a.x, y - a.y) < (caneta ? 18 : 34)) return a;
+    if (vazio) u = Object.assign({ t: t, x: x, y: y }, extra || {});
+    return null;
+  };
+}
+// botão da caneta em qualquer parte do app (fora da planta, que tem o tratamento próprio abaixo): sai dos comandos e não chega ao que estava embaixo
+document.addEventListener('pointerdown', (e) => { if (e.target !== cv && e.pointerType === 'pen' && (e.button === 2 || e.button === 5)) { e.stopPropagation(); e.preventDefault(); sairComandos(); } }, true);
 const botaoCaneta = (e) => e.pointerType === 'pen' && (e.button === 2 || e.button === 5);
 // v1.71: DOIS TOQUES NO ESPAÇO EM BRANCO = o mesmo que o botão da caneta (pedido do usuário): sai do comando e volta para Mover.
 // "Em branco" = o 1º toque não pegou nada (parede, pilar, vão, cuba, bancada, cota, alça). Vale para caneta e dedo.
 // Parede: o 1º toque fica como último canto (como tocar de novo no fim termina a parede). Pilar: o pilar que o 1º toque pôs é tirado.
-let ultToque = null;
+const duploPlanta = criarDuplo();
 function toqueVazio(x, y, q, a) {
   if (a.mov || a.barril || !(a.tipo === 'pan' || a.tipo === 'prever' || a.tipo === 'tocar')) return false;
   if (cotaEm(x, y) || hit(q, penAtual ? 12 : 24)) return false;
@@ -570,14 +589,11 @@ function toqueVazio(x, y, q, a) {
   return true;
 }
 function duploToque(x, y, q, a) {   // true = este toque foi o 2º de um toque duplo no vazio (e já saiu do comando)
-  const t = Date.now(), u = ultToque; ultToque = null;
-  if (a.mov || a.barril) return false;
-  if (u && t - u.t < 400 && Math.hypot(x - u.x, y - u.y) < (penAtual ? 18 : 34)) {
-    if (modo === 'pilar' && undo.length > u.n) { while (undo.length > u.n) S = JSON.parse(undo.pop()); sel = null; atualizarPavs(); guardar(); }
-    hoverPilar = null; imaLinhas = null; sairComandos(); return true;
-  }
-  if (toqueVazio(x, y, q, a)) ultToque = { t: t, x: x, y: y, n: undo.length };
-  return false;
+  if (a.mov || a.barril) { duploPlanta(0, 0, false); return false; }
+  const u = duploPlanta(x, y, toqueVazio(x, y, q, a), penAtual, { n: undo.length });
+  if (!u) return false;
+  if (modo === 'pilar' && undo.length > u.n) { while (undo.length > u.n) S = JSON.parse(undo.pop()); sel = null; atualizarPavs(); guardar(); }
+  hoverPilar = null; imaLinhas = null; sairComandos(); return true;
 }
 cv.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'pen') penBt = e.buttons & 34;
@@ -1231,6 +1247,7 @@ $('#cfgAtualizar').addEventListener('click', async () => {
   location.href = location.pathname + '?atualizado=' + Date.now();
 });
 if (typeof G.faceSeg !== 'function' && !sessionStorage.getItem('recarregou')) { sessionStorage.setItem('recarregou', '1'); $('#cfgAtualizar').click(); }   // geom.js antigo guardado no tablet: baixa tudo de novo sozinho
+$('#main').appendChild($('#toast'));   /* v1.72: o aviso fica no #main (antes ficava dentro da área da planta e sumia na Prévia 3D, Cortes e Vista de parede) */
 $('#ver').textContent = VERSAO_APP; atualizarPavs(); atualizarDedo(); dim(); renderBar(); setTimeout(() => { if (pav().chains.length || pav().pilares.length) ajustar(); else redesenhar(); }, 0);
 </script>
 </body>

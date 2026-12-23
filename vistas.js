@@ -179,14 +179,17 @@ function Cena(cv) {
     else { me.yaw -= dx * 0.008; me.pitch = Math.max(0.03, Math.min(1.553, me.pitch + dy * 0.006)); }
     me.pedir();
   });
+  const duplo = window.criarDuplo ? criarDuplo() : null;
   const fim = (e) => {
     const t = me.toque; me.ptrs.delete(e.pointerId); if (me.ptrs.size < 2) me.pin = null;
-    if (t && e.type === 'pointerup' && me.ptrs.size === 0 && t.mov < 6 && me.aoTocar) { let m = null; me.rot.forEach(rt => { if (rt._s) { const d = Math.hypot(rt._s[0] - t.x, rt._s[1] - t.y); if (d < 18 && (!m || d < m.d)) m = { rt: rt, d: d }; } }); if (m) me.aoTocar(m.rt); }
+    if (t && e.type === 'pointerup' && me.ptrs.size === 0 && t.mov < 6) {
+      let m = null; if (me.aoTocar) { me.rot.forEach(rt => { if (rt._s) { const d = Math.hypot(rt._s[0] - t.x, rt._s[1] - t.y); if (d < 18 && (!m || d < m.d)) m = { rt: rt, d: d }; } }); if (m) me.aoTocar(m.rt); }
+      if (duplo && duplo(t.x, t.y, !m, e.pointerType === 'pen') && !m) sairComandos();   /* v1.72: dois toques no vazio saem dos comandos (antes: enquadrava; agora o botão Vista padrão enquadra) */
+    } else if (duplo && e.type === 'pointerup') duplo(0, 0, false);
     me.toque = null; me.pedir();
   };
   cv.addEventListener('pointerup', fim); cv.addEventListener('pointercancel', fim);
   cv.addEventListener('wheel', (e) => { e.preventDefault(); me.dist = Math.max(300, Math.min(200000, me.dist * (e.deltaY < 0 ? 0.87 : 1.15))); me.pedir(); }, { passive: false });
-  cv.addEventListener('dblclick', () => me.ajustar());
 }
 Cena.prototype.cam = function (w, h) {
   const p = this.pitch, y = this.yaw, eye = [this.tgt[0] + this.dist * Math.sin(y) * Math.cos(p), this.tgt[1] - this.dist * Math.cos(y) * Math.cos(p), this.tgt[2] + this.dist * Math.sin(p)];
@@ -898,7 +901,7 @@ const P3 = { cena: null, pavs: null, painel: false, modulos: true, numeros: true
 function montarPrevia(el) {
   el.innerHTML = '<div class="barra" id="p3Bar"><button id="p3B">Paredes baixas ▾</button><button data-v="padrao">Vista padrão</button><button data-v="frontal">Frontal</button><button data-v="superior">Superior</button><button data-v="direita">Direita</button><button data-v="iso">Isométrica</button>'   // Paredes baixas primeiro (pedido do usuário)
     + '<label class="ck"><input type="checkbox" id="p3M" checked> Módulos</label><label class="ck"><input type="checkbox" id="p3N" checked> Números</label><span id="p3Pavs" style="display:flex;gap:6px"></span>'
-    + '<span class="dica">1 dedo ou botão esquerdo gira · 2 dedos (ou botão do meio/direito) movem e dão zoom · duplo toque enquadra</span></div>'
+    + '<span class="dica">1 dedo ou botão esquerdo gira · 2 dedos (ou botão do meio/direito) movem e dão zoom · dois toques no vazio saem dos comandos · Vista padrão enquadra</span></div>'
     + '<div class="cvbox"><canvas id="p3C"></canvas><div id="p3PB" style="display:none;position:absolute;left:8px;top:8px;max-height:calc(100% - 16px);overflow:auto;background:#fff;border:1px solid #d1d5db;border-radius:8px;padding:8px 10px;box-shadow:0 4px 14px #0003;z-index:6;min-width:260px"></div></div>'
     + '<div class="leg"><span><i style="background:#e5e7eb;border:1px solid #9ca3af"></i>Alvenaria</span><span><i style="background:#bfdbfe"></i>Divisória</span><span><i style="background:#d1d5db"></i>Laje / piso</span><span><i style="background:#fb923c"></i>Módulo</span><span><i style="background:#d6d3d1;border:1px solid #78716c"></i>Bancada</span></div>';
   P3.cena = new Cena(q('#p3C', el));
@@ -1066,15 +1069,30 @@ function montarCortes(el) {
   const cp = q('#ctP', el); let arr = false;
   const mover = (e) => { const g = CT.g; if (!g) return; const pv = pav(), r = cp.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; antesCorte(); if (CT.eixo === 'L') pv.cL = r10((g.oy - y) / g.s); else pv.cT = r10((x - g.ox) / g.s); desenharCortes(); };
   let mudouC = false; const antesCorte = () => { if (!mudouC) { antes(); mudouC = true; } };
+  // v1.72: dois toques no vazio saem dos comandos. Na planta pequena todo toque muda a linha de lugar: no 2º toque a linha volta para onde estava antes do 1º
+  const dpP = window.criarDuplo ? criarDuplo() : null, dpC = window.criarDuplo ? criarDuplo() : null; let tP = null, tC = null;
   cp.addEventListener('pointerdown', (e) => {
     arr = true; mudouC = false; try { cp.setPointerCapture(e.pointerId); } catch (_) {}
-    const r = cp.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, mk = (CT.marcas || []).find(m => Math.hypot(m.x - x, m.y - y) <= 24);
+    const r = cp.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, mk = (CT.marcas || []).find(m => Math.hypot(m.x - x, m.y - y) <= 24), pv = pav();
+    tP = { x: e.clientX, y: e.clientY, mk: !!mk, cL: pv.cL, cT: pv.cT, n: undo.length, mov: false };
     if (mk) { if (mk.e !== CT.eixo) ativar(mk.e); return; }   // v1.52: toque no círculo A/B ativa aquele corte (sem mudar a linha de lugar); arrastar a partir dele move a linha
     mover(e);
   });
-  cp.addEventListener('pointermove', (e) => { if (arr) mover(e); });
-  cp.addEventListener('pointerup', () => { arr = false; guardar(); }); cp.addEventListener('pointercancel', () => { arr = false; });
-  const cc = q('#ctC', el); cc.addEventListener('pointerup', (e) => tocarCotas(CT.cotas, e, cc));
+  cp.addEventListener('pointermove', (e) => { if (!arr) return; if (tP && Math.hypot(e.clientX - tP.x, e.clientY - tP.y) >= 6) tP.mov = true; mover(e); });
+  cp.addEventListener('pointerup', (e) => {
+    arr = false; guardar(); const t = tP; tP = null; if (!t || !dpP) return;
+    if (t.mov) { dpP(0, 0, false); return; }
+    const u = dpP(e.clientX, e.clientY, !t.mk, e.pointerType === 'pen', { cL: t.cL, cT: t.cT, n: t.n }); if (!u) return;
+    const pv = pav(); ['cL', 'cT'].forEach(k => { if (typeof u[k] === 'number') pv[k] = u[k]; else delete pv[k]; }); while (undo.length > u.n) undo.pop();
+    guardar(); desenharCortes(); sairComandos();
+  });
+  cp.addEventListener('pointercancel', () => { arr = false; tP = null; });
+  const cc = q('#ctC', el);
+  cc.addEventListener('pointerdown', (e) => { tC = { x: e.clientX, y: e.clientY }; });
+  cc.addEventListener('pointerup', (e) => {
+    const t = tC; tC = null; if (t && Math.hypot(e.clientX - t.x, e.clientY - t.y) >= 6) { if (dpC) dpC(0, 0, false); return; }
+    const tocou = tocarCotas(CT.cotas, e, cc); if (dpC && dpC(e.clientX, e.clientY, !tocou, e.pointerType === 'pen') && !tocou) sairComandos();
+  });
 }
 function desenharCortes() {
   if (!q('#ctP')) return;
@@ -1434,6 +1452,7 @@ function achar(px, py) {
 }
 function pos(e) { const r = q('#vpC').getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
 function vDown(e) {
+  VE.toque = null;
   if (e.pointerType === 'touch' && (e.width > 60 || e.height > 60)) return;
   const [px, py] = pos(e), g = VE.g, F = F_(), v = V_(); if (!g || !F) return;
   const cv = q('#vpC'); try { cv.setPointerCapture(e.pointerId); } catch (_) {}
@@ -1463,7 +1482,7 @@ function vDown(e) {
   const h = VE.aba === 'corte' ? null : achar(px, py);
   if (h) {
     VE.sel = h.id; const xv = (px - g.x0) / g.s; ini({ tipo: 'mover', it: h, dx: xv - h.x, dz: VE.aba === 'frontal' ? (g.yP - py) / g.s - h.z : 0, mov: false }); renderLista(); renderForm(); desenharVista();
-  } else if (VE.aba === 'corte') { VE.drag = null; } else { VE.sel = null; VE.drag = null; renderLista(); renderForm(); desenharVista(); }
+  } else if (VE.aba === 'corte') { VE.drag = null; VE.toque = { x: e.clientX, y: e.clientY }; } else { VE.sel = null; VE.drag = null; VE.toque = { x: e.clientX, y: e.clientY }; renderLista(); renderForm(); desenharVista(); }   // VE.toque = toque no vazio (para os dois toques)
 }
 function vMove(e) {
   const d = VE.drag; if (!d || d.cota) return; const [px, py] = pos(e), g = VE.g, F = F_(); if (!g || !F) return;
@@ -1499,6 +1518,11 @@ function vMove(e) {
   desenharVista(); mini3D(false); renderForm();
 }
 function vUp(e) {
+  const t = VE.toque; VE.toque = null;
+  if (e.type === 'pointerup' && window.criarDuplo) {   // v1.72: dois toques no vazio da vista saem dos comandos
+    VE.duplo = VE.duplo || criarDuplo(); const vz = !!t && Math.hypot(e.clientX - t.x, e.clientY - t.y) < 6;
+    if (VE.duplo(e.clientX, e.clientY, vz, e.pointerType === 'pen') && vz) { VE.drag = null; sairComandos(); return; }
+  }
   const d = VE.drag; VE.drag = null; if (!d) return;
   if (d.cota) { if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 10) pedir(e.clientX, e.clientY, d.cota.tit, d.cota.val, d.cota.cb); return; }
   if (d.mov) { guardar(); renderLista(); renderForm(); desenharVista(); mini3D(false); }
@@ -1556,5 +1580,15 @@ function mudarCuba(pv, key, id, campo, n) {
   else if (campo === 'centro') cubaNova(it);
   ajustarCuba(it); it.cubaX = Math.round(it.cubaX * 10) / 10; it.cubaY = Math.round(it.cubaY * 10) / 10; return it;
 }
-window.Vistas = { mostrar: mostrar, atualizar: atualizar, abrirParede: abrirParede, bancadasPlanta: bancadasPlanta, mudarBancada: mudarBancadaPlanta, mudarCuba: mudarCuba, pontosPlanta: pontosPlanta, texPedra: texPedra, _t: { P3, construirPlanta: construirPlanta, fatias: fatias, Cena: Cena, VE: VE, CT: CT } };
+// v1.72: "sair de todos os comandos" nas telas de vistas (chamado pelo sairComandos do index.html): fecha a escolha de ponto e o painel
+// Paredes baixas, solta o item escolhido na Vista de parede. Devolve true se mudou algo na tela t (a que está à vista).
+function sairComandosVistas(t) {
+  let fez = false;
+  document.querySelectorAll('.ptoFundo').forEach(f => { f.remove(); if (t === 'vista') fez = true; });
+  if (P3.painel) { P3.painel = false; if (t === 'previa' && P3.cena) { fez = true; montarCenaPrevia(false); } }
+  VE.drag = null;
+  if (VE.sel != null) { VE.sel = null; if (t === 'vista') { fez = true; renderLista(); renderForm(); desenharVista(); mini3D(false); } }
+  return fez;
+}
+window.Vistas = { mostrar: mostrar, atualizar: atualizar, abrirParede: abrirParede, bancadasPlanta: bancadasPlanta, mudarBancada: mudarBancadaPlanta, mudarCuba: mudarCuba, pontosPlanta: pontosPlanta, texPedra: texPedra, sairComandos: sairComandosVistas, _t: { P3, construirPlanta: construirPlanta, fatias: fatias, Cena: Cena, VE: VE, CT: CT } };
 })();

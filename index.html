@@ -115,15 +115,15 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=64"></script>
-<script src="three.min.js?v=64"></script>
-<script src="calc.js?v=64"></script>
-<script src="vistas.js?v=64"></script>
-<script src="drive.js?v=64"></script>
+<script src="geom.js?v=65"></script>
+<script src="three.min.js?v=65"></script>
+<script src="calc.js?v=65"></script>
+<script src="vistas.js?v=65"></script>
+<script src="drive.js?v=65"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.64 · botões Novo, Planta, Cortes, Vista de parede, Prévia 3D na paleta azul · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.65 · pilar posto em cinza escuro com hachura · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -379,8 +379,8 @@ function camada(pv, fantasma) {
     if (b.cuba) desenharCuba(b, !fantasma && sel && sel.kind === 'cuba' && sel.key === b.key && sel.id === b.id);
   });
   if (!fantasma) desenharPontosPlanta(pv);
-  pv.pilares.forEach(p => {   // mesma hachura de porta e janela; selecionado = contorno laranja grosso (igual ao vão)
-    const pg = G.pilarPoly(p); poli(pg, hachVao(), '#374151');
+  pv.pilares.forEach(p => {   // v1.65: posto = cinza mais escuro que a parede com hachura; selecionado (editando medidas) = amarelo com hachura + contorno laranja grosso
+    const pg = G.pilarPoly(p), ed = !fantasma && sel && sel.kind === 'pilar' && sel.id === p.id; poli(pg, ed ? hachVao() : hachPilar(), '#374151');
     if (sel && sel.kind === 'pilar' && sel.id === p.id && !fantasma) { ctx.save(); ctx.lineWidth = 3; ctx.strokeStyle = '#ea580c'; ctx.beginPath(); pg.forEach((q, i) => { const s = w2s(q); i ? ctx.lineTo(s[0], s[1]) : ctx.moveTo(s[0], s[1]); }); ctx.closePath(); ctx.stroke(); ctx.restore(); }
   });
   pv.portas.forEach(po => {
@@ -881,6 +881,13 @@ function desenharVao(ch, po, pg) {
   }
   ctx.strokeStyle = K; linha(P(s0, E.fo, 0), P(s0, E.oo, 0), 2.5); linha(P(s1, E.fo, 0), P(s1, E.oo, 0), 2.5);   // batentes (fim da parede dos dois lados)
   ctx.restore();
+}
+let padraoPilar = null;
+function hachPilar() {   // v1.65: pilar posto e não selecionado: cinza mais escuro que a parede (#9ca3af), com a mesma hachura
+  if (padraoPilar) return padraoPilar;
+  const k = document.createElement('canvas'); k.width = k.height = 10; const g = k.getContext('2d');
+  g.fillStyle = '#6b7280'; g.fillRect(0, 0, 10, 10); g.strokeStyle = '#1f2937'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(-1, 11); g.lineTo(11, -1); g.moveTo(-1, 1); g.lineTo(1, -1); g.moveTo(9, 11); g.lineTo(11, 9); g.stroke();
+  return (padraoPilar = ctx.createPattern(k, 'repeat'));
 }
 // porta/janela debaixo do toque (com folga de tolPx em volta, porque o vão é fino na tela)
 function portaEm(q, tolPx) {

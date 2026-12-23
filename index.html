@@ -113,15 +113,15 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=53"></script>
-<script src="three.min.js?v=53"></script>
-<script src="calc.js?v=53"></script>
-<script src="vistas.js?v=53"></script>
-<script src="drive.js?v=53"></script>
+<script src="geom.js?v=54"></script>
+<script src="three.min.js?v=54"></script>
+<script src="calc.js?v=54"></script>
+<script src="vistas.js?v=54"></script>
+<script src="drive.js?v=54"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.53 · porta/janela gruda no centro da parede (mira) · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.54 · cuba selecionável na planta, divisão da tela Cortes arrastável · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -153,6 +153,7 @@ function setTela(t) {
 }
 document.querySelectorAll('[data-tela]').forEach(b => b.addEventListener('click', () => setTela(b.dataset.tela)));
 function vistaDaSelecao() {
+  if (sel && sel.kind === 'cuba') { const pr = sel.key.split(':'), id = sel.id; Vistas.abrirParede(+pr[0], +pr[1]); if (Vistas._t && Vistas._t.VE) { Vistas._t.VE.sel = id; Vistas.atualizar(); } return; }
   if (sel && sel.kind === 'chain') { const ch = chainById(sel.id); if (ch) { Vistas.abrirParede(sel.id, sel.seg || 0); return; } }
   toast('Na Planta, toque numa parede (ferramenta Mover) e depois em Vista de parede', 3200);
 }
@@ -198,6 +199,7 @@ function distSeg(q, a, b) {
 const chainById = (id) => pav().chains.find(c => c.id === id);
 function hit(q, tolPx) {
   const tol = tolPx / V.s, pv = pav();
+  if (window.Vistas && Vistas.bancadasPlanta) for (const b of Vistas.bancadasPlanta(pv)) if (b.cuba && noPoligono(q, b.cuba)) return { kind: 'cuba', key: b.key, id: b.id };
   for (const po of pv.portas) { const ch = chainById(po.chain); if (!ch) continue; const pg = G.portaPoly(ch, po); if (pg && noPoligono(q, pg)) return { kind: 'porta', id: po.id }; }
   for (const p of pv.pilares) if (noPoligono(q, G.pilarPoly(p))) return { kind: 'pilar', id: p.id };
   let melhor = null;
@@ -295,6 +297,7 @@ function realce(hh) {
   const pv = pav(); let pg = null;
   if (hh.kind === 'porta') { const po = pv.portas.find(p => p.id === hh.id), ch = po && chainById(po.chain); pg = ch && G.portaPoly(ch, po); }
   else if (hh.kind === 'pilar') { const p = pv.pilares.find(p => p.id === hh.id); pg = p && G.pilarPoly(p); }
+  else if (hh.kind === 'cuba') { const b = window.Vistas && Vistas.bancadasPlanta(pv).find(z => z.key === hh.key && z.id === hh.id); pg = b && b.cuba; }
   else { const ch = chainById(hh.id), x = ch && G.chainPolys(ch).find(q => q.k === hh.seg); pg = x && x.pts; }
   if (!pg) return;
   ctx.save(); ctx.lineWidth = 3; ctx.strokeStyle = '#f59e0b'; ctx.setLineDash([6, 4]); ctx.beginPath();
@@ -326,9 +329,9 @@ function rotuloAng(s, txt, ang, cor, toque) {
   ctx.fillStyle = cor; ctx.fillText(txt, 0, 0.5); ctx.restore();
 }
 // cota com linha e risquinhos nas pontas (o modelo é a cota do vão); o número no meio, ou do lado de fora quando a cota é curta; alvo = o que o toque abre
-function cotaLinha(Aw, Bw, val, cor, alvo) {
+function cotaLinha(Aw, Bw, val, cor, alvo, lateral) {   // lateral: cota curta põe o número do lado da linha (no meio), não depois da ponta
   const A = w2s(Aw), B = w2s(Bw), dx = B[0] - A[0], dy = B[1] - A[1], Ls = Math.hypot(dx, dy); if (Ls < 2) return;
-  const tk = [-dy / Ls * 6, dx / Ls * 6], m = Ls >= 44 ? [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2] : [B[0] + dx / Ls * 24, B[1] + dy / Ls * 24];
+  const tk = [-dy / Ls * 6, dx / Ls * 6], m = Ls >= 44 ? [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2] : lateral ? [(A[0] + B[0]) / 2 + tk[0] / 6 * 26, (A[1] + B[1]) / 2 + tk[1] / 6 * 26] : [B[0] + dx / Ls * 24, B[1] + dy / Ls * 24];
   ctx.save(); ctx.strokeStyle = cor; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); [A, B].forEach(q => { ctx.moveTo(q[0] - tk[0], q[1] - tk[1]); ctx.lineTo(q[0] + tk[0], q[1] + tk[1]); }); ctx.stroke(); ctx.restore();
   rotulo(m, String(Math.round(val * 10) / 10), false, !!alvo); if (alvo) cotasTela.push(Object.assign({ x: m[0], y: m[1] }, alvo));
 }
@@ -360,7 +363,7 @@ function camada(pv, fantasma) {
     const tex = Vistas.texPedra(b.pedra), pat = ctx.createPattern(tex, 'repeat');
     ctx.save(); ctx.lineJoin = 'round'; ctx.beginPath(); b.pecas.forEach(pg => pg.forEach((p, i) => { const s = w2s(p); i ? ctx.lineTo(s[0], s[1]) : ctx.moveTo(s[0], s[1]); if (i === pg.length - 1) ctx.closePath(); }));
     ctx.lineWidth = 3; ctx.strokeStyle = b.pedra === 'BRANCA' ? '#6b7280' : '#111827'; ctx.stroke(); ctx.fillStyle = b.cor; ctx.fill('nonzero'); ctx.fillStyle = pat; ctx.fill('nonzero'); ctx.restore();
-    if (b.cuba) poli(b.cuba, 'rgba(214,220,228,.92)', '#3c424e');
+    if (b.cuba) desenharCuba(b, !fantasma && sel && sel.kind === 'cuba' && sel.key === b.key && sel.id === b.id);
   });
   pv.pilares.forEach(p => {   // mesma hachura de porta e janela; selecionado = contorno laranja grosso (igual ao vão)
     const pg = G.pilarPoly(p); poli(pg, hachVao(), '#374151');
@@ -384,7 +387,7 @@ function camada(pv, fantasma) {
   if (!fantasma) pv.pilares.forEach(p => {   // pilar: texto no meio e cotas sempre à vista, para dentro da planta
     cotasPilar(p); const s0 = w2s(p.c); rotuloAng(s0, 'PILAR ' + Math.round(p.w) + ' × ' + Math.round(p.d), angTela(pilarEixos(p).ex), '#92400e', false);
   });
-  if (!fantasma) bancs.forEach(cotasBancada);
+  if (!fantasma) bancs.forEach(b => { cotasBancada(b); if (b.cuba && sel && sel.kind === 'cuba' && sel.key === b.key && sel.id === b.id) cotasCuba(b); });
   if (!fantasma) pv.chains.forEach(ch => {   // medida de cada parede (face de dentro, a que dá para a sala) em cota por fora da parede
     const auto = G.ladoAuto(ch), oo = auto ? 0 : ch.esp;
     for (let k = 0; k < G.nseg(ch); k++) {
@@ -399,12 +402,30 @@ function camada(pv, fantasma) {
   ctx.restore();
 }
 // cotas da bancada (para dentro da planta, como as do pilar): largura na frente, profundidade na ponta livre (sem ponta livre, por dentro da pedra); toque = digitar
+// cuba na planta (v1.54): retângulo com o ralo no meio (desenho pedido pelo usuário)
+function desenharCuba(b, ativo) {
+  const it = b.it, c = w2s(b.M(it.cubaX + it.cubaL / 2, it.p - it.cubaY - it.cubaP / 2)), r = Math.max(3, 40 * V.s);
+  poli(b.cuba, 'rgba(214,220,228,.92)', b.cubaOk ? '#3c424e' : null);
+  if (!b.cubaOk) { ctx.save(); ctx.setLineDash([5, 4]); poli(b.cuba, null, '#dc2626'); ctx.restore(); }
+  ctx.save(); ctx.beginPath(); ctx.arc(c[0], c[1], r, 0, 7); ctx.lineWidth = 1.2; ctx.strokeStyle = '#1f2937'; ctx.stroke(); ctx.restore();
+  if (ativo) { ctx.save(); ctx.lineWidth = 3; ctx.strokeStyle = '#ea580c'; ctx.beginPath(); b.cuba.forEach((q, i) => { const t = w2s(q); i ? ctx.lineTo(t[0], t[1]) : ctx.moveTo(t[0], t[1]); }); ctx.closePath(); ctx.stroke(); ctx.restore(); }
+}
+// cotas da cuba selecionada em relação à bancada: da ponta esquerda e da direita até a cuba, da frente da pedra e da parede (fundo) até a cuba; toque = digitar
+function cotasCuba(b) {
+  const it = b.it, M = b.M, cor = '#ea580c', dm = it.p - it.cubaY - it.cubaP / 2, xm = it.cubaX + it.cubaL / 2, x1 = it.cubaX + it.cubaL, dF = it.p - it.cubaY, dB = it.p - it.cubaY - it.cubaP;
+  const alvo = (campo, val) => ({ kind: 'cuba', campo: campo, key: b.key, id: b.id, val: val });
+  cotaLinha(M(0, dm), M(it.cubaX, dm), it.cubaX, cor, alvo('esq', it.cubaX));
+  cotaLinha(M(x1, dm), M(it.w, dm), it.w - x1, cor, alvo('dir', it.w - x1));
+  cotaLinha(M(xm, dF), M(xm, it.p), it.cubaY, cor, alvo('frente', it.cubaY), true);
+  cotaLinha(M(xm, 0), M(xm, dB), dB, cor, alvo('fundo', dB), true);
+}
+const cubaSel = () => { if (!sel || sel.kind !== 'cuba' || !window.Vistas) return null; return Vistas.bancadasPlanta(pav()).find(b => b.key === sel.key && b.id === sel.id && b.cuba) || null; };
 function cotasBancada(b) {
   const it = b.it, off = 32 / V.s, cor = '#ea580c', M = b.M, alvo = (campo) => ({ kind: 'bancada', campo: campo, key: b.key, id: b.id });
   cotaLinha(M(0, it.p + off), M(it.w, it.p + off), it.w, cor, alvo('w'));
   const xp = b.livres[1] ? it.w + off : b.livres[0] ? -off : it.w - 40 / V.s;
   cotaLinha(M(xp, 0), M(xp, it.p), it.p, cor, alvo('p'));
-  if (it.w * V.s > 60) rotuloAng(w2s(M(it.w / 2, it.p / 2)), 'BANCADA ' + Math.round(it.w) + ' × ' + Math.round(it.p), angTela([b.F.gx, b.F.gy]), '#374151', false);
+  if (it.w * V.s > 60 && !(sel && sel.kind === 'cuba' && sel.key === b.key && sel.id === b.id)) rotuloAng(w2s(M(it.w / 2, it.p / 2)), 'BANCADA ' + Math.round(it.w) + ' × ' + Math.round(it.p), angTela([b.F.gx, b.F.gy]), '#374151', false);
 }
 // cotas do pilar (sempre à vista, para dentro da planta): largura e profundidade do lado mais livre e a distância de cada lado até a parede
 function cotasPilar(p) {
@@ -470,6 +491,7 @@ function inicio(x, y, e) {
     if (sel && sel.kind === 'chain') { const ch = chainById(sel.id); if (ch) { const i = ch.pts.findIndex(p => Math.hypot(w2s(p)[0] - x, w2s(p)[1] - y) < (penAtual ? 15 : 26)); if (i >= 0) { antes(); acao.tipo = 'vertice'; acao.ch = ch; acao.i = i; return; } } }
     if (sel && sel.kind === 'pilar') { const p0 = pav().pilares.find(p => p.id === sel.id); const lh = p0 && pilarLados(p0).find(l => { const s = w2s(l.mid); return Math.hypot(s[0] - x, s[1] - y) < (penAtual ? 15 : 26); }); if (lh) { antes(); acao.tipo = 'pilarLado'; acao.p = p0; acao.lado = lh.k; return; } }
     { const h = alcaPortaEm(x, y); if (h) { antes(); acao.tipo = 'portaLado'; acao.po = h.po; acao.ch = h.ch; acao.sg = h.sg; return; } }
+    if (sel && sel.kind === 'cuba') { const b = cubaSel(); if (b && noPoligono(q, b.cuba)) { antes(); acao.tipo = 'cuba'; acao.b = b; acao.q0 = q; acao.x0 = b.it.cubaX; acao.y0 = b.it.cubaY; return; } }
     if (sel && sel.kind === 'pilar') { const p = pav().pilares.find(p => p.id === sel.id); if (p && noPoligono(q, G.pilarPoly(p))) { antes(); acao.tipo = 'pilar'; acao.p = p; acao.dx = q[0] - p.c[0]; acao.dy = q[1] - p.c[1]; return; } }
     { const m = portaEm(q, penAtual ? 6 : 14); if (m) { pegarPorta(m, q); return; } }
     acao.tipo = 'pan'; acao.ox = V.ox; acao.oy = V.oy;
@@ -487,6 +509,10 @@ function movimento(x, y, apertado) {
     let lim = sg > 0 ? lv[1] - fixo : fixo - lv[0]; pav().portas.forEach(o => { if (o === po || o.chain !== po.chain || o.seg !== po.seg) return; const d = sg > 0 ? o.t - o.larg / 2 - fixo : fixo - (o.t + o.larg / 2); if (d >= -0.5) lim = Math.min(lim, d); });
     const larg = Math.max(100, Math.min(lim, Math.round((distSeg(q, a, b).t * L - fixo) * sg / gr) * gr));
     po.larg = Math.round(larg * 10) / 10; po.t = fixo + sg * po.larg / 2; renderBar(); redesenhar(); return;
+  }
+  if (acao && acao.tipo === 'cuba' && apertado) {   // ao longo da bancada = cubaX; para a frente da sala = cubaY diminui (cubaY é medido da frente da pedra)
+    const F = acao.b.F, dx = q[0] - acao.q0[0], dy = q[1] - acao.q0[1], gr = 10, ax = dx * F.gx + dy * F.gy, ad = dx * F.rx + dy * F.ry;
+    Vistas.mudarCuba(pav(), acao.b.key, acao.b.id, 'x', Math.round((acao.x0 + ax) / gr) * gr); Vistas.mudarCuba(pav(), acao.b.key, acao.b.id, 'y', Math.round((acao.y0 - ad) / gr) * gr); redesenhar(); return;
   }
   if (acao && acao.tipo === 'pan' && apertado) { V.ox = acao.ox + (x - acao.x); V.oy = acao.oy + (y - acao.y); redesenhar(); return; }
   if (modo === 'parede') {
@@ -529,6 +555,7 @@ function soltar(x, y) {
   if (a.tipo === 'porta') { if (!a.mov) { undo.pop(); const c = cotaEm(x, y); if (c) { abrirCota(c); return; } } mudou(); return; }   // toque sem arrastar: escolhe o vão (ou abre a medida tocada)
   if (modo === 'mover') {
     if (a.tipo === 'pan' && !a.mov) { const c = cotaEm(x, y); if (c) { abrirCota(c); return; } sel = hit(q, penAtual ? 12 : 24); mudou(); return; }
+    if (a.tipo === 'cuba') { if (!a.mov) { undo.pop(); const c = cotaEm(x, y); if (c) { abrirCota(c); return; } } mudou(); return; }
     if ((a.tipo === 'pilar' || a.tipo === 'pilarLado') && !a.mov) { undo.pop(); imaLinhas = null; const c = cotaEm(x, y); if (c) { abrirCota(c); return; } mudou(); return; }   // toque sem arrastar no L / P (ou numa distância) abre a calculadora
     if (a.tipo === 'vertice' || a.tipo === 'pilar' || a.tipo === 'pilarLado' || a.tipo === 'porta') { if (!a.mov) undo.pop(); imaLinhas = null; mudou(); return; }
   } else if (modo === 'parede') {
@@ -562,7 +589,8 @@ function concluir(fechado) {
 }
 function apagar(h) {
   const pv = pav(); antes();
-  if (h.kind === 'porta') pv.portas = pv.portas.filter(p => p.id !== h.id);
+  if (h.kind === 'cuba') { const v = pv.vistas && pv.vistas[h.key], it = v && (v.itens || []).find(o => o.id === h.id); if (it) it.cuba = 'NENHUMA'; }
+  else if (h.kind === 'porta') pv.portas = pv.portas.filter(p => p.id !== h.id);
   else if (h.kind === 'pilar') pv.pilares = pv.pilares.filter(p => p.id !== h.id);
   else removerSeg(pv, chainById(h.id), h.seg);
   if (sel && sel.id === h.id) sel = null; mudou();
@@ -625,6 +653,12 @@ function renderSel() {
     h += '<label>Largura<input id="kW" type="number" value="' + p.w + '"></label><label>Profundidade<input id="kD" type="number" value="' + p.d + '"></label><label>Ângulo (°)<input id="kA" type="number" value="' + (p.ang || 0) + '"></label>';
     const nomes = { xn: 'Dist. esquerda', xp: 'Dist. direita', yp: 'Dist. cima', yn: 'Dist. baixo' }; pilarLados(p).forEach(l => { h += '<label>' + nomes[l.k] + '<input id="kP' + l.k + '" type="number" value="' + (l.dist == null ? '' : Math.round(l.dist * 10) / 10) + '"' + (l.dist == null ? ' disabled' : '') + '></label>'; });
     h += '<label>Tipo<select id="kTipo">' + opts([['ALVENARIA', 'Alvenaria'], ['DIVISORIA', 'Divisória']], p.tipo) + '</select></label><button id="kDel" class="bad">Apagar</button>';
+  } else if (sel.kind === 'cuba') {
+    const b = cubaSel(); if (!b) return ''; const it = b.it, n = (v) => Math.round(v * 10) / 10;
+    h += '<label>Largura da cuba<input id="uL" type="number" value="' + n(it.cubaL) + '"></label><label>Profundidade da cuba<input id="uP" type="number" value="' + n(it.cubaP) + '"></label>';
+    h += '<label>Da esquerda<input id="uE" type="number" value="' + n(it.cubaX) + '"></label><label>Da frente<input id="uF" type="number" value="' + n(it.cubaY) + '"></label>';
+    h += '<label>Tipo<select id="uTipo">' + opts([['EMBUTIDA', 'Embutida por baixo'], ['SOBREPOR', 'De sobrepor']], it.cuba) + '</select></label>';
+    h += '<button id="uCentro">Centralizar cuba</button><button id="uVista" class="pri">Vista da parede</button><button id="uDel" class="bad">Tirar cuba</button>';
   } else if (sel.kind === 'porta') {
     const p = pv.portas.find(x => x.id === sel.id); if (!p) return '';
     h += '<label>Largura<input id="dL" type="number" value="' + p.larg + '"></label><label>Distância do início da parede<input id="dT" type="number" value="' + Math.round(p.t - p.larg / 2 - offDe(p)) + '"></label>';
@@ -650,6 +684,9 @@ bar.addEventListener('click', (e) => {
   else if (id === 'sDel') { apagar({ kind: 'chain', id: sel.id, seg: sel.seg || 0 }); }
   else if (id === 'sDelC') { antes(); const pv = pav(); pv.chains = pv.chains.filter(c => c.id !== sel.id); pv.portas = pv.portas.filter(p => p.chain !== sel.id); sel = null; mudou(); }
   else if (id === 'kDel' || id === 'dDel') { apagar({ kind: sel.kind, id: sel.id }); }
+  else if (id === 'uDel' && sel && sel.kind === 'cuba') { apagar(sel); }
+  else if (id === 'uCentro' && sel && sel.kind === 'cuba') { antes(); Vistas.mudarCuba(pav(), sel.key, sel.id, 'centro', 0); mudou(); }
+  else if (id === 'uVista' && sel && sel.kind === 'cuba') vistaDaSelecao();
 });
 bar.addEventListener('change', (e) => {
   const id = e.target.id, v = e.target.value, n = parseFloat(v), pv = pav();
@@ -676,6 +713,11 @@ bar.addEventListener('change', (e) => {
     const p = pv.pilares.find(x => x.id === sel.id); if (!p) return; antes();
     if (id === 'kW' && n > 0) p.w = n; else if (id === 'kD' && n > 0) p.d = n; else if (id === 'kA') p.ang = n || 0; else if (id === 'kTipo') p.tipo = v;
     else if (id.slice(0, 2) === 'kP' && !isNaN(n)) { const l = pilarLados(p).find(z => z.k === id.slice(2)); if (l && l.dist != null && n >= 0) { p.c[0] += l.dir[0] * (l.dist - n); p.c[1] += l.dir[1] * (l.dist - n); } }
+    mudou(); return;
+  }
+  if (id[0] === 'u' && sel && sel.kind === 'cuba') {
+    const vv = pv.vistas && pv.vistas[sel.key], it = vv && (vv.itens || []).find(o => o.id === sel.id); if (!it) return; antes();
+    if (id === 'uTipo') it.cuba = v === 'SOBREPOR' ? 'SOBREPOR' : 'EMBUTIDA'; else Vistas.mudarCuba(pv, sel.key, sel.id, { uL: 'L', uP: 'P', uE: 'esq', uF: 'frente' }[id], n);
     mudou(); return;
   }
   if (id[0] === 'd' && sel && sel.kind === 'porta') {
@@ -795,6 +837,12 @@ function abrirCota(c) {
     }
     Calc.abrir(px, py, (po.tipo === 'JANELA' ? 'Distância da janela' : 'Distância da porta') + ' até a parede (mm)', c.val, [{ txt: 'OK', cb: (n) => { if (n < 0) return; antes(); po.t = po.t + c.lado * (c.val - n); encaixarVao(ch, po); mudou(); } }]);
     return;
+  }
+  if (c.kind === 'cuba') {
+    const nomes = { esq: 'Da ponta esquerda da bancada até a cuba (mm)', dir: 'Da cuba até a ponta direita da bancada (mm)', frente: 'Da frente da pedra até a cuba (mm)', fundo: 'Da cuba até a parede (mm)' };
+    Calc.abrir(px, py, nomes[c.campo], Math.round(c.val * 10) / 10, [{ txt: 'OK', cb: (n) => { if (!(n >= 0)) return; antes(); const it = Vistas.mudarCuba(pav(), c.key, c.id, c.campo, n); if (!it) { undo.pop(); return; }
+      const got = { esq: it.cubaX, dir: it.w - it.cubaX - it.cubaL, frente: it.cubaY, fundo: it.p - it.cubaY - it.cubaP }[c.campo];
+      if (Math.abs(got - n) > 0.5) toast('A cuba não cabe aí: ficou com ' + Math.round(got) + ' mm', 3000); mudou(); } }]); return;
   }
   if (c.kind === 'bancada') {   // largura: cresce para o lado livre (a ponta encostada fica parada); profundidade: da parede para a frente
     const v = pav().vistas && pav().vistas[c.key], it = v && (v.itens || []).find(o => o.id === c.id); if (!it) return;

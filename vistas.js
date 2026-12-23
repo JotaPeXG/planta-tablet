@@ -25,6 +25,9 @@ css.textContent = `
 .tela .leg i { display:inline-block; width:12px; height:12px; margin-right:4px; vertical-align:-2px; border-radius:2px; }
 .cols { flex:1; display:flex; min-height:0; }
 .cols > .col { display:flex; flex-direction:column; min-width:0; min-height:0; }
+.divisor { flex:0 0 18px; background:#f3f4f6; border-left:1px solid #d1d5db; border-right:1px solid #d1d5db; cursor:col-resize; touch-action:none; display:flex; align-items:center; justify-content:center; user-select:none; -webkit-user-select:none; }
+.divisor span { width:5px; height:54px; border-radius:3px; background:#9ca3af; }
+.divisor.on { background:#dbeafe; } .divisor.on span { background:#2563eb; }
 .vpR { width:340px; overflow:auto; touch-action:pan-y; background:#fff; border-left:1px solid #d1d5db; padding:8px 10px; display:flex; flex-direction:column; gap:6px; }
 .vpAlca { flex:none; width:14px; margin:0 -7px; z-index:5; cursor:col-resize; touch-action:none; position:relative; }
 .vpAlca::after { content:''; position:absolute; left:5px; top:calc(50% - 24px); width:4px; height:48px; border-radius:2px; background:#94a3b8; }
@@ -46,6 +49,7 @@ css.textContent = `
 #vcEd input { width:100%; height:48px; font-size:22px; font-weight:700; text-align:center; border:1px solid #9ca3af; border-radius:6px; user-select:text; -webkit-user-select:text; }
 #vcEd .l { display:flex; gap:6px; } #vcEd button { flex:1; height:42px; border:1px solid #9ca3af; border-radius:6px; background:#f9fafb; font-weight:600; }
 #vcEd button.pri { background:#2563eb; color:#fff; border-color:#2563eb; } #vcEd small { text-align:center; color:#6b7280; }
+@media (max-width:900px) { .divisor { cursor:row-resize; border:0; border-top:1px solid #d1d5db; border-bottom:1px solid #d1d5db; } .divisor span { width:54px; height:5px; } }
 @media (max-width:900px) { .vpAlca { display:none; } .cols { flex-direction:column; } .vpR { width:auto; border-left:0; border-top:1px solid #d1d5db; max-height:46%; } }
 `;
 document.head.appendChild(css);
@@ -817,7 +821,7 @@ function montarCenaPrevia(enquadrar) {
 }
 
 // ============================================================ cortes da planta (longitudinal A-A / transversal B-B)
-const CT = { eixo: 'L', pl: null, cv: null, cotas: [] };
+const CT = { eixo: 'L', pl: null, cv: null, cotas: [], div: Math.max(15, Math.min(85, +localStorage.getItem('ctDiv') || 42)) };   // div = % da tela para a planta
 function bboxPv(pv) {
   const xs = [], ys = [];
   pv.chains.forEach(ch => G.chainPolys(ch).forEach(pg => pg.pts.forEach(p => { xs.push(p[0]); ys.push(p[1]); })));
@@ -902,7 +906,17 @@ function fatias(pv, eixo, c) {
 }
 function montarCortes(el) {
   el.innerHTML = '<div class="barra"><b>Corte:</b><button data-e="L" class="on">Longitudinal</button><button data-e="T">Transversal</button><span class="dica" id="ctDica"></span></div>'
-    + '<div class="cols"><div class="col cvbox" style="flex:0 0 42%;border-right:1px solid #d1d5db"><canvas id="ctP"></canvas></div><div class="col cvbox" style="flex:1"><canvas id="ctC"></canvas></div></div>';
+    + '<div class="cols" id="ctCols"><div class="col cvbox" id="ctColP" style="flex:0 0 ' + CT.div + '%"><canvas id="ctP"></canvas></div><div class="divisor" id="ctDiv" title="Arraste para mudar o tamanho da planta e do corte"><span></span></div><div class="col cvbox" style="flex:1"><canvas id="ctC"></canvas></div></div>';
+  // v1.54: divisão entre a planta e o corte arrastável (de lado; em pé, quando ficam um em cima do outro, para cima/baixo); os desenhos se ajustam ao novo tamanho
+  { const dv = q('#ctDiv', el), colP = q('#ctColP', el), cols = q('#ctCols', el); let arrD = false, pend = false;
+    dv.addEventListener('pointerdown', (e) => { arrD = true; dv.classList.add('on'); try { dv.setPointerCapture(e.pointerId); } catch (_) {} e.preventDefault(); });
+    dv.addEventListener('pointermove', (e) => {
+      if (!arrD) return; const r = cols.getBoundingClientRect(), emPe = getComputedStyle(cols).flexDirection === 'column', f = emPe ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width;
+      CT.div = Math.round(Math.max(15, Math.min(85, f * 100)) * 10) / 10; colP.style.flex = '0 0 ' + CT.div + '%';
+      if (!pend) { pend = true; requestAnimationFrame(() => { pend = false; desenharCortes(); }); }
+    });
+    const fimD = () => { if (!arrD) return; arrD = false; dv.classList.remove('on'); try { localStorage.setItem('ctDiv', String(CT.div)); } catch (_) {} desenharCortes(); };
+    dv.addEventListener('pointerup', fimD); dv.addEventListener('pointercancel', fimD); }
   const ativar = (x) => { CT.eixo = x; el.querySelectorAll('[data-e]').forEach(b => b.classList.toggle('on', b.dataset.e === x)); desenharCortes(); };
   el.addEventListener('click', (e) => { const x = e.target.dataset && e.target.dataset.e; if (x) ativar(x); });
   const cp = q('#ctP', el); let arr = false;
@@ -1351,8 +1365,9 @@ function bancadasPlanta(pv) {
       if (it.tipo !== 'BANCADA') return; bancadaDef(it);
       const lv = ladosLivres(v, F, it), pcs = pecasBancada(it, lv[0], lv[1], G.obstVista(pv, F)), M = (x, d) => G.paraMundo(F, it.x + x, d);
       const pecas = pcs.filter(pc => !/^CUBA/.test(pc.nome)).map(pc => { const g = pegada(pc); return [M(g[0], -g[1]), M(g[2], -g[1]), M(g[2], -g[3]), M(g[0], -g[3])]; });
-      const cy = it.p - it.cubaY - it.cubaP, cuba = pcs.some(pc => /^CUBA/.test(pc.nome)) ? [M(it.cubaX, cy), M(it.cubaX + it.cubaL, cy), M(it.cubaX + it.cubaL, cy + it.cubaP), M(it.cubaX, cy + it.cubaP)] : null;
-      r.push({ key: key, id: it.id, it: it, F: F, livres: lv, pecas: pecas, cuba: cuba, M: M, pedra: it.pedra === 'BRANCA' ? 'BRANCA' : 'ESCURA', cor: (PEDRAS[it.pedra] || PEDRAS.ESCURA).cor });
+      // cuba: desenhada sempre que tem (cubaOk = false quando bate num pilar e a pedra fica sem o furo: aparece em vermelho)
+      const cy = it.p - it.cubaY - it.cubaP, cuba = it.cuba !== 'NENHUMA' ? [M(it.cubaX, cy), M(it.cubaX + it.cubaL, cy), M(it.cubaX + it.cubaL, cy + it.cubaP), M(it.cubaX, cy + it.cubaP)] : null;
+      r.push({ key: key, id: it.id, it: it, F: F, livres: lv, pecas: pecas, cuba: cuba, cubaOk: pcs.some(pc => /^CUBA/.test(pc.nome)), M: M, pedra: it.pedra === 'BRANCA' ? 'BRANCA' : 'ESCURA', cor: (PEDRAS[it.pedra] || PEDRAS.ESCURA).cor });
     });
   });
   return r;
@@ -1363,5 +1378,15 @@ function mudarBancada(pv, key, id, campo, n) {
   bancadaDef(it); if (campo === 'w') { if (!(n >= 200)) return false; larguraLivre(v, G.segFrame(ch, +pr[1], v.inv), it, n); } else { if (!(n >= 200)) return false; it.p = n; ajustarCuba(it); }
   return true;
 }
-window.Vistas = { mostrar: mostrar, atualizar: atualizar, abrirParede: abrirParede, bancadasPlanta: bancadasPlanta, mudarBancada: mudarBancada, texPedra: texPedra, _t: { P3, construirPlanta: construirPlanta, fatias: fatias, Cena: Cena, VE: VE, CT: CT } };
+// v1.54: cuba pela planta. campo: esq / dir (da ponta da bancada até a cuba), frente (da frente da pedra), fundo (da parede), L / P (tamanho), x / y (cubaX / cubaY direto)
+function mudarCuba(pv, key, id, campo, n) {
+  const v = pv.vistas && pv.vistas[key], it = v && (v.itens || []).find(o => o.id === id); if (!it || isNaN(n)) return null; bancadaDef(it);
+  if (campo === 'esq' || campo === 'x') it.cubaX = n; else if (campo === 'dir') it.cubaX = it.w - it.cubaL - n;
+  else if (campo === 'frente' || campo === 'y') it.cubaY = n; else if (campo === 'fundo') it.cubaY = it.p - it.cubaP - n;
+  else if (campo === 'L') { if (!(n >= 200)) return null; const c = it.cubaX + it.cubaL / 2; it.cubaL = n; it.cubaX = c - n / 2; }   // tamanho: muda em volta do centro
+  else if (campo === 'P') { if (!(n >= 200)) return null; const c = it.cubaY + it.cubaP / 2; it.cubaP = n; it.cubaY = c - n / 2; }
+  else if (campo === 'centro') cubaNova(it);
+  ajustarCuba(it); it.cubaX = Math.round(it.cubaX * 10) / 10; it.cubaY = Math.round(it.cubaY * 10) / 10; return it;
+}
+window.Vistas = { mostrar: mostrar, atualizar: atualizar, abrirParede: abrirParede, bancadasPlanta: bancadasPlanta, mudarBancada: mudarBancada, mudarCuba: mudarCuba, texPedra: texPedra, _t: { P3, construirPlanta: construirPlanta, fatias: fatias, Cena: Cena, VE: VE, CT: CT } };
 })();

@@ -143,15 +143,15 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=75"></script>
-<script src="three.min.js?v=75"></script>
-<script src="calc.js?v=75"></script>
-<script src="vistas.js?v=75"></script>
-<script src="drive.js?v=75"></script>
+<script src="geom.js?v=76"></script>
+<script src="three.min.js?v=76"></script>
+<script src="calc.js?v=76"></script>
+<script src="vistas.js?v=76"></script>
+<script src="drive.js?v=76"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.75 · ícone novo (logo), arquivos renomeados · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.76 · ícone da aba renovado a cada versão · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -1277,6 +1277,8 @@ $('#cfgAtualizar').addEventListener('click', async () => {
 });
 if (typeof G.faceSeg !== 'function' && !sessionStorage.getItem('recarregou')) { sessionStorage.setItem('recarregou', '1'); $('#cfgAtualizar').click(); }   // geom.js antigo guardado no tablet: baixa tudo de novo sozinho
 $('#main').appendChild($('#toast'));   /* v1.72: o aviso fica no #main (antes ficava dentro da área da planta e sumia na Prévia 3D, Cortes e Vista de parede) */
+/* v1.76: o endereço do ícone da aba muda a cada versão (logo-192.png?v=v1.76): o navegador que guardou o ícone antigo para o endereço do app busca o novo */
+{ const l = document.querySelector('link[rel="icon"]'); if (l && !/^data:/.test(l.getAttribute('href') || '')) l.href = 'logo-192.png?v=' + VERSAO_APP.split(' ')[0]; }
 $('#ver').textContent = VERSAO_APP; atualizarPavs(); atualizarDedo(); dim(); renderBar(); setTimeout(() => { if (pav().chains.length || pav().pilares.length) ajustar(); else redesenhar(); }, 0);
 </script>
 </body>

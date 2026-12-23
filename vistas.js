@@ -1113,13 +1113,9 @@ function desenharCortes() {
   if (b) {
     const m = 46, s = Math.min((A.w - 2 * m) / Math.max(b.x1 - b.x0, 500), (A.h - 2 * m) / Math.max(b.y1 - b.y0, 500)), ox = (A.w - (b.x1 - b.x0) * s) / 2 - b.x0 * s, oy = (A.h + (b.y1 - b.y0) * s) / 2 + b.y0 * s;
     CT.g = { s: s, ox: ox, oy: oy }; const W = (p) => [p[0] * s + ox, oy - p[1] * s];
-    const poli = (pg, f, st) => { c.beginPath(); pg.forEach((p, i) => { const t = W(p); i ? c.lineTo(t[0], t[1]) : c.moveTo(t[0], t[1]); }); c.closePath(); if (f) { c.fillStyle = f; c.fill(); } if (st) { c.strokeStyle = st; c.lineWidth = 1; c.stroke(); } };
-    pv.chains.forEach(ch => G.chainPolys(ch).forEach(pg => poli(pg.pts, ch.tipo === 'DIVISORIA' ? '#bfdbfe' : '#9ca3af', '#374151')));
-    pv.portas.forEach(po => { const ch = chD(po.chain); if (ch) { const pg = G.portaPoly(ch, po); if (pg) { poli(pg, '#fde047', null); poli(pg, hachura(c, '#a16207'), po.tipo === 'JANELA' ? '#0891b2' : '#2563eb'); } } });
-    // v1.78: módulos em laranja; a BANCADA com as peças de pedra de verdade (recorte no pilar, igual à planta e ao 3D; pedido), e o pilar por cima de tudo
-    Object.keys(pv.vistas || {}).forEach(key => { const pr = key.split(':'), ch = chD(+pr[0]); if (!ch || +pr[1] >= G.nseg(ch)) return; const F = G.segFrame(ch, +pr[1], (pv.vistas[key] || {}).inv); ((pv.vistas[key] || {}).itens || []).forEach(it => { if (it.tipo !== 'PTO' && it.tipo !== 'BANCADA') poli(G.itemPoly(F, it), 'rgba(251,146,60,.8)', '#9a3412'); }); });
-    bancadasPlanta(pv).forEach(bc => { bc.pecas.forEach(pg => poli(pg, bc.cor, '#374151')); if (bc.cuba) poli(bc.cuba, 'rgba(214,220,228,.95)', bc.cubaOk ? '#3c424e' : '#dc2626'); });
-    pv.pilares.forEach(p => { const pg = G.pilarPoly(p); poli(pg, '#fde047', null); poli(pg, hachura(c, '#a16207'), '#374151'); });   // mesma hachura de porta e janela
+    // v1.80: o MESMO desenho da tela Planta (paredes, portas com folha e arco, janelas, pilares, pedra recortada no pilar com a cuba), sem cotas,
+    // textos, pontos nem seleção (pedido); por cima só as linhas dos cortes
+    if (s > 0) plantaLimpa(c, { s: s, ox: ox, oy: oy }, pv);   // canvas ainda sem tamanho (tela escondida): escala negativa, não desenha
     const lin = (e, cor, trac) => {
       const pos = posCorte(pv, e), nome = e === 'L' ? 'A' : 'B';
       // v1.56: as duas linhas passam só um pouco da planta (34 px), as duas iguais, e acompanham o tamanho do desenho

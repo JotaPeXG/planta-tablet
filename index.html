@@ -143,17 +143,17 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=79"></script>
-<script src="three.min.js?v=79"></script>
-<script src="calc.js?v=79"></script>
-<script src="vistas.js?v=79"></script>
-<script src="drive.js?v=79"></script>
+<script src="geom.js?v=80"></script>
+<script src="three.min.js?v=80"></script>
+<script src="calc.js?v=80"></script>
+<script src="vistas.js?v=80"></script>
+<script src="drive.js?v=80"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.79 · legendas das cotas mais longe dos números · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.80 · planta dos Cortes igual à planta, sem cotas · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
-const cv = $('#cv'), ctx = cv.getContext('2d');
+const cv = $('#cv'); let ctx = cv.getContext('2d');   // let (v1.80): plantaLimpa desenha a mesma planta em outro canvas (planta pequena dos Cortes)
 
 // ---------------------------------------------------------------- estado
 function novoEstado() { return { nome: 'AMBIENTE', pe: 2800, esp: 150, tipo: 'ALVENARIA', lado: 1, nextId: 1, pav: 0,
@@ -417,8 +417,11 @@ function grade(w, h) {
   for (let y = Math.floor(y0 / m) * m; y <= y1; y += m) { const s = V.oy - y * V.s; ctx.strokeStyle = (Math.round(y / m) % 5 === 0) ? '#d1d5db' : '#eceef1'; ctx.beginPath(); ctx.moveTo(0, s); ctx.lineTo(w, s); ctx.stroke(); }
   ctx.strokeStyle = '#9ca3af'; ctx.beginPath(); ctx.moveTo(V.ox, 0); ctx.lineTo(V.ox, h); ctx.moveTo(0, V.oy); ctx.lineTo(w, V.oy); ctx.stroke();
 }
-function camada(pv, fantasma) {
-  ctx.save(); if (fantasma) ctx.globalAlpha = .25;
+// v1.80: plantaLimpa = o mesmo desenho da tela Planta (paredes, vãos com folha e arco, pilares, bancada de pedra com cuba), SEM cotas, textos,
+// pontos nem seleção, com opacidade cheia; vista = { s, ox, oy } do outro canvas (planta pequena dos Cortes; pedido do usuário)
+function plantaLimpa(c, vista, pv) { const c0 = ctx, v0 = V; ctx = c; V = Object.assign({}, V, vista); try { camada(pv, true, true); } finally { ctx = c0; V = v0; } }
+function camada(pv, fantasma, opaco) {   // fantasma: pavimento de baixo, sem textos/cotas/pontos/seleção; opaco: sem a transparência do fantasma
+  ctx.save(); if (fantasma && !opaco) ctx.globalAlpha = .25;
   pv.chains.forEach(ch => {
     const sl = sel && sel.kind === 'chain' && sel.id === ch.id && !fantasma;
     G.chainPolys(ch).forEach(pg => {

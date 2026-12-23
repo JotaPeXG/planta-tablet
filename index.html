@@ -134,15 +134,15 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=70"></script>
-<script src="three.min.js?v=70"></script>
-<script src="calc.js?v=70"></script>
-<script src="vistas.js?v=70"></script>
-<script src="drive.js?v=70"></script>
+<script src="geom.js?v=71"></script>
+<script src="three.min.js?v=71"></script>
+<script src="calc.js?v=71"></script>
+<script src="vistas.js?v=71"></script>
+<script src="drive.js?v=71"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.70 · coluna de botões com largura ajustável · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.71 · dois toques no vazio voltam para Mover · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -559,6 +559,26 @@ function sairComandos() {
   renderBar(); redesenhar();
 }
 const botaoCaneta = (e) => e.pointerType === 'pen' && (e.button === 2 || e.button === 5);
+// v1.71: DOIS TOQUES NO ESPAÇO EM BRANCO = o mesmo que o botão da caneta (pedido do usuário): sai do comando e volta para Mover.
+// "Em branco" = o 1º toque não pegou nada (parede, pilar, vão, cuba, bancada, cota, alça). Vale para caneta e dedo.
+// Parede: o 1º toque fica como último canto (como tocar de novo no fim termina a parede). Pilar: o pilar que o 1º toque pôs é tirado.
+let ultToque = null;
+function toqueVazio(x, y, q, a) {
+  if (a.mov || a.barril || !(a.tipo === 'pan' || a.tipo === 'prever' || a.tipo === 'tocar')) return false;
+  if (cotaEm(x, y) || hit(q, penAtual ? 12 : 24)) return false;
+  if (window.Vistas && Vistas.bancadasPlanta && Vistas.bancadasPlanta(pav()).some(b => b.pecas.some(pg => noPoligono(q, pg)))) return false;
+  return true;
+}
+function duploToque(x, y, q, a) {   // true = este toque foi o 2º de um toque duplo no vazio (e já saiu do comando)
+  const t = Date.now(), u = ultToque; ultToque = null;
+  if (a.mov || a.barril) return false;
+  if (u && t - u.t < 400 && Math.hypot(x - u.x, y - u.y) < (penAtual ? 18 : 34)) {
+    if (modo === 'pilar' && undo.length > u.n) { while (undo.length > u.n) S = JSON.parse(undo.pop()); sel = null; atualizarPavs(); guardar(); }
+    hoverPilar = null; imaLinhas = null; sairComandos(); return true;
+  }
+  if (toqueVazio(x, y, q, a)) ultToque = { t: t, x: x, y: y, n: undo.length };
+  return false;
+}
 cv.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'pen') penBt = e.buttons & 34;
   if (botaoCaneta(e)) { e.preventDefault(); sairComandos(); return; }   // não desenha nem seleciona com esse toque
@@ -599,7 +619,7 @@ function inicio(x, y, e) {
   const q = s2w(x, y); acao = { x, y, mov: false, tipo: null };
   const dedo = e && e.pointerType === 'touch', barril = e && e.pointerType === 'pen' && (e.buttons & 2);
   // dedo (com a caneta em uso) e botão da caneta apertado só movem a tela
-  if ((dedo && opc.dedoMove && modo !== 'mover') || barril) { acao.tipo = 'pan'; acao.ox = V.ox; acao.oy = V.oy; acao.sempre = true; return; }
+  if ((dedo && opc.dedoMove && modo !== 'mover') || barril) { acao.tipo = 'pan'; acao.ox = V.ox; acao.oy = V.oy; acao.sempre = true; acao.barril = !!barril; return; }
   if (modo === 'mover') {
     if (sel && sel.kind === 'chain') { const ch = chainById(sel.id); if (ch) { const i = ch.pts.findIndex(p => Math.hypot(w2s(p)[0] - x, w2s(p)[1] - y) < (penAtual ? 15 : 26)); if (i >= 0) { antes(); acao.tipo = 'vertice'; acao.ch = ch; acao.i = i; return; } } }
     if (sel && sel.kind === 'pilar') { const p0 = pav().pilares.find(p => p.id === sel.id); const lh = p0 && pilarLados(p0).filter(ladoLivre).find(l => { const s = w2s(l.mid); return Math.hypot(s[0] - x, s[1] - y) < (penAtual ? 15 : 26); }); if (lh) { antes(); acao.tipo = 'pilarLado'; acao.p = p0; acao.lado = lh.k; acao.lim = lh.dist == null ? null : lh.dist + (lh.k[0] === 'x' ? p0.w : p0.d); return; } }
@@ -664,6 +684,7 @@ function propPorta(q) {
 }
 function soltar(x, y) {
   if (!acao) return; const a = acao, q = s2w(x, y);
+  if (duploToque(x, y, q, a)) { redesenhar(); return; }   // v1.71: 2º toque de um toque duplo no vazio = sai do comando
   if (a.tipo === 'pan' && a.sempre) return;
   if (a.tipo === 'portaLado') { if (!a.mov) { undo.pop(); const c = cotaEm(x, y); if (c) { abrirCota(c); return; } redesenhar(); return; } mudou(); return; }   // toque sem arrastar: abre a cota tocada (se houver)
   if (a.tipo === 'porta') { if (!a.mov) { undo.pop(); const c = cotaEm(x, y); if (c) { abrirCota(c); return; } } mudou(); return; }   // toque sem arrastar: escolhe o vão (ou abre a medida tocada)
@@ -740,7 +761,7 @@ function renderBar() {
     h += '<button id="wOrtho" class="' + (opc.ortho ? 'on' : '') + '">Esquadro ' + (opc.ortho ? 'ligado' : 'livre') + '</button>' + gradeSel;
     if (drawing && drawing.pts.length) {
       h += '<label>Comprimento (mm)<input id="wCmp" type="number" inputmode="numeric" placeholder="digite"></label><button id="wCmpOk" class="pri">Pôr</button><button id="wFim" class="pri">Concluir</button><button id="wFecha">Fechar</button>';
-    } else h += '<span class="msg">Caneta: passe sem encostar para ver a medida e toque para marcar (botão da caneta + arrastar move a tela). Dedo: segure, arraste e solte.</span>';
+    } else h += '<span class="msg">Caneta: passe sem encostar para ver a medida e toque para marcar. Botão da caneta ou dois toques no vazio: termina e volta para Mover. Dedo: segure, arraste e solte.</span>';
   } else if (modo === 'pilar') {
     h += '<label>Largura<input id="pW" type="number" inputmode="numeric" value="' + opc.pw + '"></label><label>Profundidade<input id="pD" type="number" inputmode="numeric" value="' + opc.pd + '"></label>' + gradeSel + '<span class="msg">Toque onde fica o pilar.</span>';
   } else if (modo === 'janela') {

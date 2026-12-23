@@ -465,6 +465,21 @@ function ladosLivres(v, F, b) {
   const top = b.z + b.h, toca = (x) => x <= 1 || x >= F.L - 1 || v.itens.some(o => o !== b && o.tipo === 'ALTO' && (Math.abs(o.x + o.w - x) < 2 || Math.abs(o.x - x) < 2) && o.z < top && o.z + o.h > top);
   return [!toca(b.x), !toca(b.x + b.w)];
 }
+// largura nova da bancada: a ponta encostada (na parede ou num armário alto) fica parada e ela cresce para o lado livre; nunca passa das pontas da parede
+function larguraLivre(v, F, it, n) {
+  const L = F.L, ini = Math.max(0, it.x), fim = Math.min(L, it.x + it.w), lv = ladosLivres(v, F, Object.assign({}, it, { x: ini, w: Math.max(0, fim - ini) }));
+  n = Math.max(20, Math.min(n, L));
+  it.x = (lv[0] && !lv[1]) ? Math.max(0, fim - n) : ini;   // encostada só à direita: cresce para a esquerda
+  it.w = n; if (it.x + it.w > L) it.x = Math.max(0, L - it.w);   // passou da ponta: o que sobra vai para o outro lado
+  it.w = Math.round(Math.min(it.w, L - it.x) * 10) / 10; it.x = Math.round(it.x * 10) / 10; ajustarCuba(it);
+}
+// bancada que ficou passando da ponta da parede (feita antes desta regra) volta para dentro, com a mesma largura, pelo lado livre
+function arrumarBancadas() {
+  S.pavs.forEach(pv => Object.keys(pv.vistas || {}).forEach(key => {
+    const pr = key.split(':'), ch = pv.chains.find(c => c.id === +pr[0]), v = pv.vistas[key]; if (!ch || +pr[1] >= G.nseg(ch) || G.len(G.segA(ch, +pr[1]), G.segB(ch, +pr[1])) < 1) return;
+    const F = G.segFrame(ch, +pr[1], v.inv); (v.itens || []).forEach(it => { if (it.tipo === 'BANCADA' && (it.x < -0.5 || it.x + it.w > F.L + 0.5)) { bancadaDef(it); larguraLivre(v, F, it, it.w); } });
+  }));
+}
 // devolve peças: caixas {x0,y0,x1,y1,z0,z1} ou perfis {perfil:[[h,z]..], eixo:'X'|'Y', a0, a1}; z relativo ao TOPO da pedra
 // obst = pilares em x da VISTA {x0, x1, profundidade} (G.obstVista). A bancada contorna como a PecasBancada do suplemento (2.162/2.183/2.198):
 // o tampo ganha recorte em degrau atrás de cada pilar, pilar mais fundo que a bancada separa o tampo em pedaços (cada um com a sua borda),
@@ -628,7 +643,7 @@ function mudarBancada(it, f, e) {
   if (f === 'pedra') it.pedra = e.target.value;
   else if (f === 'cuba') { const nova = it.cuba === 'NENHUMA' && e.target.value !== 'NENHUMA'; it.cuba = e.target.value; if (nova) cubaNova(it); ajustarCuba(it); }
   else if (!isFinite(n)) return false;
-  else if (f === 'w' && n >= 200) { it.w = n; ajustarCuba(it); } else if (f === 'p' && n >= 200) { it.p = n; ajustarCuba(it); } else if (f === 'x') it.x = n;
+  else if (f === 'w' && n >= 200) { if (it.tipo === 'BANCADA') larguraLivre(V_(), F_(), it, n); else it.w = n; ajustarCuba(it); } else if (f === 'p' && n >= 200) { it.p = n; ajustarCuba(it); } else if (f === 'x') it.x = n;
   else if (f === 'tampo' && n > it.h) it.z = n - it.h; else if (f === 'borda' && n >= 20) it.borda = n; else if (f === 'espelho' && n >= 0) it.espelho = n;
   else if (f === 'sobF' || f === 'sobE' || f === 'sobD') it[f] = Math.max(0, Math.min(300, n));
   else if (/^cuba[LPHXY]$/.test(f)) { it[f] = n; ajustarCuba(it); }
@@ -757,10 +772,17 @@ function casco(pts) {
   return lo.slice(0, -1).concat(hi.slice(0, -1));
 }
 function fatias(pv, eixo, c) {
-  const UV = uvDe(eixo), pe = S.pe, ph = Math.min(PH(), pe), R = { cut: [], atras: [], mods: [], modsAtras: [], pedra: [], pedraAtras: [], cotasB: [] };
+  const UV = uvDe(eixo), pe = S.pe, ph = Math.min(PH(), pe), R = { cut: [], atras: [], vaosAtras: [], mods: [], modsAtras: [], pedra: [], pedraAtras: [], cotasB: [], cotasAlt: [] };
   pv.chains.forEach(ch => G.chainPolys(ch).forEach(pg => {
     const iv = interv(pg.pts, c, UV), cor = ch.tipo === 'DIVISORIA' ? 'div' : 'alv';
-    if (!iv) { const at = atras(pg.pts, c, UV); if (at) R.atras.push({ u0: at[0], u1: at[1], z0: 0, z1: pe }); return; }
+    if (!iv) {
+      const at = atras(pg.pts, c, UV); if (!at) return; R.atras.push({ u0: at[0], u1: at[1], z0: 0, z1: pe });
+      const a = G.segA(ch, pg.k), b = G.segB(ch, pg.k), dv = UV([b[0] - a[0], b[1] - a[1]]), dl = Math.hypot(dv[0], dv[1]) || 1;
+      if (Math.abs(dv[1]) / dl < 0.7) pv.portas.filter(po => po.chain === ch.id && po.seg === pg.k).forEach(po => {   // vão na parede do fundo (de frente para quem olha o corte)
+        const pp = G.portaPoly(ch, po), ab = pp && G.abertura(po, pe, ph), au = pp && atras(pp, c, UV); if (au && au[1] - au[0] > 20) R.vaosAtras.push({ u0: au[0], u1: au[1], z0: ab.zi, z1: ab.zf, jan: ab.janela, larg: po.larg });
+      });
+      return;
+    }
     let pedacos = [[iv[0], iv[1]]]; const aberts = [];
     pv.portas.filter(po => po.chain === ch.id && po.seg === pg.k).forEach(po => {
       const dv = interv(G.portaPoly(ch, po), c, UV); if (!dv) return; aberts.push({ u0: dv[0], u1: dv[1], ab: G.abertura(po, pe, ph) });
@@ -788,7 +810,8 @@ function fatias(pv, eixo, c) {
         });
         // cotas da bancada no corte: largura geral quando ela aparece de frente; profundidade quando o corte a atravessa
         const gv = UV([F.gx, F.gy]), rv = UV([F.rx, F.ry]), zt = top + (it.espelho || 0), ref = (f) => { antes(); f(); ajustarCuba(it); guardar(); desenharCortes(); };   // antes() guarda o estado para o Desfazer ANTES de mudar
-        if ((corta || ve) && Math.abs(gv[1]) < 0.02) { const u0 = UV(G.paraMundo(F, it.x, 0))[0], u1 = UV(G.paraMundo(F, it.x + it.w, 0))[0]; R.cotasB.push({ u0: Math.min(u0, u1), u1: Math.max(u0, u1), z: zt, val: it.w, tit: 'Largura geral da bancada (mm)', cb: (n) => { if (n >= 100) ref(() => { it.w = n; }); } }); }
+        if ((corta || ve) && Math.abs(gv[1]) < 0.02) { const u0 = UV(G.paraMundo(F, it.x, 0))[0], u1 = UV(G.paraMundo(F, it.x + it.w, 0))[0]; R.cotasB.push({ u0: Math.min(u0, u1), u1: Math.max(u0, u1), z: zt, val: it.w, tit: 'Largura geral da bancada (mm)', cb: (n) => { if (n >= 100) ref(() => larguraLivre(pv.vistas[key], F, it, n)); } }); }
+        if (corta || ve) { const us = [[0, 0], [it.w, 0], [0, it.p], [it.w, it.p]].map(q => UV(G.paraMundo(F, it.x + q[0], q[1]))[0]); R.cotasAlt.push({ u: Math.min(...us), val: top, tit: 'Altura do tampo de pedra: do piso ao topo (mm)', cb: (n) => { if (n > it.h && n + (it.espelho || 0) <= S.pe) ref(() => { it.z = n - it.h; }); } }); }
         if (corta && Math.abs(rv[1]) < 0.02) { const xm = it.x + it.w / 2, u0 = UV(G.paraMundo(F, xm, 0))[0], u1 = UV(G.paraMundo(F, xm, it.p))[0]; R.cotasB.push({ u0: Math.min(u0, u1), u1: Math.max(u0, u1), z: zt, val: it.p, tit: 'Profundidade da bancada (mm)', cb: (n) => { if (n >= 100) ref(() => { it.p = n; }); } }); }
       } else if (iv) R.mods.push({ u0: iv[0], u1: iv[1], z0: it.z, z1: it.z + it.h, t: it.tipo }); else { const at = atras(pg, c, UV); if (at) R.modsAtras.push({ u0: at[0], u1: at[1], z0: it.z, z1: it.z + it.h, t: it.tipo }); }
     });
@@ -847,6 +870,11 @@ function desenharCortes() {
     d.fillStyle = patPiso; d.fillRect(X(umin), Y(z0), (umax - umin) * s, LAJE() * s); d.strokeStyle = '#374151'; d.lineWidth = 1; d.strokeRect(X(umin), Y(z0), (umax - umin) * s, LAJE() * s);
     // o que fica atrás do plano
     r.atras.forEach(a => { d.fillStyle = '#eef0f3'; d.fillRect(X(a.u0), Y(z0 + a.z1), (a.u1 - a.u0) * s, (a.z1 - a.z0) * s); d.strokeStyle = '#cbd5e1'; d.strokeRect(X(a.u0), Y(z0 + a.z1), (a.u1 - a.u0) * s, (a.z1 - a.z0) * s); });
+    r.vaosAtras.forEach(a => {   // porta / janela na parede do fundo: como na vista frontal da parede
+      const cor = a.jan ? '#0891b2' : '#2563eb', x = X(a.u0), y = Y(z0 + a.z1), w = (a.u1 - a.u0) * s, h = (a.z1 - a.z0) * s;
+      d.fillStyle = a.jan ? 'rgba(8,145,178,.12)' : 'rgba(37,99,235,.08)'; d.fillRect(x, y, w, h); d.save(); d.setLineDash([6, 4]); d.strokeStyle = cor; d.lineWidth = 1.5; d.strokeRect(x, y, w, h); d.restore();
+      d.fillStyle = cor; d.font = '11px system-ui'; d.textAlign = 'center'; d.textBaseline = 'alphabetic'; d.fillText((a.jan ? 'JANELA ' : 'PORTA ') + Math.round(a.larg) + ' × ' + Math.round(a.z1 - a.z0) + (a.jan ? ' · peitoril ' + Math.round(a.z0) : ''), x + w / 2, y + 14);
+    });
     r.modsAtras.forEach(a => { d.fillStyle = '#ffedd5'; d.fillRect(X(a.u0), Y(z0 + a.z1), (a.u1 - a.u0) * s, (a.z1 - a.z0) * s); d.strokeStyle = '#fdba74'; d.strokeRect(X(a.u0), Y(z0 + a.z1), (a.u1 - a.u0) * s, (a.z1 - a.z0) * s); });
     r.pedraAtras.sort((a, b) => b.dist - a.dist).forEach(a => {
       d.beginPath(); a.poly.forEach((p, i) => i ? d.lineTo(X(p[0]), Y(z0 + p[1])) : d.moveTo(X(p[0]), Y(z0 + p[1]))); d.closePath();
@@ -860,6 +888,7 @@ function desenharCortes() {
       d.fillStyle = a.cor; d.fill(); d.fillStyle = a.aco ? patPiso : (a.br ? patPB : patPE); d.fill(); d.strokeStyle = '#111827'; d.lineWidth = 1.2; d.stroke();
     });
     r.cotasB.forEach(b => cotaH(d, X(b.u0), X(b.u1), Y(z0 + b.z) - 22, Math.round(b.val), '#ea580c', CT.cotas, b.cb, b.tit));
+    r.cotasAlt.forEach(b => cotaV(d, X(b.u) + 34, Y(z0), Y(z0 + b.val), Math.round(b.val), null, '#ea580c', CT.cotas, b.cb, b.tit));   // altura do tampo, do piso ao topo da pedra
     d.fillStyle = '#2563eb'; d.font = '600 14px system-ui'; d.textAlign = 'left'; d.fillText(f.pv.nome, X(umin), Y(z0 + S.pe) - 10);
     // cotas verticais azuis
     const xr = X(umax) + 36, pe = S.pe, laje = LAJE();
@@ -1014,7 +1043,7 @@ function desFrontal(A, F, ch) {
   const it = itemSel(); if (it && it.tipo !== 'PTO') { alca(c, X(it.x), Y(it.z + it.h / 2)); alca(c, X(it.x + it.w), Y(it.z + it.h / 2)); if (it.tipo !== 'BANCADA') alca(c, X(it.x + it.w / 2), Y(it.z + it.h), true); }
   if (it && it.tipo === 'BANCADA') {   // cotas da pedra: medida geral, folgas laterais e alturas a partir do tampo
     bancadaDef(it); const top = it.z + it.h, yc = Y(top + it.espelho) - 26, r1 = (n) => Math.round(n * 10) / 10, dir = F.L - it.x - it.w;
-    cotaH(c, X(it.x), X(it.x + it.w), yc, r1(it.w), '#ea580c', VE.cotas, (n) => { if (n >= 20) { antes(); it.w = n; ajustarCuba(it); salvarV(); } }, 'Largura geral da pedra (mm)');
+    cotaH(c, X(it.x), X(it.x + it.w), yc, r1(it.w), '#ea580c', VE.cotas, (n) => { if (n >= 20) { antes(); larguraLivre(v, F, it, n); salvarV(); } }, 'Largura geral da pedra (mm)');
     if (it.x > 1) cotaH(c, X(0), X(it.x), yc, r1(it.x), '#ea580c', VE.cotas, (n) => { if (n >= 0) { antes(); it.x = n; salvarV(); } }, 'Folga da esquerda: parede até a pedra (mm)');
     if (dir > 1) cotaH(c, X(it.x + it.w), X(F.L), yc, r1(dir), '#ea580c', VE.cotas, (n) => { if (n >= 0 && F.L - n - it.x >= 20) { antes(); it.w = F.L - n - it.x; ajustarCuba(it); salvarV(); } }, 'Folga da direita: pedra até a parede (mm)');
     const xr = X(it.x + it.w) + 40 < A.w - 14 ? X(it.x + it.w) + 40 : X(it.x) - 40;
@@ -1167,12 +1196,12 @@ function vMove(e) {
   const xv = (px - g.x0) / g.s, it = d.it, v = V_();
   if (d.tipo === 'corte') { v.xc = Math.max(0, Math.min(F.L, r10(xv))); }
   else if (d.tipo === 'mover') {
-    let x = xv - d.dx; x = encX(it, x, F, g); it.x = Math.max(-it.w + 20, Math.min(F.L - 20, x));
+    let x = xv - d.dx; x = encX(it, x, F, g); it.x = it.tipo === 'BANCADA' ? Math.max(0, Math.min(F.L - it.w, x)) : Math.max(-it.w + 20, Math.min(F.L - 20, x));   // a pedra não entra na parede
     if (VE.aba === 'frontal' && (it.tipo === 'SUP' || it.tipo === 'BANCADA' || it.tipo === 'PTO')) { let z = (g.yP - py) / g.s - d.dz; it.z = Math.max(0, Math.min(S.pe - it.h, it.tipo === 'PTO' ? r10(z) : encZ(it, z, g))); }
   }
   else if (d.tipo === 'w') {
     let r = xv, grude = false; [F.L].concat(v.itens.filter(o => o.id !== it.id && o.tipo !== 'PTO').map(o => o.x)).forEach(a => { if (Math.abs(r - a) < 14 / g.s) { r = a; grude = true; } });
-    it.w = Math.max(20, grude ? r - it.x : r10(r - it.x)); if (it.tipo === 'BANCADA') ajustarCuba(it);
+    it.w = Math.max(20, grude ? r - it.x : r10(r - it.x)); if (it.tipo === 'BANCADA') { it.w = Math.min(it.w, F.L - it.x); ajustarCuba(it); }
   }
   else if (d.tipo === 'cuba') {
     let nx = d.cx0 + (px - d.p0[0]) / g.s, ny = d.cy0 - (py - d.p0[1]) / g.s; nx = Math.round(nx / 10) * 10; ny = Math.round(ny / 10) * 10; const ctr = (it.w - it.cubaL) / 2; if (Math.abs(nx - ctr) <= 8 / g.s) nx = ctr;
@@ -1180,7 +1209,7 @@ function vMove(e) {
   }
   else if (d.tipo === 'wl') {
     const dir = it.x + it.w; let l = xv, grude = false; [0].concat(v.itens.filter(o => o.id !== it.id && o.tipo !== 'PTO').map(o => o.x + o.w)).forEach(a => { if (Math.abs(l - a) < 14 / g.s) { l = a; grude = true; } });
-    l = Math.min(grude ? l : r10(l), dir - 20); it.x = l; it.w = dir - l; if (it.tipo === 'BANCADA') ajustarCuba(it);
+    l = Math.min(grude ? l : r10(l), dir - 20); if (it.tipo === 'BANCADA') l = Math.max(0, l); it.x = l; it.w = dir - l; if (it.tipo === 'BANCADA') ajustarCuba(it);
   }
   else if (d.tipo === 'h') {
     let r = (g.yP - py) / g.s, grude = false; [S.pe].concat(v.itens.filter(o => o.id !== it.id && o.tipo !== 'PTO').map(o => o.z)).forEach(a => { if (Math.abs(r - a) < 14 / g.s) { r = a; grude = true; } });
@@ -1199,7 +1228,7 @@ function vUp(e) {
 const telas = {};
 function criar(id, montar) { const el = document.createElement('div'); el.className = 'tela'; el.id = id; document.getElementById('app').insertBefore(el, document.getElementById('wrap')); montar(el); telas[id] = el; return el; }
 function mostrar(t) {
-  G.migrarVistas(S);
+  G.migrarVistas(S); arrumarBancadas();
   if (!telas.previa) { criar('telaPrevia', montarPrevia); criar('telaCortes', montarCortes); criar('telaVista', montarVista); telas.previa = q('#telaPrevia'); telas.cortes = q('#telaCortes'); telas.vista = q('#telaVista'); }
   ['previa', 'cortes', 'vista'].forEach(k => { telas[k].style.display = k === t ? 'flex' : 'none'; });
   if (t === 'previa') montarCenaPrevia(true);
@@ -1207,7 +1236,7 @@ function mostrar(t) {
   else if (t === 'vista') requestAnimationFrame(() => { renderLista(); renderForm(); desenharVista(); mini3D(true); });
 }
 function atualizar() {
-  G.migrarVistas(S); if (!telas.previa) return;
+  G.migrarVistas(S); arrumarBancadas(); if (!telas.previa) return;
   if (telas.previa.style.display === 'flex') montarCenaPrevia(false);
   else if (telas.cortes.style.display === 'flex') desenharCortes();
   else if (telas.vista.style.display === 'flex') { if (!F_()) { setTela('planta'); return; } if (VE.sel && !itemSel()) VE.sel = null; renderLista(); renderForm(); desenharVista(); mini3D(false); }

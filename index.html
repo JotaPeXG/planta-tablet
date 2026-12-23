@@ -127,15 +127,15 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=68"></script>
-<script src="three.min.js?v=68"></script>
-<script src="calc.js?v=68"></script>
-<script src="vistas.js?v=68"></script>
-<script src="drive.js?v=68"></script>
+<script src="geom.js?v=69"></script>
+<script src="three.min.js?v=69"></script>
+<script src="calc.js?v=69"></script>
+<script src="vistas.js?v=69"></script>
+<script src="drive.js?v=69"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.68 · botão da caneta sai dos comandos · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.69 · pilares na cota em cadeia · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -296,13 +296,27 @@ function faixaFace(ch, k) {
   const a = G.segA(ch, k), b = G.segB(ch, k), L = G.len(a, b) || 1, ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, F = G.faceSeg(ch, k);
   const tA = (F.a[0] - a[0]) * ux + (F.a[1] - a[1]) * uy, tB = (F.b[0] - a[0]) * ux + (F.b[1] - a[1]) * uy; return [Math.min(tA, tB), Math.max(tA, tB)];
 }
+// v1.69: o que corta a face da sala no trecho k (pedido do usuário: a relação de cotas de porta/janela vale também para os pilares):
+// vãos e pilares encostados na face; em t da linha dos pontos, em ordem. { s0, s1, po } (vão) ou { s0, s1, pil } (pilar).
+function elementosFace(ch, k, exclVao, pv) {
+  pv = pv || pav(); const a = G.segA(ch, k), b = G.segB(ch, k), L = G.len(a, b) || 1, us = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], F = G.faceSeg(ch, k);
+  const rn = [us[1] * F.dir, -us[0] * F.dir], nl = [us[1] * ch.lado, -us[0] * ch.lado], fo = G.ladoAuto(ch) ? ch.esp : 0, o = [a[0] + nl[0] * fo, a[1] + nl[1] * fo], ff = faixaFace(ch, k), out = [];
+  pv.portas.forEach(po => { if (po.chain === ch.id && po.seg === k && po !== exclVao) out.push({ s0: po.t - po.larg / 2, s1: po.t + po.larg / 2, po: po }); });
+  pv.pilares.forEach(p => {
+    const pg = G.pilarPoly(p), hs = pg.map(q => (q[0] - o[0]) * rn[0] + (q[1] - o[1]) * rn[1]), ts = pg.map(q => (q[0] - a[0]) * us[0] + (q[1] - a[1]) * us[1]);
+    const hmin = Math.min(...hs), hmax = Math.max(...hs); if (hmin > 5 || hmin < -ch.esp - 1 || hmax < 5) return;   // encostado na face (ou entrando na parede) e saindo para a sala
+    const s0 = Math.max(ff[0], Math.min(...ts)), s1 = Math.min(ff[1], Math.max(...ts)); if (s1 - s0 < 1) return;
+    out.push({ s0: s0, s1: s1, pil: p });
+  });
+  return out.sort((x, y) => x.s0 - y.s0);
+}
 // centro da parede = meio da face da sala, levado para a linha dos pontos (po.t), no meio da espessura.
 // v1.66: o vão posto CORTA a parede: com t (onde o vão novo está), o centro é o do pedaço livre da face entre os vãos vizinhos (ou a ponta da face); excl = o vão que está sendo arrastado.
 // Ímã: com o meio do vão perto do centro (16 px caneta / 26 px dedo) o vão gruda no centro, se couber ali.
 function centroParede(ch, k, t, excl) {
   const a = G.segA(ch, k), b = G.segB(ch, k), L = G.len(a, b) || 1, ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, e = ch.esp / 2, nl = [uy * ch.lado, -ux * ch.lado];
   const ff = faixaFace(ch, k); let lo = ff[0], hi = ff[1];
-  if (t != null) pav().portas.forEach(o => { if (o.chain !== ch.id || o.seg !== k || o === excl) return; const s0 = o.t - o.larg / 2, s1 = o.t + o.larg / 2; if (s1 <= t) lo = Math.max(lo, s1); else if (s0 >= t) hi = Math.min(hi, s0); });
+  if (t != null) elementosFace(ch, k, excl).forEach(o => { if (o.s1 <= t) lo = Math.max(lo, o.s1); else if (o.s0 >= t) hi = Math.min(hi, o.s0); });   // v1.69: pilar encostado também corta
   const tc = (lo + hi) / 2; return { t: tc, p: [a[0] + ux * tc + nl[0] * e, a[1] + uy * tc + nl[1] * e], lo: lo, hi: hi };
 }
 function imaCentro(ch, k, t, larg, excl) {
@@ -424,10 +438,10 @@ function camada(pv, fantasma) {
       const a = G.segA(ch, k), b = G.segB(ch, k), Ls = G.len(a, b), F = G.faceSeg(ch, k), L = F.L; if (L * V.s < 44 || Ls < 1) continue;
       const ux = (b[0] - a[0]) / Ls, uy = (b[1] - a[1]) / Ls, nl = [uy * ch.lado, -ux * ch.lado], rn = [uy * F.dir, -ux * F.dir];
       const tA = (F.a[0] - a[0]) * ux + (F.a[1] - a[1]) * uy, tB = (F.b[0] - a[0]) * ux + (F.b[1] - a[1]) * uy;
-      const vaosK = pv.portas.filter(po => po.chain === ch.id && po.seg === k), off = (vaosK.length ? 64 : 26) / V.s;   // com vão na parede: texto do vão colado na parede, cadeia a 36 px e a cota geral numa segunda linha a 64 px
+      const els = elementosFace(ch, k, null, pv), off = (els.length ? 64 : 26) / V.s;   // com vão ou pilar na parede: texto do vão colado na parede, cadeia a 36 px e a cota geral numa segunda linha a 64 px
       const P = (t) => [a[0] + ux * t + nl[0] * oo - rn[0] * off, a[1] + uy * t + nl[1] * oo - rn[1] * off];
       cotaLinha(P(tA), P(tB), L, '#4b5563', { id: ch.id, k: k });
-      if (vaosK.length) cotasCadeia(ch, k, vaosK, (t, px) => [a[0] + ux * t + nl[0] * oo - rn[0] * (36 + (px || 0)) / V.s, a[1] + uy * t + nl[1] * oo - rn[1] * (36 + (px || 0)) / V.s]);
+      if (els.length) cotasCadeia(ch, k, els, (t, px) => [a[0] + ux * t + nl[0] * oo - rn[0] * (36 + (px || 0)) / V.s, a[1] + uy * t + nl[1] * oo - rn[1] * (36 + (px || 0)) / V.s]);
     }
   });
   ctx.restore();
@@ -985,17 +999,21 @@ function pegarPorta(m, q) {
 }
 // v1.66: cotas em cadeia da parede com vão (pedido do usuário; o vão posto corta a alvenaria): pedaço de parede (boneca) | vão | pedaço | ... até a outra ponta da face,
 // na 1ª linha por fora (a cota geral interna vai na 2ª). Toque: pedaço de parede = distância (anda o vão vizinho), vão = largura. P(t, px) = ponto da linha (px = mais para fora).
-function cotasCadeia(ch, k, vaos, P) {
-  const ff = faixaFace(ch, k), vs = vaos.slice().sort((x, y) => x.t - y.t), pecas = []; let cur = ff[0];
-  vs.forEach((po, i) => {
-    const s0 = Math.max(ff[0], po.t - po.larg / 2), s1 = Math.min(ff[1], po.t + po.larg / 2);
-    if (s0 - cur > 0.5) pecas.push({ a: cur, b: s0, ponta: i === 0 ? 'a' : '', alvo: { kind: 'porta', campo: 'pos', id: po.id, lado: -1, val: s0 - cur } });
-    if (s1 - s0 > 0.5) pecas.push({ a: s0, b: s1, vao: po, alvo: { kind: 'porta', campo: 'larg', id: po.id } }); cur = Math.max(cur, s1);
+// v1.69: pilares encostados na face entram na cadeia como os vãos (pedaço laranja = medida do pilar ao longo da parede; toque = largura/profundidade dele).
+function cotasCadeia(ch, k, els, P) {
+  const ff = faixaFace(ch, k), a0 = G.segA(ch, k), b0 = G.segB(ch, k), L0 = G.len(a0, b0) || 1, us = [(b0[0] - a0[0]) / L0, (b0[1] - a0[1]) / L0], pecas = []; let cur = ff[0];
+  const ladoPil = (p, sg) => { const l = pilarLados(p).find(z => z.dir[0] * us[0] * sg + z.dir[1] * us[1] * sg > 0.9); return l && l.k; };   // lado do pilar virado para o começo (-1) ou o fim (+1) do trecho
+  const distAlvo = (e, sg, val) => e.po ? { kind: 'porta', campo: 'pos', id: e.po.id, lado: sg, val: val } : { kind: 'pilar', campo: 'pos', id: e.pil.id, lado: ladoPil(e.pil, sg), val: val };
+  els.forEach((e, i) => {
+    const s0 = Math.max(ff[0], e.s0), s1 = Math.min(ff[1], e.s1);
+    if (s0 - cur > 0.5) pecas.push({ a: cur, b: s0, ponta: i === 0 ? 'a' : '', alvo: distAlvo(e, -1, s0 - cur) });
+    if (s1 - s0 > 0.5) pecas.push({ a: s0, b: s1, vao: e.po, pil: e.pil, alvo: e.po ? { kind: 'porta', campo: 'larg', id: e.po.id } : { kind: 'pilar', campo: Math.abs(pilarEixos(e.pil).ex[0] * us[0] + pilarEixos(e.pil).ex[1] * us[1]) > 0.7 ? 'w' : 'd', id: e.pil.id } });
+    cur = Math.max(cur, s1);
   });
-  if (ff[1] - cur > 0.5) { const u = vs[vs.length - 1]; pecas.push({ a: cur, b: ff[1], ponta: 'b', alvo: { kind: 'porta', campo: 'pos', id: u.id, lado: 1, val: ff[1] - cur } }); }
+  if (ff[1] - cur > 0.5 && els.length) pecas.push({ a: cur, b: ff[1], ponta: 'b', alvo: distAlvo(els[els.length - 1], 1, ff[1] - cur) });
   pecas.forEach(pc => {
     const A = w2s(P(pc.a)), B = w2s(P(pc.b)), dx = B[0] - A[0], dy = B[1] - A[1], Ls = Math.hypot(dx, dy); if (Ls < 1) return;
-    const cor = pc.vao ? (pc.vao.tipo === 'JANELA' ? '#0891b2' : '#2563eb') : '#4b5563', u = [dx / Ls, dy / Ls], tk = [-u[1] * 6, u[0] * 6];
+    const cor = pc.vao ? (pc.vao.tipo === 'JANELA' ? '#0891b2' : '#2563eb') : pc.pil ? '#ea580c' : '#4b5563', u = [dx / Ls, dy / Ls], tk = [-u[1] * 6, u[0] * 6];
     ctx.save(); ctx.strokeStyle = cor; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); [A, B].forEach(q => { ctx.moveTo(q[0] - tk[0], q[1] - tk[1]); ctx.lineTo(q[0] + tk[0], q[1] + tk[1]); }); ctx.stroke(); ctx.restore();
     let m = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
     if (Ls < 44) { if (pc.ponta === 'a') m = [A[0] - u[0] * 24, A[1] - u[1] * 24]; else if (pc.ponta === 'b') m = [B[0] + u[0] * 24, B[1] + u[1] * 24]; else m = w2s(P((pc.a + pc.b) / 2, 14)); }   // curta: na ponta, o número vai para fora da parede; no meio, entre a cadeia e a cota geral

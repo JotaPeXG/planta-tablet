@@ -1373,7 +1373,7 @@ function bancadasPlanta(pv) {
   return r;
 }
 // mudar largura (cresce para o lado livre, regra da v1.44) ou profundidade de uma bancada pela cota da planta
-function mudarBancada(pv, key, id, campo, n) {
+function mudarBancadaPlanta(pv, key, id, campo, n) {
   const v = pv.vistas && pv.vistas[key], it = v && (v.itens || []).find(o => o.id === id), pr = key.split(':'), ch = pv.chains.find(c => c.id === +pr[0]); if (!it || !ch) return false;
   bancadaDef(it); if (campo === 'w') { if (!(n >= 200)) return false; larguraLivre(v, G.segFrame(ch, +pr[1], v.inv), it, n); } else { if (!(n >= 200)) return false; it.p = n; ajustarCuba(it); }
   return true;
@@ -1388,5 +1388,5 @@ function mudarCuba(pv, key, id, campo, n) {
   else if (campo === 'centro') cubaNova(it);
   ajustarCuba(it); it.cubaX = Math.round(it.cubaX * 10) / 10; it.cubaY = Math.round(it.cubaY * 10) / 10; return it;
 }
-window.Vistas = { mostrar: mostrar, atualizar: atualizar, abrirParede: abrirParede, bancadasPlanta: bancadasPlanta, mudarBancada: mudarBancada, mudarCuba: mudarCuba, texPedra: texPedra, _t: { P3, construirPlanta: construirPlanta, fatias: fatias, Cena: Cena, VE: VE, CT: CT } };
+window.Vistas = { mostrar: mostrar, atualizar: atualizar, abrirParede: abrirParede, bancadasPlanta: bancadasPlanta, mudarBancada: mudarBancadaPlanta, mudarCuba: mudarCuba, texPedra: texPedra, _t: { P3, construirPlanta: construirPlanta, fatias: fatias, Cena: Cena, VE: VE, CT: CT } };
 })();

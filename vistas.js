@@ -97,7 +97,7 @@ function rotV(c, x, y, txt, o) {
 function cotaV(c, x, y1, y2, txt, cap, cor, lst, cb, tit, val) {
   cor = cor || '#1d4ed8'; linha(c, x, y1, x, y2, cor, 1); linha(c, x - 5, y1, x + 5, y1, cor, 1); linha(c, x - 5, y2, x + 5, y2, cor, 1);
   const ym = (y1 + y2) / 2, b = rotV(c, x, ym, String(txt), { cor: cor, b: true, borda: cb ? '#93c5fd' : null });
-  if (cap) { c.save(); c.translate(x + 15, ym); c.rotate(-Math.PI / 2); c.font = '11px system-ui,sans-serif'; c.fillStyle = cor; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(cap, 0, 0); c.restore(); }   // legenda (PEITORIL, PORTA...) em pé, ao lado da linha
+  if (cap) { c.save(); c.translate(x + 22, ym); c.rotate(-Math.PI / 2);   /* v1.79: legenda mais longe do número (pedido): ~6 px de folga da caixa */ c.font = '11px system-ui,sans-serif'; c.fillStyle = cor; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(cap, 0, 0); c.restore(); }   // legenda (PEITORIL, PORTA...) em pé, ao lado da linha
   if (cb && lst) { b.cb = cb; b.tit = tit || 'Medida (mm)'; b.val = val === undefined ? txt : val; lst.push(b); }
 }
 function noBox(lst, x, y) { for (let i = lst.length - 1; i >= 0; i--) { const b = lst[i]; if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return b; } return null; }

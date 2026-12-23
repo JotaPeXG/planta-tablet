@@ -873,7 +873,7 @@ function pontosPlanta(pv) {
     (v.itens || []).forEach(it => {
       if (it.tipo !== 'PTO') return; const cod = it.sub, l = layoutPonto(cod);
       r.push({ p: G.paraMundo(F, it.x + it.w / 2, recuoPonto(F, it, pv)), n: [F.rx, F.ry], z: it.z + it.h / 2, tom: temModulo(cod, 'T') || cod.indexOf('TOMADA') === 0, key: temModulo(cod, 'K'), quadro: cod === 'QUADRO_ELETRICO',
-        nt: l ? l.reduce((n, x) => n + x.split('').filter(c => c === 'T').length, 0) : 0, nk: teclasPonto(cod), letra: pontoLetra(cod) });
+        nt: l ? l.reduce((n, x) => n + x.split('').filter(c => c === 'T').length, 0) : 0, nk: teclasPonto(cod), letra: pontoLetra(cod), cor: pontoGrupo(cod) === 'E' ? null : pontoCor(cod), va: it.va, circ: it.circ });
     });
   });
   return r;
@@ -1217,6 +1217,8 @@ function montarVista(el) {
     const it = itemSel(), f = e.target.dataset.f; if (!it || !f) return; const F = F_(), n = parseFloat(e.target.value); antes();
     if (it.tipo === 'BANCADA' && f !== 'nome') { if (!mudarBancada(it, f, e)) { renderForm(); return; } }
     else if (f === 'nome') it.nome = e.target.value; else if (f === 'sub') trocarPonto(it, e.target.value);
+    else if (f === 'circ') { if (isFinite(n) && n > 0) it.circ = Math.round(n); else delete it.circ; }
+    else if (f === 'va') { if (isFinite(n) && n >= 0) it.va = n; }
     else if (isFinite(n)) { if (f === 'w' && n >= 20) it.w = n; else if (f === 'h' && n >= 5) it.h = n; else if (f === 'p' && n >= 5) it.p = n; else if (f === 'cx') it.x = Math.max(0, Math.min(F.L, n)) - it.w / 2; else if (f === 'cz') it.z = Math.max(0, Math.min(S.pe, n)) - it.h / 2; else if (f === 'x') it.x = n; else if (f === 'z') it.z = n; else if (f === 'np') it.np = Math.max(0, Math.min(6, Math.round(n))); }
     salvarV();
   });
@@ -1253,6 +1255,7 @@ function renderForm() {
   if (it.tipo === 'PTO') h += '<label class="l">Tipo do ponto<select data-f="sub">' + [['E', 'Elétrico'], ['H', 'Hidráulico'], ['G', 'Gás e outros']].map(g => '<optgroup label="' + g[1] + '">' + PONTOS.filter(p => p[2] === g[0]).map(p => '<option value="' + p[0] + '"' + (p[0] === it.sub ? ' selected' : '') + '>' + p[1] + '</option>').join('') + '</optgroup>').join('') + '</select></label>'
     + '<div class="l"><canvas id="vpPtoPrev" style="position:static;display:block;width:100%;height:150px;background:#f7f6f2;border:1px solid #e5e7eb;border-radius:8px"></canvas></div>';
   h += it.tipo === 'PTO' ? f('cx', 'Distância da esquerda (centro)', it.x + it.w / 2) + f('cz', 'Altura do piso (centro)', it.z + it.h / 2) : f('x', 'Posição (da esquerda)', it.x) + f('z', 'Altura do piso', it.z);
+  if (it.tipo === 'PTO' && (layoutPonto(it.sub) || []).join('').indexOf('T') >= 0) h += f('va', 'Potência (VA)', it.va == null ? 100 : it.va) + '<label>Circuito<input data-f="circ" type="number" inputmode="numeric" value="' + (it.circ == null ? '' : it.circ) + '"></label>';   // v1.66: vão no símbolo da planta (100VA = mínimo da NBR 5410 para tomada de uso geral)
   if (it.tipo !== 'PTO') h += f('w', 'Largura', it.w) + f('h', it.tipo === 'BANCADA' ? 'Espessura' : 'Altura', it.h) + f('p', 'Profundidade', it.p);
   if (TIPOS[it.tipo].np) h += f('np', 'Portas', it.np || 0);
   h += '<button id="vpDup" type="button">Duplicar</button><button id="vpDel" type="button" class="bad">Excluir item</button></div>';
@@ -1503,7 +1506,7 @@ function vUp(e) {
 
 // ============================================================ telas
 const telas = {};
-function criar(id, montar) { const el = document.createElement('div'); el.className = 'tela'; el.id = id; document.getElementById('app').insertBefore(el, document.getElementById('wrap')); montar(el); telas[id] = el; return el; }
+function criar(id, montar) { const el = document.createElement('div'); el.className = 'tela'; el.id = id; const wr = document.getElementById('wrap'); wr.parentNode.insertBefore(el, wr); /* v1.66: as telas ficam em #main (a coluna de botões fica à esquerda) */ montar(el); telas[id] = el; return el; }
 function mostrar(t) {
   G.migrarVistas(S); migrarPontos(S); arrumarBancadas();
   if (!telas.previa) { criar('telaPrevia', montarPrevia); criar('telaCortes', montarCortes); criar('telaVista', montarVista); telas.previa = q('#telaPrevia'); telas.cortes = q('#telaCortes'); telas.vista = q('#telaVista'); }

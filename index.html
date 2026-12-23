@@ -11,12 +11,14 @@
   :root { --bg:#f3f4f6; --bar:#1f2937; --txt:#111827; --acc:#2563eb; --acc2:#f59e0b; --ok:#16a34a; --bad:#dc2626; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { margin:0; height:100%; overflow:hidden; background:var(--bg); font-family:system-ui,Segoe UI,Roboto,sans-serif; color:var(--txt); touch-action:none; user-select:none; -webkit-user-select:none; }
-  #app { display:flex; flex-direction:column; height:100%; }
-  .top { background:var(--bar); display:flex; gap:6px; padding:6px; align-items:center; flex-wrap:wrap; }
+  /* v1.66: botões numa coluna à esquerda (pedido do usuário); o resto (telas, desenho e barra de baixo) fica em #main */
+  #app { display:flex; flex-direction:row; height:100%; }
+  #main { flex:1; min-width:0; display:flex; flex-direction:column; position:relative; }
+  .top { background:var(--bar); display:flex; flex-direction:column; gap:3px; padding:6px; width:124px; flex:0 0 124px; align-items:stretch; overflow-y:auto; touch-action:pan-y; scrollbar-width:thin; }
   .bot { background:#fff; border-top:1px solid #d1d5db; padding:6px 8px; display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap; min-height:56px; }   /* botões sempre alinhados com as caixas (não com o título delas) */
   button, select, input { font:inherit; }
-  .top button, .top select { min-height:46px; min-width:46px; border:0; border-radius:8px; background:#374151; color:#fff; padding:0 14px; font-weight:600; }
-  #cfgBox { position:fixed; right:8px; top:60px; z-index:40; display:none; flex-direction:column; gap:8px; width:290px; background:#fff; border:1px solid #d1d5db; border-radius:12px; padding:12px; box-shadow:0 8px 26px #0005; }
+  .top button, .top select { min-height:32px; flex:0 0 auto; border:0; border-radius:8px; background:#374151; color:#fff; padding:3px 6px; font-weight:600; font-size:12.5px; line-height:1.12; white-space:normal; }
+  #cfgBox { position:fixed; left:136px; bottom:8px; z-index:40; display:none; flex-direction:column; gap:8px; width:290px; background:#fff; border:1px solid #d1d5db; border-radius:12px; padding:12px; box-shadow:0 8px 26px #0005; }
   #cfgBox button { min-height:46px; border:0; border-radius:8px; background:#2563eb; color:#fff; font-weight:700; font-size:15px; }
   #cfgVer { font-size:13px; color:#374151; } #cfgSt { font-size:14px; font-weight:700; }
   .top button.on { background:var(--acc); }
@@ -24,7 +26,7 @@
   /* v1.64: paleta do usuário na ordem Novo, Planta, Cortes, Vista de parede, Prévia 3D (do escuro ao claro); a tela aberta ganha um anel branco */
   .top button.c1 { background:#3e5f8a; } .top button.c2 { background:#5783bc; } .top button.c3 { background:#6a9cde; } .top button.c4 { background:#a0c5f7; color:#3e5f8a; } .top button.c5 { background:#cadffb; color:#3e5f8a; }
   .top button.tab.on, .top button.tab2.on { box-shadow:0 0 0 3px #fff; }
-  .top .sep { width:1px; align-self:stretch; background:#4b5563; margin:0 4px; }
+  .top .sep { height:1px; flex:0 0 1px; background:#4b5563; margin:2px 0; }
   .top select { padding:0 8px; }
   .bot .spin { position:relative; display:flex; }
   .bot .spin input[type=number] { width:118px; padding-right:38px; -moz-appearance:textfield; }
@@ -94,9 +96,11 @@
     <button id="salvar" class="pri">Salvar / Enviar</button>
     <button id="config" aria-label="Configurações" title="Configurações" style="font-size:22px">⚙</button>
   </div>
+  <div id="main">
   <div id="cfgBox"><b>Configurações</b><button id="cfgAtualizar" class="pri">Atualizar app</button><div id="cfgVer"></div><div id="cfgSt"></div></div>
   <div id="wrap"><canvas id="cv"></canvas><div id="zoom"><button id="zmais" aria-label="Aproximar">+</button><button id="zmenos" aria-label="Afastar">−</button></div><div id="ver"></div><div id="cotaEd"><small id="cotaTit">Medida da parede (mm)</small><input id="cotaIn" type="number" inputmode="decimal"><div class="l"><button id="cotaIni">MOVER DO INÍCIO</button><button id="cotaFim" class="pri">MOVER DO FIM</button></div><button id="cotaX">Cancelar</button></div><div id="toast"></div></div>
   <div class="bot" id="bar"></div>
+  </div>
 </div>
 
 <dialog id="dlgProjeto">
@@ -115,15 +119,15 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=65"></script>
-<script src="three.min.js?v=65"></script>
-<script src="calc.js?v=65"></script>
-<script src="vistas.js?v=65"></script>
-<script src="drive.js?v=65"></script>
+<script src="geom.js?v=66"></script>
+<script src="three.min.js?v=66"></script>
+<script src="calc.js?v=66"></script>
+<script src="vistas.js?v=66"></script>
+<script src="drive.js?v=66"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.65 · pilar posto em cinza escuro com hachura · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.66 · cotas em cadeia, pilar até a alvenaria, tomadas da legenda, botões na coluna da esquerda · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -279,15 +283,22 @@ function limitesVao(ch, k) {
   const a = G.segA(ch, k), b = G.segB(ch, k), L = G.len(a, b), pg = G.chainPolys(ch).find(q => q.k === k); if (!pg || L < 1) return [0, L];
   const s = (p) => ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / L; return [Math.max(0, s(pg.pts[3])), Math.min(L, s(pg.pts[2]))];
 }
-// centro da parede = meio da face que dá para a sala (a medida interna da cota), levado para a linha dos pontos (po.t), no meio da espessura.
-// Ímã: com o meio do vão perto do centro (16 px caneta / 26 px dedo) o vão gruda no centro, se couber ali.
-function centroParede(ch, k) {
-  const a = G.segA(ch, k), b = G.segB(ch, k), L = G.len(a, b) || 1, ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, F = G.faceSeg(ch, k), e = ch.esp / 2;
-  const t = (((F.a[0] + F.b[0]) / 2 - a[0]) * ux + ((F.a[1] + F.b[1]) / 2 - a[1]) * uy), nl = [uy * ch.lado, -ux * ch.lado];
-  return { t: t, p: [a[0] + ux * t + nl[0] * e, a[1] + uy * t + nl[1] * e] };
+// pontas da face que dá para a sala (a medida interna da cota), em t da linha dos pontos, em ordem
+function faixaFace(ch, k) {
+  const a = G.segA(ch, k), b = G.segB(ch, k), L = G.len(a, b) || 1, ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, F = G.faceSeg(ch, k);
+  const tA = (F.a[0] - a[0]) * ux + (F.a[1] - a[1]) * uy, tB = (F.b[0] - a[0]) * ux + (F.b[1] - a[1]) * uy; return [Math.min(tA, tB), Math.max(tA, tB)];
 }
-function imaCentro(ch, k, t, larg) {
-  const c = centroParede(ch, k), lv = limitesVao(ch, k), cabe = c.t - larg / 2 >= lv[0] - 0.5 && c.t + larg / 2 <= lv[1] + 0.5;
+// centro da parede = meio da face da sala, levado para a linha dos pontos (po.t), no meio da espessura.
+// v1.66: o vão posto CORTA a parede: com t (onde o vão novo está), o centro é o do pedaço livre da face entre os vãos vizinhos (ou a ponta da face); excl = o vão que está sendo arrastado.
+// Ímã: com o meio do vão perto do centro (16 px caneta / 26 px dedo) o vão gruda no centro, se couber ali.
+function centroParede(ch, k, t, excl) {
+  const a = G.segA(ch, k), b = G.segB(ch, k), L = G.len(a, b) || 1, ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, e = ch.esp / 2, nl = [uy * ch.lado, -ux * ch.lado];
+  const ff = faixaFace(ch, k); let lo = ff[0], hi = ff[1];
+  if (t != null) pav().portas.forEach(o => { if (o.chain !== ch.id || o.seg !== k || o === excl) return; const s0 = o.t - o.larg / 2, s1 = o.t + o.larg / 2; if (s1 <= t) lo = Math.max(lo, s1); else if (s0 >= t) hi = Math.min(hi, s0); });
+  const tc = (lo + hi) / 2; return { t: tc, p: [a[0] + ux * tc + nl[0] * e, a[1] + uy * tc + nl[1] * e], lo: lo, hi: hi };
+}
+function imaCentro(ch, k, t, larg, excl) {
+  const c = centroParede(ch, k, t, excl), lv = limitesVao(ch, k), cabe = c.t - larg / 2 >= Math.max(lv[0], c.lo) - 0.5 && c.t + larg / 2 <= Math.min(lv[1], c.hi) + 0.5;
   return { t: Math.round(c.t * 10) / 10, p: c.p, ok: cabe && Math.abs(t - c.t) <= (penAtual ? 16 : 26) / V.s };
 }
 function mira(s, ok) {   // ícone de mira: círculo com cruz (preto; vermelho quando o vão está no centro)
@@ -387,12 +398,11 @@ function camada(pv, fantasma) {
     const ch = pv.chains.find(c => c.id === po.chain); if (!ch) return; const pg = G.portaPoly(ch, po); if (!pg) return;
     const ativo = sel && sel.kind === 'porta' && sel.id === po.id && !fantasma;
     desenharVao(ch, po, pg); if (ativo) { ctx.save(); ctx.lineWidth = 3; ctx.strokeStyle = '#ea580c'; ctx.beginPath(); pg.forEach((p, i) => { const s = w2s(p); i ? ctx.lineTo(s[0], s[1]) : ctx.moveTo(s[0], s[1]); }); ctx.closePath(); ctx.stroke(); ctx.restore(); }
-    if (!fantasma) cotasPorta(ch, po, ativo || !!(acao && (acao.tipo === 'porta' || acao.tipo === 'portaLado') && acao.po === po));
   });
   if (!fantasma) pv.portas.forEach(po => {   // texto no meio do vão: JANELA 1400 × 1200 · peitoril 1000 / PORTA 800 × 2100 (toque = largura)
     const ch = pv.chains.find(c => c.id === po.chain); if (!ch) return; const pg = G.portaPoly(ch, po); if (!pg || G.len(pg[0], pg[1]) * V.s < 20) return;
     const ab = G.abertura(po, S.pe, S.ph || 2100), jan = po.tipo === 'JANELA', E = eixosVao(ch, po), fora = jan || po.folha === 'NENHUMA' || po.abre !== -1;
-    const m = E ? w2s(fora ? E.P(po.t, E.oo, -14 / V.s) : E.P(po.t, E.fo, 14 / V.s)) : w2s([(pg[0][0] + pg[2][0]) / 2, (pg[0][1] + pg[2][1]) / 2]);   // v1.62: texto colado na parede, do lado de fora (porta que abre para fora: do lado da sala), para não cobrir o desenho do vão
+    const m = E ? w2s(fora ? E.P(po.t, E.oo, -14 / V.s) : E.P(po.t, E.fo, 14 / V.s)) : w2s([(pg[0][0] + pg[2][0]) / 2, (pg[0][1] + pg[2][1]) / 2]);   // texto colado na parede, do lado de fora (porta que abre para fora: lado da sala); v1.66: a cadeia fica a 36 px e a geral a 64 px, para o texto caber antes delas
     const txt = jan ? 'JANELA ' + Math.round(po.larg) + ' × ' + Math.round(ab.zf - ab.zi) + ' · peitoril ' + Math.round(ab.zi) : 'PORTA ' + Math.round(po.larg) + ' × ' + Math.round(ab.zf);
     rotuloAng(m, txt, angTela([pg[1][0] - pg[0][0], pg[1][1] - pg[0][1]]), jan ? '#0891b2' : '#2563eb', true); cotasTela.push({ kind: 'porta', campo: 'larg', id: po.id, x: m[0], y: m[1] });
   });
@@ -406,9 +416,10 @@ function camada(pv, fantasma) {
       const a = G.segA(ch, k), b = G.segB(ch, k), Ls = G.len(a, b), F = G.faceSeg(ch, k), L = F.L; if (L * V.s < 44 || Ls < 1) continue;
       const ux = (b[0] - a[0]) / Ls, uy = (b[1] - a[1]) / Ls, nl = [uy * ch.lado, -ux * ch.lado], rn = [uy * F.dir, -ux * F.dir];
       const tA = (F.a[0] - a[0]) * ux + (F.a[1] - a[1]) * uy, tB = (F.b[0] - a[0]) * ux + (F.b[1] - a[1]) * uy;
-      const off = (pv.portas.some(po => po.chain === ch.id && po.seg === k) ? 54 : 26) / V.s;   // com vão na parede, a cota geral fica numa segunda linha, por fora da do vão
+      const vaosK = pv.portas.filter(po => po.chain === ch.id && po.seg === k), off = (vaosK.length ? 64 : 26) / V.s;   // com vão na parede: texto do vão colado na parede, cadeia a 36 px e a cota geral numa segunda linha a 64 px
       const P = (t) => [a[0] + ux * t + nl[0] * oo - rn[0] * off, a[1] + uy * t + nl[1] * oo - rn[1] * off];
       cotaLinha(P(tA), P(tB), L, '#4b5563', { id: ch.id, k: k });
+      if (vaosK.length) cotasCadeia(ch, k, vaosK, (t, px) => [a[0] + ux * t + nl[0] * oo - rn[0] * (36 + (px || 0)) / V.s, a[1] + uy * t + nl[1] * oo - rn[1] * (36 + (px || 0)) / V.s]);
     }
   });
   ctx.restore();
@@ -425,12 +436,23 @@ function desenharPontosPlanta(pv) {
     const c0 = w2s(o.p), nx = o.n[0], ny = -o.n[1], ex = -ny, ey = nx;   // na tela: para a sala / ao longo da parede
     const c = [c0[0] + nx * (r + 3), c0[1] + ny * (r + 3)], lado = (d) => [c[0] + ex * d, c[1] + ey * d], off = (o.tom && o.key) ? r * 1.15 : 0;
     const pol = (pts, encher) => { ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath(); if (encher) ctx.fill(); else ctx.stroke(); };
-    if (o.tom) {
-      const cc = lado(o.key ? -off : 0), a = [cc[0] - nx * r - ex * r, cc[1] - ny * r - ey * r], b = [cc[0] - nx * r + ex * r, cc[1] - ny * r + ey * r], ap = [cc[0] + nx * r, cc[1] + ny * r];
-      ctx.fillStyle = '#fff'; pol([a, b, ap], true); ctx.fillStyle = cor;
-      if (o.z > 1400) pol([a, b, ap], true); else if (o.z > 600) pol([a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], ap], true);
-      pol([a, b, ap], false);
-      if (o.nt > 1) { ctx.font = '11px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText('x' + o.nt, cc[0] + nx * r * 0.2 + ex * r * 1.1, cc[1] + ny * r * 0.2 + ey * r * 1.1 - 6); }
+    const txtLado = (t, q, sg) => {   // texto sem girar, encostado no ponto q e crescendo para o lado sg (ao longo da parede), com fundo branco (a pedra é escura)
+      ctx.font = '10px system-ui,sans-serif'; const tw = ctx.measureText(t).width + 4, h = 13, k = sg * (Math.abs(ex) * tw / 2 + Math.abs(ey) * h / 2), x = q[0] + ex * k, y = q[1] + ey * k;
+      ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillRect(x - tw / 2, y - h / 2, tw, h); ctx.fillStyle = cor; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t, x, y + 0.5);
+    };
+    if (o.tom) {   // v1.66: como a legenda do usuário (imagem 03): caixa na parede, haste e triângulo (vazio = baixa, meio cheio = média, cheio = alta); potência de um lado, circuito do outro
+      const sh = o.key ? -off : 0, at = (dn, de) => [c0[0] + nx * dn + ex * (de + sh), c0[1] + ny * dn + ey * (de + sh)];
+      const sq = r * 0.6, b0 = sq + r * 0.85, bw = r * 0.85, th = r * 1.5, cx = [at(0, -sq / 2), at(0, sq / 2), at(sq, sq / 2), at(sq, -sq / 2)];
+      const A = at(b0, -bw), B = at(b0, bw), T = at(b0 + th, 0), M = at(b0, 0), S0 = at(sq, 0), S1 = at(b0, 0);
+      ctx.save(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 4.5; pol(cx, false); pol([A, B, T], false); ctx.beginPath(); ctx.moveTo(S0[0], S0[1]); ctx.lineTo(S1[0], S1[1]); ctx.stroke(); ctx.restore();   // borda branca: aparece em cima da pedra escura
+      ctx.fillStyle = '#fff'; pol(cx, true); ctx.fillStyle = cor; pol(cx, false);
+      ctx.beginPath(); ctx.moveTo(S0[0], S0[1]); ctx.lineTo(S1[0], S1[1]); ctx.stroke();
+      ctx.fillStyle = '#fff'; pol([A, B, T], true); ctx.fillStyle = cor;
+      if (o.z > 1400) pol([A, B, T], true); else if (o.z > 600) pol([A, M, T], true);   // média: a metade do lado do circuito cheia, como na legenda
+      pol([A, B, T], false);
+      const sv = o.key ? -1 : 1, vaT = (o.nt > 1 ? o.nt + 'x' : '') + Math.round(o.va == null ? 100 : o.va) + 'VA';   // com interruptor ao lado (+e), os dois textos vão para o outro lado, um embaixo do outro
+      txtLado(vaT, at(b0 + th * (o.key ? 0.15 : 0.45), sv * (bw + 3)), sv);
+      if (o.circ) txtLado('-' + o.circ + '-', o.key ? at(b0 + th * 0.15 + 14, -bw - 3) : at(b0 + th * 0.45, -bw - 3), -1);
     }
     if (o.key) {
       const cc = lado(o.tom ? off : 0); ctx.beginPath(); ctx.arc(cc[0], cc[1], r * 0.8, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.fillStyle = cor; ctx.stroke();
@@ -438,7 +460,8 @@ function desenharPontosPlanta(pv) {
       if (o.nk >= 3) { ctx.beginPath(); ctx.moveTo(cc[0] - nx * r * 0.8, cc[1] - ny * r * 0.8); ctx.lineTo(cc[0] + nx * r * 0.8, cc[1] + ny * r * 0.8); ctx.stroke(); }
     }
     if (o.quadro) { const q = [[c[0] - ex * r * 0.6 - nx * r, c[1] - ey * r * 0.6 - ny * r], [c[0] + ex * r * 0.6 - nx * r, c[1] + ey * r * 0.6 - ny * r], [c[0] + ex * r * 0.6 + nx * r, c[1] + ey * r * 0.6 + ny * r], [c[0] - ex * r * 0.6 + nx * r, c[1] - ey * r * 0.6 + ny * r]]; ctx.fillStyle = '#fff'; pol(q, true); ctx.fillStyle = cor; pol(q, false); ctx.beginPath(); ctx.moveTo(q[0][0], q[0][1]); ctx.lineTo(q[2][0], q[2][1]); ctx.stroke(); }
-    if (!o.tom && !o.key && !o.quadro) { ctx.beginPath(); ctx.arc(c[0], c[1], r * 0.8, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.fillStyle = cor; ctx.stroke(); ctx.font = '600 ' + Math.round(Math.max(8, r * 0.9)) + 'px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(o.letra, c[0], c[1] + 0.5); }
+    if (!o.tom && !o.key && !o.quadro) { ctx.beginPath(); ctx.arc(c[0], c[1], r * 0.8, 0, 7); ctx.fillStyle = o.cor || '#fff'; ctx.fill(); ctx.strokeStyle = o.cor ? '#1f2937' : cor; ctx.stroke(); ctx.strokeStyle = cor; ctx.fillStyle = o.cor ? '#fff' : cor; ctx.font = '700 ' + Math.round(Math.max(8, r * 0.9)) + 'px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(o.letra, c[0], c[1] + 0.5); ctx.fillStyle = cor; }   // v1.66: água fria azul, quente vermelha, esgoto marrom, gás laranja... (as cores do catálogo, iguais às do suplemento)
+    if (o.tom) return;   // tomada: a altura já vai no preenchimento do triângulo (legenda); a altura exata fica na Vista de parede
     const txt = 'H=' + (o.z / 1000).toFixed(2).replace('.', ',') + 'm'; ctx.font = '11px system-ui,sans-serif'; const tw = ctx.measureText(txt).width + 4, th = 14;
     const lx = c[0] + nx * (r + 4) - tw / 2 + (Math.abs(nx) > 0.5 ? nx * tw / 2 : 0), ly = c[1] + ny * (r + 4) - th / 2 + (Math.abs(ny) > 0.5 ? ny * th / 2 : 0);
     ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillRect(lx, ly, tw, th); ctx.fillStyle = cor; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(txt, lx + 2, ly + th / 2 + 0.5);
@@ -479,9 +502,10 @@ function cotasPilar(p) {
   cotaLinha(W(-hw, sgW * (hd + off)), W(hw, sgW * (hd + off)), p.w, cor, { kind: 'pilar', campo: 'w', id: p.id });
   cotaLinha(W(sgD * (hw + off), -hd), W(sgD * (hw + off), hd), p.d, cor, { kind: 'pilar', campo: 'd', id: p.id });
   if (!(sel && sel.kind === 'pilar' && sel.id === p.id)) return;   // as distâncias até as paredes só com o pilar selecionado (largura e profundidade ficam sempre)
-  const polis = polisParedes(p.id);
+  const polis = polisParedes(p.id), refs = refsPilar(p);
   lados.forEach(l => {
     if (l.dist == null || l.dist < 0.5) return;
+    const rf = refs[l.k]; if (rf) { if (rf.d > 0.5) cotaLinha(rf.A, rf.B, rf.d, cor, { kind: 'pilar', campo: 'pos', id: p.id, lado: l.k, val: rf.d }); return; }   // ao longo da parede: até a referência de alvenaria
     let o = l.mid, d = l.dist;   // do lado que tem a cota de largura/profundidade a distância sai a 1/4 do lado (o número da cota fica no meio)
     if (l.k === ladoW || l.k === ladoD) { const o2 = l.k === ladoW ? W(-hw / 2, sgW * hd) : W(sgD * hw, -hd / 2), d2 = raioDist(o2, l.dir, polis); if (d2 != null && d2 > 0.5) { o = o2; d = d2; } }
     cotaLinha(o, [o[0] + l.dir[0] * d, o[1] + l.dir[1] * d], d, cor, { kind: 'pilar', campo: 'pos', id: p.id, lado: l.k, val: d });
@@ -546,7 +570,7 @@ function inicio(x, y, e) {
 function movimento(x, y, apertado) {
   const q = s2w(x, y);
   if (acao && Math.hypot(x - acao.x, y - acao.y) > 6) acao.mov = true;
-  if (acao && acao.tipo === 'porta' && apertado) { const a = G.segA(acao.ch, acao.po.seg), b = G.segB(acao.ch, acao.po.seg), L = G.len(a, b), r = distSeg(q, a, b); acao.po.t = Math.round((r.t * L + acao.dt) / 10) * 10; encaixarVao(acao.ch, acao.po); acao.mira = imaCentro(acao.ch, acao.po.seg, acao.po.t, acao.po.larg); if (acao.mira.ok) acao.po.t = acao.mira.t; redesenhar(); return; }
+  if (acao && acao.tipo === 'porta' && apertado) { const a = G.segA(acao.ch, acao.po.seg), b = G.segB(acao.ch, acao.po.seg), L = G.len(a, b), r = distSeg(q, a, b); acao.po.t = Math.round((r.t * L + acao.dt) / 10) * 10; encaixarVao(acao.ch, acao.po); acao.mira = imaCentro(acao.ch, acao.po.seg, acao.po.t, acao.po.larg, acao.po); if (acao.mira.ok) acao.po.t = acao.mira.t; redesenhar(); return; }
   if (acao && acao.tipo === 'portaLado' && apertado) {   // largura do vão pela alça: arredonda a largura (grade ou 10 mm) e não passa do trecho nem de outro vão
     const po = acao.po, ch = acao.ch, a = G.segA(ch, po.seg), b = G.segB(ch, po.seg), L = G.len(a, b), sg = acao.sg, fixo = po.t - sg * po.larg / 2, gr = opc.grade > 0 ? opc.grade : 10, lv = limitesVao(ch, po.seg);
     let lim = sg > 0 ? lv[1] - fixo : fixo - lv[0]; pav().portas.forEach(o => { if (o === po || o.chain !== po.chain || o.seg !== po.seg) return; const d = sg > 0 ? o.t - o.larg / 2 - fixo : fixo - (o.t + o.larg / 2); if (d >= -0.5) lim = Math.min(lim, d); });
@@ -695,7 +719,7 @@ function renderSel() {
   } else if (sel.kind === 'pilar') {
     const p = pv.pilares.find(x => x.id === sel.id); if (!p) return '';
     h += '<label>Largura<input id="kW" type="number" value="' + p.w + '"></label><label>Profundidade<input id="kD" type="number" value="' + p.d + '"></label><label>Ângulo (°)<input id="kA" type="number" value="' + (p.ang || 0) + '"></label>';
-    const nomes = { xn: 'Dist. esquerda', xp: 'Dist. direita', yp: 'Dist. cima', yn: 'Dist. baixo' }; pilarLados(p).forEach(l => { h += '<label>' + nomes[l.k] + '<input id="kP' + l.k + '" type="number" value="' + (l.dist == null ? '' : Math.round(l.dist * 10) / 10) + '"' + (l.dist == null ? ' disabled' : '') + '></label>'; });
+    const nomes = { xn: 'Dist. esquerda', xp: 'Dist. direita', yp: 'Dist. cima', yn: 'Dist. baixo' }; const rfs = refsPilar(p); pilarLados(p).forEach(l => { const dd = rfs[l.k] ? rfs[l.k].d : l.dist; h += '<label>' + nomes[l.k] + '<input id="kP' + l.k + '" type="number" value="' + (dd == null ? '' : Math.round(dd * 10) / 10) + '"' + (dd == null ? ' disabled' : '') + '></label>'; });   // v1.66: ao longo da parede = até a referência de alvenaria
     h += '<label>Tipo<select id="kTipo">' + opts([['ALVENARIA', 'Alvenaria'], ['DIVISORIA', 'Divisória']], p.tipo) + '</select></label><button id="kDel" class="bad">Apagar</button>';
   } else if (sel.kind === 'cuba') {
     const b = cubaSel(); if (!b) return ''; const it = b.it, n = (v) => Math.round(v * 10) / 10;
@@ -758,7 +782,7 @@ bar.addEventListener('change', (e) => {
   if (id[0] === 'k' && sel && sel.kind === 'pilar') {
     const p = pv.pilares.find(x => x.id === sel.id); if (!p) return; antes();
     if ((id === 'kW' || id === 'kD') && n > 0) { const r = mudarPilar(p, id === 'kW' ? 'w' : 'd', n, 0); if (!r.ok) { undo.pop(); toast(r.msg, 3000); renderBar(); return; } if (r.msg) toast(r.msg, 3000); } else if (id === 'kA') p.ang = n || 0; else if (id === 'kTipo') p.tipo = v;
-    else if (id.slice(0, 2) === 'kP' && !isNaN(n)) { const l = pilarLados(p).find(z => z.k === id.slice(2)); if (l && l.dist != null && n >= 0) { p.c[0] += l.dir[0] * (l.dist - n); p.c[1] += l.dir[1] * (l.dist - n); } }
+    else if (id.slice(0, 2) === 'kP' && !isNaN(n)) { const l = pilarLados(p).find(z => z.k === id.slice(2)), rf = l && refsPilar(p)[l.k], dd = rf ? rf.d : l && l.dist; if (l && dd != null && n >= 0) { p.c[0] += l.dir[0] * (dd - n); p.c[1] += l.dir[1] * (dd - n); } }
     mudou(); return;
   }
   if (id[0] === 'u' && sel && sel.kind === 'cuba') {
@@ -841,6 +865,36 @@ function mudarPilar(p, campo, n, sg) {
   p[campo] = Math.round(nv * 10) / 10; const sh = (b - a) / 2; p.c[0] += ax[0] * sh; p.c[1] += ax[1] * sh;
   return { ok: true, msg: Math.abs(a + b - dl) > 0.5 ? 'Chegou na parede: ficou com ' + Math.round(p[campo]) + ' mm' : null };
 }
+// v1.66: referência de alvenaria do pilar (pedido do usuário): ao longo da parede em que o pilar encosta, a distância vai até o fim daquele pedaço de alvenaria
+// (a ponta da face da sala, o batente do vão mais próximo ou uma parede/pilar no caminho), e não até a parede do outro lado da sala.
+function faceEncostada(pt, dir) {   // face de sala em que o lado do pilar (ponto pt, virado para dir) encosta
+  let m = null;
+  pav().chains.forEach(ch => { for (let k = 0; k < G.nseg(ch); k++) {
+    const a = G.segA(ch, k), b = G.segB(ch, k), Ls = G.len(a, b); if (Ls < 1) continue;
+    const us = [(b[0] - a[0]) / Ls, (b[1] - a[1]) / Ls], F = G.faceSeg(ch, k), rn = [us[1] * F.dir, -us[0] * F.dir], L = G.len(F.a, F.b);
+    if (L < 1 || dir[0] * rn[0] + dir[1] * rn[1] > -0.9) continue;   // o lado tem que estar virado para a parede
+    const u = [(F.b[0] - F.a[0]) / L, (F.b[1] - F.a[1]) / L], dx = pt[0] - F.a[0], dy = pt[1] - F.a[1], sv = dx * u[0] + dy * u[1], h = Math.abs(dx * rn[0] + dy * rn[1]);
+    if (h > 6 || sv < -6 || sv > L + 6) continue;
+    if (!m || h < m.h) m = { ch, k, F, u, rn, L, h, a, us };
+  } });
+  return m;
+}
+function refsPilar(p) {   // { xn|xp|yn|yp: { d, A, B } } só dos lados que correm ao longo de uma parede encostada; A-B = linha da cota, 18 px para dentro da sala
+  const lados = pilarLados(p), out = {}, polis = polisParedes(p.id);
+  lados.filter(l => l.dist != null && l.dist <= 5).forEach(l => {
+    const f = faceEncostada(l.mid, l.dir); if (!f) return;
+    const sv = (q) => (q[0] - f.F.a[0]) * f.u[0] + (q[1] - f.F.a[1]) * f.u[1], Q = (x, o) => [f.F.a[0] + f.u[0] * x + f.rn[0] * o, f.F.a[1] + f.u[1] * x + f.rn[1] * o];
+    const bord = [0, f.L]; pav().portas.forEach(po => { if (po.chain !== f.ch.id || po.seg !== f.k) return; [po.t - po.larg / 2, po.t + po.larg / 2].forEach(t => bord.push(sv([f.a[0] + f.us[0] * t, f.a[1] + f.us[1] * t]))); });
+    lados.forEach(o => {
+      const c = o.dir[0] * f.u[0] + o.dir[1] * f.u[1]; if (Math.abs(c) < 0.9) return; const sg = c > 0 ? 1 : -1, s0 = sv(o.mid);
+      let d = null; bord.forEach(x => { const e = (x - s0) * sg; if (e >= -0.5 && (d === null || e < d)) d = Math.max(0, e); });
+      const dr = raioDist(Q(s0, 2), o.dir, polis); if (dr != null && (d === null || dr < d)) d = dr;   // parede em T ou outro pilar no caminho
+      if (d === null || (out[o.k] && out[o.k].d <= d)) return;
+      const off = 18 / V.s; out[o.k] = { d, A: Q(s0, off), B: Q(s0 + sg * d, off) };
+    });
+  });
+  return out;
+}
 function pilarLados(p) {
   const E = pilarEixos(p), polis = polisParedes(p.id), neg = (v) => [-v[0], -v[1]];
   return [['xp', E.ex, p.w / 2], ['xn', neg(E.ex), p.w / 2], ['yp', E.ey, p.d / 2], ['yn', neg(E.ey), p.d / 2]].map(z => { const mid = [p.c[0] + z[1][0] * z[2], p.c[1] + z[1][1] * z[2]]; return { k: z[0], dir: z[1], mid: mid, dist: raioDist(mid, z[1], polis) }; });
@@ -904,20 +958,23 @@ function pegarPorta(m, q) {
   antes(); const a = G.segA(m.ch, m.po.seg), b = G.segB(m.ch, m.po.seg), L = G.len(a, b), r = distSeg(q, a, b);
   acao.tipo = 'porta'; acao.po = m.po; acao.ch = m.ch; acao.dt = m.po.t - r.t * L; sel = { kind: 'porta', id: m.po.id }; renderBar(); redesenhar();
 }
-// cotas do vão até a parede mais próxima de cada lado (qualquer parede ou pilar que cruze a face de dentro), desenhadas do lado de fora da parede
-function cotasPorta(ch, po, ambos) {
-  const k = po.seg, a = G.segA(ch, k), b = G.segB(ch, k), L = G.len(a, b); if (L < 1) return;
-  const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, F = G.faceSeg(ch, k), auto = G.ladoAuto(ch), nl = [uy * ch.lado, -ux * ch.lado], rn = [uy * F.dir, -ux * F.dir];
-  const fo = auto ? ch.esp : 0, oo = auto ? 0 : ch.esp;   // face de dentro (sala) e face de fora, a partir da linha dos pontos
-  const P = (t, off, ex) => [a[0] + ux * t + nl[0] * off + rn[0] * ex, a[1] + uy * t + nl[1] * off + rn[1] * ex];
-  const polis = polisParedes(null), cor = po.tipo === 'JANELA' ? '#0891b2' : '#2563eb';
-  const lados = [[-1, po.t - po.larg / 2], [1, po.t + po.larg / 2]].map(z => ({ sg: z[0], t: z[1], d: raioDist(P(z[1], fo, 5), [ux * z[0], uy * z[0]], polis) })).filter(l => l.d != null && l.d > 0.5);
-  if (!lados.length) return;
-  (ambos ? lados : [lados.reduce((m, l) => l.d < m.d ? l : m)]).forEach(l => {
-    const off = 26 / V.s, A = w2s(P(l.t, oo, -off)), B = w2s(P(l.t + l.sg * l.d, oo, -off)), dx = B[0] - A[0], dy = B[1] - A[1], Ls = Math.hypot(dx, dy) || 1;
-    const tk = [-dy / Ls * 6, dx / Ls * 6], m = Ls >= 44 ? [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2] : [B[0] + dx / Ls * 24, B[1] + dy / Ls * 24];   // cota curta: o número fica do lado de fora
-    ctx.save(); ctx.strokeStyle = cor; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); [A, B].forEach(p => { ctx.moveTo(p[0] - tk[0], p[1] - tk[1]); ctx.lineTo(p[0] + tk[0], p[1] + tk[1]); }); ctx.stroke(); ctx.restore();
-    rotulo(m, String(Math.round(l.d)), false, true); cotasTela.push({ kind: 'porta', campo: 'pos', id: po.id, lado: l.sg, val: l.d, x: m[0], y: m[1] });
+// v1.66: cotas em cadeia da parede com vão (pedido do usuário; o vão posto corta a alvenaria): pedaço de parede (boneca) | vão | pedaço | ... até a outra ponta da face,
+// na 1ª linha por fora (a cota geral interna vai na 2ª). Toque: pedaço de parede = distância (anda o vão vizinho), vão = largura. P(t, px) = ponto da linha (px = mais para fora).
+function cotasCadeia(ch, k, vaos, P) {
+  const ff = faixaFace(ch, k), vs = vaos.slice().sort((x, y) => x.t - y.t), pecas = []; let cur = ff[0];
+  vs.forEach((po, i) => {
+    const s0 = Math.max(ff[0], po.t - po.larg / 2), s1 = Math.min(ff[1], po.t + po.larg / 2);
+    if (s0 - cur > 0.5) pecas.push({ a: cur, b: s0, ponta: i === 0 ? 'a' : '', alvo: { kind: 'porta', campo: 'pos', id: po.id, lado: -1, val: s0 - cur } });
+    if (s1 - s0 > 0.5) pecas.push({ a: s0, b: s1, vao: po, alvo: { kind: 'porta', campo: 'larg', id: po.id } }); cur = Math.max(cur, s1);
+  });
+  if (ff[1] - cur > 0.5) { const u = vs[vs.length - 1]; pecas.push({ a: cur, b: ff[1], ponta: 'b', alvo: { kind: 'porta', campo: 'pos', id: u.id, lado: 1, val: ff[1] - cur } }); }
+  pecas.forEach(pc => {
+    const A = w2s(P(pc.a)), B = w2s(P(pc.b)), dx = B[0] - A[0], dy = B[1] - A[1], Ls = Math.hypot(dx, dy); if (Ls < 1) return;
+    const cor = pc.vao ? (pc.vao.tipo === 'JANELA' ? '#0891b2' : '#2563eb') : '#4b5563', u = [dx / Ls, dy / Ls], tk = [-u[1] * 6, u[0] * 6];
+    ctx.save(); ctx.strokeStyle = cor; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); [A, B].forEach(q => { ctx.moveTo(q[0] - tk[0], q[1] - tk[1]); ctx.lineTo(q[0] + tk[0], q[1] + tk[1]); }); ctx.stroke(); ctx.restore();
+    let m = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
+    if (Ls < 44) { if (pc.ponta === 'a') m = [A[0] - u[0] * 24, A[1] - u[1] * 24]; else if (pc.ponta === 'b') m = [B[0] + u[0] * 24, B[1] + u[1] * 24]; else m = w2s(P((pc.a + pc.b) / 2, 14)); }   // curta: na ponta, o número vai para fora da parede; no meio, entre a cadeia e a cota geral
+    rotulo(m, String(Math.round((pc.b - pc.a) * 10) / 10), false, true); cotasTela.push(Object.assign({ x: m[0], y: m[1] }, pc.alvo));
   });
 }
 function cotaEm(x, y) { let best = null; cotasTela.forEach(c => { const d = Math.max(Math.abs(c.x - x) / 38, Math.abs(c.y - y) / 22); if (d <= 1 && (!best || d < best.d)) best = { c, d }; }); return best && best.c; }

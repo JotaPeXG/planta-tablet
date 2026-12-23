@@ -1,6 +1,6 @@
 // Funciona sem internet: guarda os arquivos do app. Mudou o app? Troque o número da versão.
-const VERSAO = 'planta-tablet-75';
-const ARQS = ['./', 'index.html', 'geom.js', 'three.min.js', 'calc.js', 'vistas.js', 'drive.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+const VERSAO = 'planta-tablet-76';
+const ARQS = ['./', 'index.html', 'geom.js', 'three.min.js', 'calc.js', 'vistas.js', 'drive.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-192.png', 'icon-maskable-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSAO).then(c => c.addAll(ARQS)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSAO).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {

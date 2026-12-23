@@ -1115,9 +1115,11 @@ function desenharCortes() {
     CT.g = { s: s, ox: ox, oy: oy }; const W = (p) => [p[0] * s + ox, oy - p[1] * s];
     const poli = (pg, f, st) => { c.beginPath(); pg.forEach((p, i) => { const t = W(p); i ? c.lineTo(t[0], t[1]) : c.moveTo(t[0], t[1]); }); c.closePath(); if (f) { c.fillStyle = f; c.fill(); } if (st) { c.strokeStyle = st; c.lineWidth = 1; c.stroke(); } };
     pv.chains.forEach(ch => G.chainPolys(ch).forEach(pg => poli(pg.pts, ch.tipo === 'DIVISORIA' ? '#bfdbfe' : '#9ca3af', '#374151')));
-    pv.pilares.forEach(p => { const pg = G.pilarPoly(p); poli(pg, '#fde047', null); poli(pg, hachura(c, '#a16207'), '#374151'); });   // mesma hachura de porta e janela
     pv.portas.forEach(po => { const ch = chD(po.chain); if (ch) { const pg = G.portaPoly(ch, po); if (pg) { poli(pg, '#fde047', null); poli(pg, hachura(c, '#a16207'), po.tipo === 'JANELA' ? '#0891b2' : '#2563eb'); } } });
-    Object.keys(pv.vistas || {}).forEach(key => { const pr = key.split(':'), ch = chD(+pr[0]); if (!ch || +pr[1] >= G.nseg(ch)) return; const F = G.segFrame(ch, +pr[1], (pv.vistas[key] || {}).inv); ((pv.vistas[key] || {}).itens || []).forEach(it => { if (it.tipo !== 'PTO') poli(G.itemPoly(F, it), 'rgba(251,146,60,.8)', '#9a3412'); }); });
+    // v1.78: módulos em laranja; a BANCADA com as peças de pedra de verdade (recorte no pilar, igual à planta e ao 3D; pedido), e o pilar por cima de tudo
+    Object.keys(pv.vistas || {}).forEach(key => { const pr = key.split(':'), ch = chD(+pr[0]); if (!ch || +pr[1] >= G.nseg(ch)) return; const F = G.segFrame(ch, +pr[1], (pv.vistas[key] || {}).inv); ((pv.vistas[key] || {}).itens || []).forEach(it => { if (it.tipo !== 'PTO' && it.tipo !== 'BANCADA') poli(G.itemPoly(F, it), 'rgba(251,146,60,.8)', '#9a3412'); }); });
+    bancadasPlanta(pv).forEach(bc => { bc.pecas.forEach(pg => poli(pg, bc.cor, '#374151')); if (bc.cuba) poli(bc.cuba, 'rgba(214,220,228,.95)', bc.cubaOk ? '#3c424e' : '#dc2626'); });
+    pv.pilares.forEach(p => { const pg = G.pilarPoly(p); poli(pg, '#fde047', null); poli(pg, hachura(c, '#a16207'), '#374151'); });   // mesma hachura de porta e janela
     const lin = (e, cor, trac) => {
       const pos = posCorte(pv, e), nome = e === 'L' ? 'A' : 'B';
       // v1.56: as duas linhas passam só um pouco da planta (34 px), as duas iguais, e acompanham o tamanho do desenho
@@ -1134,7 +1136,8 @@ function desenharCortes() {
   S.pavs.forEach(p => { const bb = bboxPv(p); if (bb) [[bb.x0, bb.y0], [bb.x1, bb.y0], [bb.x0, bb.y1], [bb.x1, bb.y1]].forEach(t => us.push(UV(t)[0])); });
   if (!us.length) return;
   const umin = Math.min(...us), umax = Math.max(...us), zMax = pavZ(S.pavs.length - 1) + S.pe, zMin = -LAJE();
-  const ml = 120, mr = 200, mt = 54, mb = 84, s = Math.min((B.w - ml - mr) / (umax - umin), (B.h - mt - mb) / (zMax - zMin)), x0 = ml + (B.w - ml - mr - (umax - umin) * s) / 2, yB = mt + (B.h - mt - mb + (zMax - zMin) * s) / 2 - LAJE() * s;
+  const vaoDir = fs.some(f => f.r.vaosCorte.some(a => (a.u0 + a.u1) / 2 > (umin + umax) / 2));   // v1.78: cota de vão à direita empurra PÉ-DIREITO/TOTAL uma faixa para fora
+  const ml = 120, mr = 200 + (vaoDir ? 56 : 0), mt = 54, mb = 84, s = Math.min((B.w - ml - mr) / (umax - umin), (B.h - mt - mb) / (zMax - zMin)), x0 = ml + (B.w - ml - mr - (umax - umin) * s) / 2, yB = mt + (B.h - mt - mb + (zMax - zMin) * s) / 2 - LAJE() * s;
   const X = (u) => x0 + (u - umin) * s, Y = (z) => yB - z * s;
   const pat = hachura(d, '#9a3412'), patPiso = hachura(d, '#374151'), patPE = hachura(d, PEDRAS.ESCURA.hach), patPB = hachura(d, PEDRAS.BRANCA.hach);
   d.font = '600 16px system-ui,sans-serif'; d.fillStyle = '#111827'; d.textAlign = 'left'; d.textBaseline = 'middle';
@@ -1168,15 +1171,20 @@ function desenharCortes() {
     r.cotasAlt.forEach(b => cotaV(d, X(b.u) + 34, Y(z0), Y(z0 + b.val), Math.round(b.val), null, '#ea580c', CT.cotas, b.cb, b.tit));   // altura do tampo, do piso ao topo da pedra
     d.fillStyle = '#2563eb'; d.font = '600 14px system-ui'; d.textAlign = 'left'; d.fillText(f.pv.nome, X(umin), Y(z0 + S.pe) - 10);
     // cotas verticais azuis
-    const xr = X(umax) + 36, pe = S.pe, laje = LAJE();
+    // v1.78: em FAIXAS, sem sobrepor (pedido: no corte pela porta a cota PORTA caía em cima do PÉ-DIREITO): cotas dos vãos primeiro, perto do vão;
+    // duas cotas de vão do mesmo lado ficam a 56 px uma da outra; PÉ-DIREITO e TOTAL vão para depois da última cota de vão da direita
+    const PASSO = 56, xd = [], xe = [], vaos = r.vaosCorte.map(a => { const esq = (a.u0 + a.u1) / 2 <= (umin + umax) / 2; return { a: a, esq: esq, x: esq ? X(a.u0) - 40 : X(a.u1) + 40 }; });
+    vaos.filter(v => !v.esq).sort((p, q) => p.x - q.x).forEach(v => { const ult = xd[xd.length - 1]; if (ult != null && v.x < ult + PASSO) v.x = ult + PASSO; xd.push(v.x); });
+    vaos.filter(v => v.esq).sort((p, q) => q.x - p.x).forEach(v => { const ult = xe[xe.length - 1]; if (ult != null && v.x > ult - PASSO) v.x = ult - PASSO; xe.push(v.x); });
+    const xr = Math.max(X(umax) + 36, xd.length ? xd[xd.length - 1] + PASSO : -Infinity), pe = S.pe, laje = LAJE();
     cotaV(d, xr, Y(z0), Y(z0 + pe), pe, 'PÉ-DIREITO', '#1d4ed8', CT.cotas, (n) => { if (n > 500) { antes(); S.pe = n; guardar(); desenharCortes(); } }, 'Pé-direito (mm)');
     cotaV(d, xr + 70, Y(z0 - laje), Y(z0 + pe), pe + laje, 'TOTAL', '#1d4ed8', null, null);
     const bl = rot(d, xr + 40, Y(z0 - laje / 2) + 12, laje + '  PISO', { cor: '#1d4ed8', b: true, borda: '#93c5fd', fs: 12 }); bl.cb = (n) => { if (n >= 0) { antes(); S.laje = n; guardar(); desenharCortes(); } }; bl.tit = 'Espessura do piso / laje (mm)'; bl.val = laje; CT.cotas.push(bl);
     // v1.52: cotas do vão que a linha de corte atravessa (antes era uma cota fixa "PORTA" na esquerda, mesmo cortando janela):
     // janela = PEITORIL (piso até o vão) + JANELA (vão vertical); porta = PORTA (altura). Ao lado do vão, do lado de fora do desenho; toque = digitar
     const xl = X(umin) - 44;
-    r.vaosCorte.forEach(a => {
-      const esq = (a.u0 + a.u1) / 2 <= (umin + umax) / 2, x = esq ? X(a.u0) - 40 : X(a.u1) + 40, ab = a.ab, po = a.po;
+    vaos.forEach(v => {
+      const a = v.a, x = v.x, ab = a.ab, po = a.po;
       if (ab.janela) {
         if (ab.zi > 0) cotaV(d, x, Y(z0), Y(z0 + ab.zi), Math.round(ab.zi), 'PEITORIL', '#0891b2', CT.cotas, (n) => { if (n >= 0 && n < pe - 50) { antes(); po.peit = n; if (n + (po.alt == null ? 1200 : po.alt) > pe) po.alt = pe - n; guardar(); desenharCortes(); } }, 'Peitoril da janela (mm)');
         cotaV(d, x, Y(z0 + ab.zi), Y(z0 + ab.zf), Math.round(ab.zf - ab.zi), 'JANELA', '#0891b2', CT.cotas, (n) => { if (n >= 50) { antes(); po.alt = Math.min(n, pe - ab.zi); guardar(); desenharCortes(); } }, 'Altura da janela (vão vertical, mm)');

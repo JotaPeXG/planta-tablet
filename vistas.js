@@ -995,7 +995,7 @@ function casco(pts) {
   return lo.slice(0, -1).concat(hi.slice(0, -1));
 }
 function fatias(pv, eixo, c) {
-  const UV = uvDe(eixo), pe = S.pe, ph = Math.min(PH(), pe), R = { cut: [], atras: [], vaosAtras: [], vaosCorte: [], mods: [], modsAtras: [], pedra: [], pedraAtras: [], cotasB: [], cotasAlt: [] };
+  const UV = uvDe(eixo), pe = S.pe, ph = Math.min(PH(), pe), R = { cut: [], atras: [], vaosAtras: [], vaosCorte: [], pontosAtras: [], pontosCorte: [], mods: [], modsAtras: [], pedra: [], pedraAtras: [], cotasB: [], cotasAlt: [] };
   pv.chains.forEach(ch => G.chainPolys(ch).forEach(pg => {
     const iv = interv(pg.pts, c, UV), cor = ch.tipo === 'DIVISORIA' ? 'div' : 'alv';
     if (!iv) {
@@ -1019,7 +1019,14 @@ function fatias(pv, eixo, c) {
     const pr = key.split(':'), ch = pv.chains.find(x => x.id === +pr[0]); if (!ch || +pr[1] >= G.nseg(ch) || G.len(G.segA(ch, +pr[1]), G.segB(ch, +pr[1])) < 1) return;
     const F = G.segFrame(ch, +pr[1], (pv.vistas[key] || {}).inv);
     (pv.vistas[key].itens || []).forEach(it => {
-      if (it.tipo === 'PTO') return; const pg = G.itemPoly(F, it), iv = interv(pg, c, UV);
+      if (it.tipo === 'PTO') {   // v1.59: pontos no corte. Cortado pela linha = perfil da placa; na parede do fundo virada para quem olha = desenho de frente
+        const rec = recuoPonto(F, it, pv), pr = profPonto(it.sub), pc = [G.paraMundo(F, it.x, rec), G.paraMundo(F, it.x + it.w, rec), G.paraMundo(F, it.x + it.w, rec + pr), G.paraMundo(F, it.x, rec + pr)], ivp = interv(pc, c, UV);
+        if (ivp) { R.pontosCorte.push({ u0: ivp[0], u1: ivp[1], z0: it.z, z1: it.z + it.h, cod: it.sub }); return; }
+        const rv = UV([F.rx, F.ry]), cen = UV(G.paraMundo(F, it.x + it.w / 2, rec));
+        if (rv[1] < -0.3 && cen[1] > c) R.pontosAtras.push({ u: cen[0], z: it.z + it.h / 2, cod: it.sub, dist: cen[1] });
+        return;
+      }
+      const pg = G.itemPoly(F, it), iv = interv(pg, c, UV);
       if (it.tipo === 'BANCADA') {   // pedra peça por peça: cortada = seção com hachura; atrás do plano = vista (contorno real); na frente do plano = não aparece
         const lv = ladosLivres(pv.vistas[key], F, it), top = it.z + it.h, W = (x, y, z) => { const m = G.paraMundo(F, it.x + x, -y); return [m[0], m[1], top + z]; };
         let corta = false, ve = false;
@@ -1115,6 +1122,7 @@ function desenharCortes() {
       d.fillStyle = a.jan ? 'rgba(8,145,178,.12)' : 'rgba(37,99,235,.08)'; d.fillRect(x, y, w, h); d.save(); d.setLineDash([6, 4]); d.strokeStyle = cor; d.lineWidth = 1.5; d.strokeRect(x, y, w, h); d.restore();
       d.fillStyle = cor; d.font = '11px system-ui'; d.textAlign = 'center'; d.textBaseline = 'alphabetic'; d.fillText((a.jan ? 'JANELA ' : 'PORTA ') + Math.round(a.larg) + ' × ' + Math.round(a.z1 - a.z0) + (a.jan ? ' · peitoril ' + Math.round(a.z0) : ''), x + w / 2, y + 14);
     });
+    r.pontosAtras.sort((a, b) => b.dist - a.dist).forEach(a => desenharPonto(d, a.cod, X(a.u), Y(z0 + a.z), s));   // pontos da parede do fundo, de frente (os módulos na frente cobrem)
     r.modsAtras.forEach(a => { d.fillStyle = '#ffedd5'; d.fillRect(X(a.u0), Y(z0 + a.z1), (a.u1 - a.u0) * s, (a.z1 - a.z0) * s); d.strokeStyle = '#fdba74'; d.strokeRect(X(a.u0), Y(z0 + a.z1), (a.u1 - a.u0) * s, (a.z1 - a.z0) * s); });
     r.pedraAtras.sort((a, b) => b.dist - a.dist).forEach(a => {
       d.beginPath(); a.poly.forEach((p, i) => i ? d.lineTo(X(p[0]), Y(z0 + p[1])) : d.moveTo(X(p[0]), Y(z0 + p[1]))); d.closePath();
@@ -1122,6 +1130,7 @@ function desenharCortes() {
       d.strokeStyle = a.br || a.aco ? '#6b7280' : '#9ca3af'; d.lineWidth = 1; d.stroke();
     });
     r.cut.forEach(a => { d.fillStyle = a.k === 'div' ? '#60a5fa' : (a.k === 'pil' ? '#374151' : '#4b5563'); d.fillRect(X(a.u0), Y(z0 + a.z1), Math.max(1.5, (a.u1 - a.u0) * s), (a.z1 - a.z0) * s); });
+    r.pontosCorte.forEach(a => { const x = X(a.u0), w = Math.max(3, (a.u1 - a.u0) * s); d.fillStyle = ehPlaca(a.cod) ? '#f4f4f6' : pontoCor(a.cod); d.fillRect(x, Y(z0 + a.z1), w, (a.z1 - a.z0) * s); d.strokeStyle = '#374151'; d.lineWidth = 1; d.strokeRect(x, Y(z0 + a.z1), w, (a.z1 - a.z0) * s); });   // placa cortada: perfil
     r.mods.forEach(a => { d.fillStyle = a.t === 'BANCADA' ? '#d6d3d1' : '#fdba74'; d.fillRect(X(a.u0), Y(z0 + a.z1), (a.u1 - a.u0) * s, Math.max(2, (a.z1 - a.z0) * s)); d.fillStyle = pat; d.fillRect(X(a.u0), Y(z0 + a.z1), (a.u1 - a.u0) * s, Math.max(2, (a.z1 - a.z0) * s)); d.strokeStyle = '#9a3412'; d.lineWidth = 1.5; d.strokeRect(X(a.u0), Y(z0 + a.z1), (a.u1 - a.u0) * s, Math.max(2, (a.z1 - a.z0) * s)); });
     r.pedra.forEach(a => {
       d.beginPath(); a.poly.forEach((p, i) => i ? d.lineTo(X(p[0]), Y(z0 + p[1])) : d.moveTo(X(p[0]), Y(z0 + p[1]))); d.closePath();
@@ -1374,6 +1383,11 @@ function desCorteParede(A, F, ch) {
   c.fillStyle = '#fff'; c.fillRect(x0 + F.esp * s, Y(pe), D * s, pe * s);
   // os que ficam à direita do corte e não foram cortados aparecem leves
   v.itens.forEach(it => { if (it.tipo === 'PTO' || (it.x <= xc && xc <= it.x + it.w) || it.x + it.w < xc) return; c.fillStyle = '#ffedd5'; c.fillRect(X(0), Y(it.z + it.h), it.p * s, Math.max(2, it.h * s)); c.strokeStyle = '#fdba74'; c.lineWidth = 1; c.strokeRect(X(0), Y(it.z + it.h), it.p * s, Math.max(2, it.h * s)); });
+  v.itens.forEach(it => {   // v1.59: pontos vistos de lado (os que ficam no corte ou à direita dele): perfil da placa saindo da parede, com a letra
+    if (it.tipo !== 'PTO' || it.x + it.w < xc) return; const rec = recuoPonto(F, it), pr = profPonto(it.sub), x = X(rec), w = Math.max(4, pr * s), y = Y(it.z + it.h), h = Math.max(4, it.h * s), cort = it.x <= xc;
+    c.fillStyle = ehPlaca(it.sub) ? '#e5e7eb' : pontoCor(it.sub); c.fillRect(x, y, w, h); c.strokeStyle = it.id === VE.sel ? '#2563eb' : (cort ? '#111827' : '#6b7280'); c.lineWidth = it.id === VE.sel ? 2.4 : 1; c.strokeRect(x, y, w, h);
+    c.fillStyle = '#374151'; c.font = '10px system-ui'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(pontoLetra(it.sub), x + w + 3, y + h / 2);
+  });
   c.fillStyle = '#4b5563'; c.fillRect(x0, Y(pe), F.esp * s, pe * s);   // parede cortada
   G.obstVista(pav(), F).filter(o => o[0] <= xc && xc <= o[1]).forEach(o => { c.fillStyle = '#4b5563'; c.fillRect(X(0), Y(pe), o[2] * s, pe * s); });   // pilar cortado
   c.fillStyle = patG; c.fillRect(x0 - 30, yP, (F.esp + D) * s + 60, LAJE() * s + 6); linha(c, x0 - 30, yP, x0 + (F.esp + D) * s + 30, yP, '#374151', 1.5);

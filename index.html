@@ -21,7 +21,9 @@
   #cfgVer { font-size:13px; color:#374151; } #cfgSt { font-size:14px; font-weight:700; }
   .top button.on { background:var(--acc); }
   .top button.pri { background:var(--ok); }
-  .top button.tab { background:#1e3a8a; } .top button.tab.on { background:var(--acc2); color:#111827; } .top button.tab2 { background:#0f766e; }
+  /* v1.64: paleta do usuário na ordem Novo, Planta, Cortes, Vista de parede, Prévia 3D (do escuro ao claro); a tela aberta ganha um anel branco */
+  .top button.c1 { background:#3e5f8a; } .top button.c2 { background:#5783bc; } .top button.c3 { background:#6a9cde; } .top button.c4 { background:#a0c5f7; color:#3e5f8a; } .top button.c5 { background:#cadffb; color:#3e5f8a; }
+  .top button.tab.on, .top button.tab2.on { box-shadow:0 0 0 3px #fff; }
   .top .sep { width:1px; align-self:stretch; background:#4b5563; margin:0 4px; }
   .top select { padding:0 8px; }
   .bot .spin { position:relative; display:flex; }
@@ -66,11 +68,11 @@
 <body>
 <div id="app">
   <div class="top">
-    <button id="novo" style="background:#b91c1c">Novo</button>
-    <button data-tela="planta" class="on tab">Planta</button>
-    <button data-tela="previa" class="tab">Prévia 3D</button>
-    <button data-tela="cortes" class="tab">Cortes</button>
-    <button id="vistaParede" class="tab2">Vista de parede</button>
+    <button id="novo" class="c1">Novo</button>
+    <button data-tela="planta" class="on tab c2">Planta</button>
+    <button data-tela="cortes" class="tab c3">Cortes</button>
+    <button id="vistaParede" class="tab2 c4">Vista de parede</button>
+    <button data-tela="previa" class="tab c5">Prévia 3D</button>
     <span class="sep"></span>
     <button data-modo="mover" class="on pl">Mover</button>
     <button data-modo="parede" class="pl">Parede</button>
@@ -113,15 +115,15 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=63"></script>
-<script src="three.min.js?v=63"></script>
-<script src="calc.js?v=63"></script>
-<script src="vistas.js?v=63"></script>
-<script src="drive.js?v=63"></script>
+<script src="geom.js?v=64"></script>
+<script src="three.min.js?v=64"></script>
+<script src="calc.js?v=64"></script>
+<script src="vistas.js?v=64"></script>
+<script src="drive.js?v=64"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.63 · calculadora com a paleta azul · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.64 · botões Novo, Planta, Cortes, Vista de parede, Prévia 3D na paleta azul · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -147,7 +149,7 @@ function setTela(t) {
   fecharCota(); tela = t;
   $('#wrap').style.display = $('#bar').style.display = t === 'planta' ? '' : 'none';
   document.querySelectorAll('.pl').forEach(e => { e.style.display = t === 'planta' ? '' : 'none'; });
-  document.querySelectorAll('[data-tela]').forEach(b => b.classList.toggle('on', b.dataset.tela === t));
+  document.querySelectorAll('[data-tela]').forEach(b => b.classList.toggle('on', b.dataset.tela === t)); $('#vistaParede').classList.toggle('on', t === 'vista');
   if (t === 'planta') { dim(); renderBar(); redesenhar(); }
   Vistas.mostrar(t);
 }

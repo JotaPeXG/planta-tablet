@@ -154,11 +154,12 @@ function Cena(cv) {
   cv.addEventListener('contextmenu', (e) => e.preventDefault());
   cv.addEventListener('pointerdown', (e) => {
     try { cv.setPointerCapture(e.pointerId); } catch (_) {}
-    me.ptrs.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+    me.ptrs.set(e.pointerId, { x: e.offsetX, y: e.offsetY }); me.toque = me.ptrs.size === 1 ? { x: e.offsetX, y: e.offsetY, mov: 0 } : null;
     if (me.ptrs.size === 2) { const [a, b] = [...me.ptrs.values()]; me.pin = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, dist: me.dist, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; }
   });
   cv.addEventListener('pointermove', (e) => {
     const p = me.ptrs.get(e.pointerId); if (!p) return; const dx = e.offsetX - p.x, dy = e.offsetY - p.y; p.x = e.offsetX; p.y = e.offsetY;
+    if (me.toque) { me.toque.mov = Math.max(me.toque.mov, Math.hypot(e.offsetX - me.toque.x, e.offsetY - me.toque.y)); if (me.toque.mov < 6) return; }   // toque parado não gira a cena
     if (me.ptrs.size >= 2 && me.pin) {
       const [a, b] = [...me.ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
       me.dist = Math.max(300, Math.min(200000, me.pin.dist * me.pin.d / (d || 1))); me.pan(mx - me.pin.mx, my - me.pin.my); me.pin.mx = mx; me.pin.my = my;
@@ -166,7 +167,11 @@ function Cena(cv) {
     else { me.yaw -= dx * 0.008; me.pitch = Math.max(0.03, Math.min(1.553, me.pitch + dy * 0.006)); }
     me.pedir();
   });
-  const fim = (e) => { me.ptrs.delete(e.pointerId); if (me.ptrs.size < 2) me.pin = null; me.pedir(); };
+  const fim = (e) => {
+    const t = me.toque; me.ptrs.delete(e.pointerId); if (me.ptrs.size < 2) me.pin = null;
+    if (t && e.type === 'pointerup' && me.ptrs.size === 0 && t.mov < 6 && me.aoTocar) { let m = null; me.rot.forEach(rt => { if (rt._s) { const d = Math.hypot(rt._s[0] - t.x, rt._s[1] - t.y); if (d < 18 && (!m || d < m.d)) m = { rt: rt, d: d }; } }); if (m) me.aoTocar(m.rt); }
+    me.toque = null; me.pedir();
+  };
   cv.addEventListener('pointerup', fim); cv.addEventListener('pointercancel', fim);
   cv.addEventListener('wheel', (e) => { e.preventDefault(); me.dist = Math.max(300, Math.min(200000, me.dist * (e.deltaY < 0 ? 0.87 : 1.15))); me.pedir(); }, { passive: false });
   cv.addEventListener('dblclick', () => me.ajustar());
@@ -196,6 +201,7 @@ Cena.prototype.vista = function (n) {
 };
 Cena.prototype.pedir = function () { const me = this; if (me.sujo) return; me.sujo = true; requestAnimationFrame(() => { me.sujo = false; me.desenhar(); }); };
 Cena.prototype.desenharSoft = function () {
+  this.rot.forEach(rt => { rt._s = null; });
   const cv = this.cv, r = cv.getBoundingClientRect(), cw = r.width, chh = r.height; if (cw < 4 || chh < 4) return;
   const rs = this.ptrs.size > 0 ? 1 : Math.min(window.devicePixelRatio || 1, 1.5), W = Math.max(2, Math.round(cw * rs)), H = Math.max(2, Math.round(chh * rs));
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; this.img = null; }
@@ -224,7 +230,7 @@ Cena.prototype.desenharSoft = function () {
     const v = sub(rt.p, cam.eye), z = dot(v, cam.f); if (z < NEAR) return;
     const sx = cam.cx + cam.fl * dot(v, cam.r) / z, sy = cam.cy - cam.fl * dot(v, cam.u) / z, ix = Math.floor(sx * rs), iy = Math.floor(sy * rs);
     if (ix < 0 || iy < 0 || ix >= W || iy >= H) return; if (1 / z < zb[iy * W + ix] * 0.985) return;   // escondido atrás de uma parede
-    c.beginPath(); c.arc(sx, sy, 11, 0, 7); c.fillStyle = '#2563eb'; c.fill(); c.lineWidth = 2; c.strokeStyle = '#fff'; c.stroke();
+    rt._s = [sx, sy]; c.beginPath(); c.arc(sx, sy, 11, 0, 7); c.fillStyle = rt.on ? '#d97706' : '#2563eb'; c.fill(); c.lineWidth = 2; c.strokeStyle = '#fff'; c.stroke();
     c.fillStyle = '#fff'; c.font = '600 12px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(rt.t, sx, sy + 1);
   });
 };
@@ -342,6 +348,7 @@ Cena.prototype.montarGL = function () {
   this._cena3 = sc; this._malha = mesh; this._malhas = malhas; this._geo = true; this._cam3 = this._cam3 || new th.PerspectiveCamera(45.24, 1, 10, 1e6);
 };
 Cena.prototype.desenharGL = function (gl) {
+  this.rot.forEach(rt => { rt._s = null; });
   const th = THREE, cv = this.cv, r = cv.getBoundingClientRect(), cw = r.width, chh = r.height; if (cw < 4 || chh < 4) return true;
   const rs = this.ptrs.size > 0 ? 1 : Math.min(window.devicePixelRatio || 1, 1.5), W = Math.max(2, Math.round(cw * rs)), H = Math.max(2, Math.round(chh * rs));
   if (!this._geo) this.montarGL();
@@ -356,7 +363,7 @@ Cena.prototype.desenharGL = function (gl) {
     const p = new th.Vector3(rt.p[0], rt.p[1], rt.p[2]), d = p.clone().sub(eye), dist = d.length(); if (dist < 60) return;
     const q = p.clone().project(pc); if (q.z > 1 || q.z < -1) return; const sx = (q.x + 1) / 2 * cw, sy = (1 - q.y) / 2 * chh; if (sx < 0 || sy < 0 || sx > cw || sy > chh) return;
     rc.set(eye, d.clone().normalize()); rc.near = 0; rc.far = dist - 40; if (rc.intersectObjects(this._malhas, false).length) return;   // escondido atrás de uma parede
-    c.beginPath(); c.arc(sx, sy, 11, 0, 7); c.fillStyle = '#2563eb'; c.fill(); c.lineWidth = 2; c.strokeStyle = '#fff'; c.stroke();
+    rt._s = [sx, sy]; c.beginPath(); c.arc(sx, sy, 11, 0, 7); c.fillStyle = rt.on ? '#d97706' : '#2563eb'; c.fill(); c.lineWidth = 2; c.strokeStyle = '#fff'; c.stroke();
     c.fillStyle = '#fff'; c.font = '600 12px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(rt.t, sx, sy + 1);
   });
   return true;
@@ -405,7 +412,7 @@ function construirPlanta(o) {
     const pv = S.pavs[pi], z0 = pavZ(pi), laje = LAJE(), hw = S.pe, xs = [], ys = [];
     pv.chains.forEach(ch => G.chainPolys(ch).forEach(pg => {
       const hp = Math.min(S.pe, (pv.baixas && pv.baixas[ch.id + ':' + pg.k]) || S.pe), php = Math.min(PH(), hp);
-      if (o.rotParedes) { const a = G.segA(ch, pg.k), b = G.segB(ch, pg.k); rots.push({ p: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z0 + hp + 120], t: 'P' + (++cont.w) }); }
+      if (o.rotParedes) { const a = G.segA(ch, pg.k), b = G.segB(ch, pg.k), sk = pi + '|' + ch.id + ':' + pg.k; rots.push({ p: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z0 + hp + 120], t: 'P' + (++cont.w), sel: sk, on: !!(o.sel && o.sel.has(sk)) }); }   // botão da parede: tocar marca/desmarca
       pg.pts.forEach(p => { xs.push(p[0]); ys.push(p[1]); });
       paredePecas(lista, pg.pts, abertDe(pv, ch, G.segFrame(ch, pg.k), pg.k, hp), z0, hp, o.sel && o.sel.has(pi + '|' + ch.id + ':' + pg.k) ? '#fbbf24' : (ch.tipo === 'DIVISORIA' ? COR_DIV : COR_ALV));
     }));
@@ -684,6 +691,11 @@ function montarPrevia(el) {
     + '<div class="cvbox"><canvas id="p3C"></canvas><div id="p3PB" style="display:none;position:absolute;left:8px;top:8px;max-height:calc(100% - 16px);overflow:auto;background:#fff;border:1px solid #d1d5db;border-radius:8px;padding:8px 10px;box-shadow:0 4px 14px #0003;z-index:6;min-width:260px"></div></div>'
     + '<div class="leg"><span><i style="background:#e5e7eb;border:1px solid #9ca3af"></i>Alvenaria</span><span><i style="background:#bfdbfe"></i>Divisória</span><span><i style="background:#d1d5db"></i>Laje / piso</span><span><i style="background:#fb923c"></i>Módulo</span><span><i style="background:#d6d3d1;border:1px solid #78716c"></i>Bancada</span></div>';
   P3.cena = new Cena(q('#p3C', el));
+  P3.cena.aoTocar = (rt) => {   // botão P1, P2...: marca/desmarca a parede (como na lista) e ela fica selecionada na planta (o botão Vista de parede abre ela)
+    if (!rt.sel) return; const k = rt.sel, i = k.indexOf('|'), pi = +k.slice(0, i), pr = k.slice(i + 1).split(':');
+    if (P3.selB.has(k)) P3.selB.delete(k); else { P3.selB.add(k); if (pi === S.pav) sel = { kind: 'chain', id: +pr[0], seg: +pr[1] }; }
+    montarCenaPrevia(false);
+  };
   el.addEventListener('click', (e) => { const v = e.target.dataset && e.target.dataset.v; if (v) P3.cena.vista(v); });
   const ch = () => { P3.modulos = q('#p3M').checked; P3.numeros = q('#p3N').checked; montarCenaPrevia(false); };
   ['#p3M', '#p3N'].forEach(s => q(s, el).addEventListener('change', ch));

@@ -113,15 +113,15 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=44"></script>
-<script src="three.min.js?v=44"></script>
-<script src="calc.js?v=44"></script>
-<script src="vistas.js?v=44"></script>
-<script src="drive.js?v=44"></script>
+<script src="geom.js?v=45"></script>
+<script src="three.min.js?v=45"></script>
+<script src="calc.js?v=45"></script>
+<script src="vistas.js?v=45"></script>
+<script src="drive.js?v=45"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.44 · corte: bancada cresce para o lado livre, cota de altura, janela da parede do fundo · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.45 · 3D: tocar no P1, P2 marca a parede; setas dos cantos na direção da parede · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -252,7 +252,7 @@ function desenhar() {
   }
   if (hoverPorta) { poli(hoverPorta.pg, 'rgba(245,158,11,.5)', '#f59e0b'); }
   // alças da seleção
-  if (sel && sel.kind === 'chain') { const ch = chainById(sel.id); if (ch) ch.pts.forEach((p, i) => setas(ctx, w2s(p), angTela(eixoCanto(ch, i)), corAlca(i))); }   // cantos: setas, uma cor por canto
+  if (sel && sel.kind === 'chain') { const ch = chainById(sel.id); if (ch) ch.pts.forEach((p, i) => setas(ctx, w2s(p), angTela(eixoCanto(ch, i, sel.seg || 0)), corAlca(i))); }   // cantos: setas, uma cor por canto
   if (sel && sel.kind === 'pilar' && modo === 'mover') { const p = pav().pilares.find(z => z.id === sel.id); if (p) pilarLados(p).forEach(l => setas(ctx, w2s(l.mid), angTela(l.dir), corAlca(COR_LADO[l.k]))); }   // alças: arraste uma lateral para mudar o tamanho
   if (sel && sel.kind === 'porta' && (modo === 'mover' || modo === 'porta' || modo === 'janela')) { const po = pav().portas.find(z => z.id === sel.id); if (po) alcasPorta(po).forEach(h => setas(ctx, w2s(h.p), angTela(h.dir), corAlca(h.sg < 0 ? 0 : 1))); }   // vão: só a largura
 }
@@ -294,18 +294,11 @@ const angTela = (d) => Math.atan2(-d[1], d[0]);
 // cada seta com uma cor (canto de parede i, lados do pilar, pontas do vão); os botões da calculadora usam a cor da seta que eles mexem (sem o azul dos botões)
 const CORES_ALCA = ['#f59e0b', '#16a34a', '#9333ea', '#dc2626', '#0891b2', '#db2777', '#92400e', '#65a30d'], corAlca = (i) => CORES_ALCA[((i % CORES_ALCA.length) + CORES_ALCA.length) % CORES_ALCA.length];
 const COR_LADO = { xn: 0, xp: 1, yn: 2, yp: 3 };   // pilar: lado do início / fim da largura e da profundidade
-function eixoCanto(ch, i) {   // seta do canto na diagonal (bissetriz); ponta de parede aberta ou canto reto = ao longo da parede
-  const n = ch.pts.length, v = ch.pts[i], un = (p) => { const L = Math.hypot(p[0] - v[0], p[1] - v[1]) || 1; return [(p[0] - v[0]) / L, (p[1] - v[1]) / L]; };
-  const a = (ch.closed || i > 0) && n > 1 ? un(ch.pts[(i - 1 + n) % n]) : null, b = (ch.closed || i < n - 1) && n > 1 ? un(ch.pts[(i + 1) % n]) : null;
-  if (a && b) { const s2 = [a[0] + b[0], a[1] + b[1]], L = Math.hypot(s2[0], s2[1]); return L > 0.1 ? [s2[0] / L, s2[1] / L] : b; }
-  return a || b || [1, 0];
-}   // direção do mundo -> ângulo na tela (o y da tela é para baixo)
-// texto ao longo da parede (sempre de pé para leitura), com fundo branco; toque = borda azul clara
-function rotuloAng(s, txt, ang, cor, toque) {
-  if (ang >= Math.PI / 2 - 1e-6) ang -= Math.PI; else if (ang < -Math.PI / 2 - 1e-6) ang += Math.PI;
-  ctx.save(); ctx.translate(s[0], s[1]); ctx.rotate(ang); ctx.font = '11px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  const wd = ctx.measureText(txt).width + 10; ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.fillRect(-wd / 2, -8, wd, 16); if (toque) { ctx.strokeStyle = '#93c5fd'; ctx.lineWidth = 1; ctx.strokeRect(-wd / 2, -8, wd, 16); }
-  ctx.fillStyle = cor; ctx.fillText(txt, 0, 0.5); ctx.restore();
+function eixoCanto(ch, i, kSel) {   // seta do canto na direção da parede selecionada: os 2 cantos dela ao longo dela; os outros ao longo da parede vizinha mais parecida com ela
+  const n = ch.pts.length, m = G.nseg(ch), dirSeg = (k) => { const a = G.segA(ch, k), b = G.segB(ch, k), L = G.len(a, b) || 1; return [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; };
+  const ks = kSel >= 0 && kSel < m ? kSel : 0, ds = dirSeg(ks); if (i === ks || i === (ks + 1) % n) return ds;
+  const viz = [(i - 1 + n) % n, i].filter(k => k >= 0 && k < m && (ch.closed || (k !== n - 1)) && G.len(G.segA(ch, k), G.segB(ch, k)) > 1).map(dirSeg);
+  if (!viz.length) return ds; return viz.reduce((a, b) => Math.abs(b[0] * ds[0] + b[1] * ds[1]) > Math.abs(a[0] * ds[0] + a[1] * ds[1]) ? b : a);
 }
 // cota com linha e risquinhos nas pontas (o modelo é a cota do vão); o número no meio, ou do lado de fora quando a cota é curta; alvo = o que o toque abre
 function cotaLinha(Aw, Bw, val, cor, alvo) {

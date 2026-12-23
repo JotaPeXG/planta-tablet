@@ -28,6 +28,14 @@ css.textContent = `
 .divisor { flex:0 0 18px; background:#f3f4f6; border-left:1px solid #d1d5db; border-right:1px solid #d1d5db; cursor:col-resize; touch-action:none; display:flex; align-items:center; justify-content:center; user-select:none; -webkit-user-select:none; }
 .divisor span { width:5px; height:54px; border-radius:3px; background:#9ca3af; }
 .divisor.on { background:#dbeafe; } .divisor.on span { background:#2563eb; }
+.ptoFundo { position:fixed; inset:0; background:rgba(15,23,42,.45); z-index:2147482500; display:flex; align-items:center; justify-content:center; }
+.ptoDlg { background:#fff; border-radius:14px; padding:14px; width:min(560px,94vw); max-height:94vh; display:flex; flex-direction:column; gap:10px; box-shadow:0 12px 40px rgba(0,0,0,.4); }
+.ptoTit { font-weight:700; font-size:16px; color:#111827; }
+.ptoGrupos { overflow:auto; max-height:52vh; }
+.ptoGrupos h4 { margin:8px 0 6px; font-size:12px; letter-spacing:.04em; color:#374151; }
+.ptoGr { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.tela .ptoGr button { text-align:left; height:40px; }
+.ptoPe { display:flex; justify-content:flex-end; gap:8px; }
 .vpR { width:340px; overflow:auto; touch-action:pan-y; background:#fff; border-left:1px solid #d1d5db; padding:8px 10px; display:flex; flex-direction:column; gap:6px; }
 .vpAlca { flex:none; width:14px; margin:0 -7px; z-index:5; cursor:col-resize; touch-action:none; position:relative; }
 .vpAlca::after { content:''; position:absolute; left:5px; top:calc(50% - 24px); width:4px; height:48px; border-radius:2px; background:#94a3b8; }
@@ -395,7 +403,7 @@ function abertDe(pv, ch, F, k, hw) {
   return pv.portas.filter(po => po.chain === ch.id && po.seg === k).map(po => { const ab = G.abertura(po, hw, PH()); return { s0: Math.max(0, (po.t - po.larg / 2) / Lp), s1: Math.min(1, (po.t + po.larg / 2) / Lp), zi: ab.zi, zf: ab.zf }; }).sort((a, b) => a.s0 - b.s0);
 }
 function corItem(it) {
-  if (it.tipo === 'PTO') { const t = PONTOS.find(x => x[0] === it.sub); return t ? t[3] : '#eab308'; }
+  if (it.tipo === 'PTO') return pontoCor(it.sub);
   return it.tipo === 'BANCADA' ? '#d6d3d1' : (it.tipo === 'SUP' ? '#fdba74' : '#fb923c');
 }
 function itensDe(pv, z0, lista, rots, cont, so) {
@@ -405,7 +413,7 @@ function itensDe(pv, z0, lista, rots, cont, so) {
     const F = G.segFrame(ch, +pr[1], (pv.vistas[key] || {}).inv);
     (pv.vistas[key].itens || []).forEach((it, ix) => {
       const pg = G.itemPoly(F, it), c8 = prisma(pg, z0 + it.z, z0 + it.z + it.h); let zt = z0 + it.z + it.h;
-      if (it.tipo === 'BANCADA') zt = bancada3D(lista, F, it, z0, pv.vistas[key], G.obstVista(pv, F)); else addBox(lista, c8, corItem(it), { max: 300 });
+      if (it.tipo === 'BANCADA') zt = bancada3D(lista, F, it, z0, pv.vistas[key], G.obstVista(pv, F)); else if (it.tipo === 'PTO') ponto3D(lista, F, it, z0, recuoPonto(F, it, pv)); else addBox(lista, c8, corItem(it), { max: 300 });
       if (rots && (so || it.tipo !== 'PTO')) { const cc = avg(c8); rots.push({ p: [cc[0], cc[1], zt + 70], t: String(so ? ix + 1 : ++cont.n) }); }
     });
   });
@@ -739,13 +747,142 @@ const TIPOS = {
   BANCADA: { nome: 'Bancada', h: 20, p: 600, z: 850, w: 1800, np: 0, cor: '#d6d3d1', brd: '#57534e' },
   PTO: { nome: 'Ponto', h: 60, p: 40, z: 1100, w: 60, np: 0, cor: '#eab308', brd: '#92400e' }
 };
-const PONTOS = [['TOMADA', 'Tomada baixa', 300, '#eab308'], ['TOMADA_BANCADA', 'Tomada de bancada', 1100, '#eab308'], ['INTERRUPTOR', 'Interruptor', 1100, '#a16207'],
-  ['AGUA_FRIA', 'Água fria', 1100, '#0ea5e9'], ['AGUA_QUENTE', 'Água quente', 1100, '#ef4444'], ['ESGOTO', 'Esgoto', 500, '#6b7280'], ['GAS', 'Gás', 600, '#16a34a']];
+// ============================================================ pontos elétricos / hidráulicos (v1.56: iguais aos da Vista de parede do suplemento, VistaGeo.Pontos 2.157-2.162)
+// código, rótulo, grupo (E elétrico / H hidráulico / G gás e outros), altura padrão do CENTRO (mm), cor, letra.
+// No item: x / z = canto de baixo à esquerda da placa (como os outros itens), w / h = tamanho da placa; as cotas e o formulário usam o CENTRO, como no suplemento.
+const PONTOS = [
+  ['TOMADA_BAIXA', 'Tomada baixa', 'E', 300, '#c8cad0', 'T'], ['TOMADA_MEDIA', 'Tomada média (bancada)', 'E', 1100, '#c8cad0', 'T'], ['TOMADA_ALTA', 'Tomada alta', 'E', 2100, '#c8cad0', 'T'],
+  ['TOMADA_220', 'Tomada 220 V', 'E', 600, '#aaacb4', '2'], ['TOMADA_DUPLA', 'Tomada dupla', 'E', 300, '#c8cad0', 'T'], ['TOMADA_TRIPLA', 'Tomada tripla', 'E', 300, '#c8cad0', 'T'],
+  ['INTERRUPTOR', 'Interruptor simples', 'E', 1200, '#d6d8de', 'I'], ['INT_TOMADA', 'Interruptor simples + tomada', 'E', 1100, '#d6d8de', 'I'],
+  ['INT_DUPLO_TOMADA', 'Interruptor duplo + tomada (2 fileiras)', 'E', 1100, '#d6d8de', 'I'], ['INT_TRIPLO', 'Interruptor triplo (2 fileiras)', 'E', 1200, '#d6d8de', 'I'],
+  ['QUADRO_ELETRICO', 'Quadro elétrico', 'E', 1500, '#9698a0', 'QD'], ['PONTO_LUZ', 'Ponto de luz', 'E', 2400, '#e4e6ea', 'L'],
+  ['AGUA_FRIA', 'Água fria', 'H', 550, '#2e7ede', 'F'], ['AGUA_QUENTE', 'Água quente', 'H', 550, '#de4034', 'Q'], ['ESGOTO', 'Esgoto', 'H', 500, '#805c3e', 'E'],
+  ['GAS', 'Gás', 'G', 500, '#f0841e', 'G'], ['REDE_TV', 'Rede / TV', 'G', 1200, '#8656be', 'R'], ['AR_COND', 'Ar-condicionado', 'G', 2300, '#28a070', 'A']];
+const ponto = (cod) => PONTOS.find(p => p[0] === cod) || PONTOS[0];
+const pontoNome = (cod) => ponto(cod)[1], pontoGrupo = (cod) => ponto(cod)[2], pontoCor = (cod) => ponto(cod)[4], pontoLetra = (cod) => ponto(cod)[5];
+// placa 4x2 (80 x 120) com 1 fileira de módulos ou 4x4 (132 x 124) com 2; T = tomada, K = tecla, B = cego (empilham de cima para baixo)
+function layoutPonto(cod) {
+  switch (cod) {
+    case 'TOMADA_BAIXA': case 'TOMADA_MEDIA': case 'TOMADA_ALTA': case 'TOMADA_220': return ['T'];
+    case 'TOMADA_DUPLA': return ['TT']; case 'TOMADA_TRIPLA': return ['TTT'];
+    case 'INTERRUPTOR': return ['K']; case 'INT_TOMADA': return ['TBK'];
+    case 'INT_DUPLO_TOMADA': return ['TKK', 'TKK']; case 'INT_TRIPLO': return ['KKK', 'KKK'];
+    default: return null;
+  }
+}
+const ehPlaca = (cod) => layoutPonto(cod) !== null || cod === 'QUADRO_ELETRICO';
+function tamPonto(cod) {
+  if (cod === 'QUADRO_ELETRICO') return [379, 355];
+  const l = layoutPonto(cod); if (l) return l.length > 1 ? [132, 124] : [80, 120];
+  return pontoGrupo(cod) === 'E' ? [80, 80] : [50, 50];
+}
+const profPonto = (cod) => cod === 'QUADRO_ELETRICO' ? 99 : layoutPonto(cod) ? 13.5 : (tamPonto(cod)[0] > 60 ? 12 : 30);
+const temModulo = (cod, m) => (layoutPonto(cod) || []).some(x => x.indexOf(m) >= 0);
+const teclasPonto = (cod) => (layoutPonto(cod) || []).reduce((n, x) => n + x.split('').filter(ch => ch === 'K').length, 0);
+// peças do ponto: contorno (x, y em mm, origem no centro da placa), de z0 a z1 contados da parede para a sala (cópia da PecasPonto do suplemento)
+function pecasPonto(cod) {
+  const r = [], t = tamPonto(cod), R = (a, b, c, d) => [[a, b], [c, b], [c, d], [a, d]];
+  if (cod === 'QUADRO_ELETRICO') { r.push({ nome: 'CAIXA', cor: '#bec0c6', z0: 0, z1: 90, pol: R(-t[0] / 2, -t[1] / 2, t[0] / 2, t[1] / 2) }); r.push({ nome: 'TAMPA', cor: '#e2e4e8', z0: 90, z1: 99, pol: R(-t[0] / 2 + 14, -t[1] / 2 + 14, t[0] / 2 - 14, t[1] / 2 - 14) }); return r; }
+  const l = layoutPonto(cod);
+  if (!l) { const h = t[0] / 2; r.push({ nome: 'PONTO', cor: pontoCor(cod), z0: 0, z1: t[0] > 60 ? 12 : 30, pol: R(-h, -h, h, h) }); return r; }
+  const RR = (x0, y0, x1, y1, rr) => { const q = []; [[x1 - rr, y1 - rr, 0], [x0 + rr, y1 - rr, 90], [x0 + rr, y0 + rr, 180], [x1 - rr, y0 + rr, 270]].forEach(c => { for (let k = 0; k <= 5; k++) { const an = (c[2] + k * 18) * Math.PI / 180; q.push([c[0] + rr * Math.cos(an), c[1] + rr * Math.sin(an)]); } }); return q; };
+  const Circ = (cx, cy, rad, n) => { const q = []; for (let k = 0; k < n; k++) { const an = 2 * Math.PI * k / n; q.push([cx + rad * Math.cos(an), cy + rad * Math.sin(an)]); } return q; };
+  r.push({ nome: 'PLACA', cor: '#f4f4f6', z0: 0, z1: 8, pol: RR(-t[0] / 2, -t[1] / 2, t[0] / 2, t[1] / 2, 7) });
+  r.push({ nome: 'MOLDURA', cor: '#fafafc', z0: 8, z1: 10, pol: RR(-t[0] / 2 + 5, -t[1] / 2 + 5, t[0] / 2 - 5, t[1] / 2 - 5, 4) });
+  const CW = 50, PASSO = 38, CH = 34;
+  for (let i = 0; i < l.length; i++) for (let j = 0; j < l[i].length; j++) {
+    const c = l[i][j]; if (c === 'B') continue;
+    const xc = l.length === 1 ? 0 : (i === 0 ? -31 : 31), yc = ((l[i].length - 1) / 2 - j) * PASSO, x0 = xc - CW / 2 + 2, x1 = xc + CW / 2 - 2, y0 = yc - CH / 2, y1 = yc + CH / 2;
+    if (c === 'K') { r.push({ nome: 'BASE TECLA', cor: '#ececf0', z0: 10, z1: 11, pol: RR(x0, y0, x1, y1, 3) }); r.push({ nome: 'TECLA', cor: '#e2e2e5', z0: 11, z1: 13.5, pol: RR(x0 + 3, y0 + 3, x1 - 3, y1 - 3, 3) }); }
+    else {
+      r.push({ nome: 'TOMADA', cor: '#ececee', z0: 10, z1: 11, pol: RR(x0, y0, x1, y1, 3) }); r.push({ nome: 'ABERTURA', cor: '#ceced4', z0: 11, z1: 11.8, pol: Circ(xc, yc, 14.5, 6) });
+      [[xc - 6.5, yc + 4], [xc + 6.5, yc + 4], [xc, yc - 6]].forEach(f => r.push({ nome: 'FURO', cor: '#34343a', z0: 11.8, z1: 12.4, pol: Circ(f[0], f[1], 2.2, 10) }));
+    }
+  }
+  return r;
+}
+// desenho de frente (vista frontal e prévias): placa com os módulos; ponto simples = quadrado (elétrico) ou círculo (hidráulico / gás) com a letra
+function desenharPonto(c, cod, cx, cy, s, redondo) {
+  if (ehPlaca(cod)) { pecasPonto(cod).forEach(pc => { c.beginPath(); pc.pol.forEach((q, i) => { const X = cx + q[0] * s, Y = cy - q[1] * s; i ? c.lineTo(X, Y) : c.moveTo(X, Y); }); c.closePath(); c.fillStyle = pc.cor; c.fill(); c.strokeStyle = pc.nome === 'PLACA' ? 'rgba(70,70,76,.59)' : 'rgba(70,70,76,.43)'; c.lineWidth = 1; c.stroke(); }); return; }
+  const t = tamPonto(cod), w = Math.max(12, t[0] * s), h = Math.max(12, t[1] * s), el = pontoGrupo(cod) === 'E' && !redondo;
+  c.beginPath(); if (el) c.rect(cx - w / 2, cy - h / 2, w, h); else c.ellipse(cx, cy, w / 2, h / 2, 0, 0, 7); c.fillStyle = pontoCor(cod); c.fill(); c.strokeStyle = '#3c2814'; c.lineWidth = 1.2; c.stroke();
+  if (!redondo) { c.fillStyle = '#281e14'; c.font = '600 ' + Math.round(Math.max(9, Math.min(13, h * 0.5))) + 'px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(pontoLetra(cod), cx, cy + 0.5); }
+}
+// vista de cima: círculo encostado na parede; elétrico branco com a letra, hidráulico / gás na cor com a letra branca
+function simboloPontoTopo(c, cod, cx, cy, d, sl) {
+  const el = pontoGrupo(cod) === 'E'; c.beginPath(); c.arc(cx, cy, d / 2, 0, 7); c.fillStyle = el ? '#fff' : pontoCor(cod); c.fill(); c.lineWidth = sl ? 3 : 1.2; c.strokeStyle = sl ? '#2563eb' : '#28282e'; c.stroke();
+  c.fillStyle = el ? '#28282e' : '#fff'; c.font = '600 ' + Math.round(Math.max(8, Math.min(12, d * 0.55))) + 'px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(pontoLetra(cod), cx, cy + 0.5);
+}
+function desenharPreviaPonto(cv, cod) {   // como a PreviaPonto do suplemento: desenho de frente + nome e tamanho
+  if (!cv) return; const A = prep(cv), c = A.c, t = tamPonto(cod), s = Math.min((A.w - 40) / t[0], (A.h - 52) / t[1]), cx = A.w / 2, cy = (A.h - 24) / 2 + 4;
+  desenharPonto(c, cod, cx, cy, s, !ehPlaca(cod));
+  c.fillStyle = '#6b7280'; c.font = '12px system-ui,sans-serif'; c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.fillText(pontoNome(cod) + ' · ' + t[0] + ' x ' + t[1] + ' mm', 10, A.h - 9);
+}
+// ponto na frente de um pilar fica na face do pilar (como o Recuo do suplemento)
+function recuoPonto(F, it, pv) { const cx = it.x + it.w / 2; let d = 0; G.obstVista(pv || pav(), F).forEach(o => { if (cx >= o[0] - 0.5 && cx <= o[1] + 0.5) d = Math.max(d, o[2]); }); return d; }
+function ponto3D(lista, F, it, z0, rec) {   // peças como caixas (igual à cena do suplemento); ponto simples redondo
+  const cx = it.x + it.w / 2, cz = z0 + it.z + it.h / 2;
+  if (ehPlaca(it.sub)) { pecasPonto(it.sub).forEach(pc => { const xs = pc.pol.map(q => q[0]), ys = pc.pol.map(q => q[1]), x0 = cx + Math.min(...xs), x1 = cx + Math.max(...xs); addBox(lista, prisma([G.paraMundo(F, x0, rec + pc.z0), G.paraMundo(F, x1, rec + pc.z0), G.paraMundo(F, x1, rec + pc.z1), G.paraMundo(F, x0, rec + pc.z1)], cz + Math.min(...ys), cz + Math.max(...ys)), pc.cor, { max: 300 }); }); return; }
+  const r = it.w / 2, pr = profPonto(it.sub), A = [], B = [];
+  for (let k = 0; k < 12; k++) { const an = 2 * Math.PI * k / 12, x = cx + r * Math.cos(an), z = cz + r * Math.sin(an), a = G.paraMundo(F, x, rec), b = G.paraMundo(F, x, rec + pr); A.push([a[0], a[1], z]); B.push([b[0], b[1], z]); }
+  addPrismaGen(lista, A, B, pontoCor(it.sub), null);
+}
+// nomes como no suplemento (2.162 #41): nome completo em maiúsculas com número por tipo na planta toda (TOMADA BAIXA 01, ÁGUA FRIA 02…)
+function nomeNumerado(base) {
+  base = base.toUpperCase(); let m = 0;
+  S.pavs.forEach(pv => Object.keys(pv.vistas || {}).forEach(k => ((pv.vistas[k] || {}).itens || []).forEach(i => { const nm = (i.nome || '').toUpperCase(); if (nm.indexOf(base + ' ') !== 0) return; const resto = nm.slice(base.length + 1).trim(); if (/^\d+$/.test(resto)) m = Math.max(m, +resto); })));
+  return base + ' ' + String(m + 1).padStart(2, '0');
+}
+function trocarPonto(it, cod) {   // troca o tipo sem sair do lugar (o centro fica)
+  const cx = it.x + it.w / 2, cz = it.z + it.h / 2, t = tamPonto(cod); it.sub = cod; it.w = t[0]; it.h = t[1]; it.p = profPonto(cod); it.x = cx - it.w / 2; it.z = cz - it.h / 2; it.nome = nomeNumerado(pontoNome(cod));
+}
+// pontos feitos antes da v1.56 (60 x 60, 7 tipos): viram os do suplemento no MESMO lugar (o centro fica); nome padrão antigo ganha o nome numerado
+const PONTO_ANTIGO = { TOMADA: 'TOMADA_BAIXA', TOMADA_BANCADA: 'TOMADA_MEDIA' }, NOMES_ANTIGOS = ['Tomada baixa', 'Tomada de bancada', 'Interruptor', 'Água fria', 'Água quente', 'Esgoto', 'Gás', 'Ponto'];
+function migrarPontos(S) {
+  if (!S || !S.pavs) return; const renomear = [];
+  S.pavs.forEach(pv => Object.keys(pv.vistas || {}).forEach(key => ((pv.vistas[key] || {}).itens || []).forEach(it => {
+    if (it.tipo !== 'PTO' || it.pv === 2) return;
+    const cx = it.x + (it.w || 60) / 2, cz = it.z + (it.h || 60) / 2; it.sub = PONTO_ANTIGO[it.sub] || (PONTOS.some(p => p[0] === it.sub) ? it.sub : 'TOMADA_BAIXA');
+    const t = tamPonto(it.sub); it.w = t[0]; it.h = t[1]; it.p = profPonto(it.sub); it.x = Math.round((cx - it.w / 2) * 10) / 10; it.z = Math.round((cz - it.h / 2) * 10) / 10; it.pv = 2;
+    if (!it.nome || NOMES_ANTIGOS.indexOf(it.nome) >= 0) { it.nome = ''; renomear.push(it); }
+  })));
+  renomear.forEach(it => { it.nome = nomeNumerado(pontoNome(it.sub)); });
+}
+// janela de escolha (EscolherPonto do suplemento): por categoria em duas colunas, desenho embaixo; toque escolhe, dois toques (ou Adicionar) põe
+function escolherPonto(el, atual, cb) {
+  let cod = atual && PONTOS.some(p => p[0] === atual) ? atual : 'TOMADA_BAIXA', ultimo = 0;
+  const fundo = document.createElement('div'); fundo.className = 'ptoFundo';
+  fundo.innerHTML = '<div class="ptoDlg"><div class="ptoTit">Ponto elétrico / hidráulico</div><div class="ptoGrupos">' + [['E', 'ELÉTRICO'], ['H', 'HIDRÁULICO'], ['G', 'GÁS E OUTROS']].map(g => '<h4>' + g[1] + '</h4><div class="ptoGr">' + PONTOS.filter(p => p[2] === g[0]).map(p => '<button type="button" data-c="' + p[0] + '">' + p[1] + '</button>').join('') + '</div>').join('')
+    + '</div><canvas id="ptoPrev" style="position:static;display:block;width:100%;height:170px;background:#f7f6f2;border:1px solid #e5e7eb;border-radius:8px"></canvas><div class="ptoPe"><button type="button" data-x="1">Cancelar</button><button type="button" data-ok="1" class="pri">Adicionar</button></div></div>';
+  el.appendChild(fundo);
+  const marcar = () => { fundo.querySelectorAll('[data-c]').forEach(b => b.classList.toggle('on', b.dataset.c === cod)); desenharPreviaPonto(fundo.querySelector('#ptoPrev'), cod); };
+  fundo.addEventListener('click', (e) => {
+    if (e.target === fundo || e.target.dataset.x) { fundo.remove(); return; }
+    if (e.target.dataset.ok) { fundo.remove(); cb(cod); return; }
+    const b = e.target.closest && e.target.closest('[data-c]'); if (!b) return;
+    const agora = Date.now(); if (b.dataset.c === cod && agora - ultimo < 450) { fundo.remove(); cb(cod); return; } ultimo = agora; cod = b.dataset.c; marcar();
+  });
+  requestAnimationFrame(marcar); marcar();
+}
+// pontos na planta (EditorPlanta 2.157 #21 do suplemento): posição na face da parede (ou do pilar) e o que desenhar
+function pontosPlanta(pv) {
+  migrarPontos(S); const r = [];
+  Object.keys(pv.vistas || {}).forEach(key => {
+    const pr = key.split(':'), ch = pv.chains.find(c => c.id === +pr[0]), v = pv.vistas[key]; if (!ch || !v || +pr[1] >= G.nseg(ch) || G.len(G.segA(ch, +pr[1]), G.segB(ch, +pr[1])) < 1) return;
+    const F = G.segFrame(ch, +pr[1], v.inv);
+    (v.itens || []).forEach(it => {
+      if (it.tipo !== 'PTO') return; const cod = it.sub, l = layoutPonto(cod);
+      r.push({ p: G.paraMundo(F, it.x + it.w / 2, recuoPonto(F, it, pv)), n: [F.rx, F.ry], z: it.z + it.h / 2, tom: temModulo(cod, 'T') || cod.indexOf('TOMADA') === 0, key: temModulo(cod, 'K'), quadro: cod === 'QUADRO_ELETRICO',
+        nt: l ? l.reduce((n, x) => n + x.split('').filter(c => c === 'T').length, 0) : 0, nk: teclasPonto(cod), letra: pontoLetra(cod) });
+    });
+  });
+  return r;
+}
 const ORDEM = ['ALTO', 'INF', 'BANCADA', 'SUP', 'PTO'];
 const chD = (id) => pav().chains.find(c => c.id === id);
 function vistaDe(id, seg) { const pv = pav(); pv.vistas = pv.vistas || {}; const k = id + ':' + seg; return pv.vistas[k] || (pv.vistas[k] = { itens: [], ref: 'face' }); }
 function nomeItem(v, tipo, sub) {
-  if (tipo === 'PTO') return (PONTOS.find(x => x[0] === sub) || PONTOS[0])[1];
+  if (tipo === 'PTO') return nomeNumerado(pontoNome(sub));
   const n = v.itens.filter(i => i.tipo === tipo).length + 1; return TIPOS[tipo].nome + ' ' + (n < 10 ? '0' : '') + n;
 }
 const linhaDe = (it) => (it.tipo === 'SUP' ? 'SUP' : (it.tipo === 'INF' || it.tipo === 'ALTO') ? 'CHAO' : null);
@@ -948,8 +1085,9 @@ function desenharCortes() {
     Object.keys(pv.vistas || {}).forEach(key => { const pr = key.split(':'), ch = chD(+pr[0]); if (!ch || +pr[1] >= G.nseg(ch)) return; const F = G.segFrame(ch, +pr[1], (pv.vistas[key] || {}).inv); ((pv.vistas[key] || {}).itens || []).forEach(it => { if (it.tipo !== 'PTO') poli(G.itemPoly(F, it), 'rgba(251,146,60,.8)', '#9a3412'); }); });
     const lin = (e, cor, trac) => {
       const pos = posCorte(pv, e), nome = e === 'L' ? 'A' : 'B';
-      if (e === 'L') { const y = oy - pos * s; linha(c, 14, y, A.w - 14, y, cor, 1.6, trac); marc(c, 22, y, nome, cor, 'cima'); marc(c, A.w - 22, y, nome, cor, 'cima'); CT.marcas.push({ x: 22, y: y, e: e }, { x: A.w - 22, y: y, e: e }); }
-      else { const x = pos * s + ox; linha(c, x, 14, x, A.h - 14, cor, 1.6, trac); marc(c, x, 22, nome, cor, 'dir'); marc(c, x, A.h - 22, nome, cor, 'dir'); CT.marcas.push({ x: x, y: 22, e: e }, { x: x, y: A.h - 22, e: e }); }
+      // v1.56: as duas linhas passam só um pouco da planta (34 px), as duas iguais, e acompanham o tamanho do desenho
+      if (e === 'L') { const y = oy - pos * s, xa = Math.max(22, b.x0 * s + ox - 34), xb = Math.min(A.w - 22, b.x1 * s + ox + 34); linha(c, xa - 8, y, xb + 8, y, cor, 1.6, trac); marc(c, xa, y, nome, cor, 'cima'); marc(c, xb, y, nome, cor, 'cima'); CT.marcas.push({ x: xa, y: y, e: e }, { x: xb, y: y, e: e }); }
+      else { const x = pos * s + ox, ya = Math.max(22, oy - b.y1 * s - 34), yb = Math.min(A.h - 22, oy - b.y0 * s + 34); linha(c, x, ya - 8, x, yb + 8, cor, 1.6, trac); marc(c, x, ya, nome, cor, 'dir'); marc(c, x, yb, nome, cor, 'dir'); CT.marcas.push({ x: x, y: ya, e: e }, { x: x, y: yb, e: e }); }
     };
     CT.marcas = []; lin(eixo === 'L' ? 'T' : 'L', '#9ca3af', [6, 5]); lin(eixo, '#dc2626', [6, 4]);
   } else { c.fillStyle = '#6b7280'; c.font = '14px system-ui'; c.textAlign = 'center'; c.fillText('Desenhe a planta primeiro.', A.w / 2, A.h / 2); }
@@ -1035,7 +1173,7 @@ function montarVista(el) {
     + '<div class="vpR"><div class="g" id="vp3B"><button data-v="padrao">Vista padrão</button><button data-v="frontal">Frontal</button><button data-v="superior">Superior</button><button data-v="direita">Direita</button><button data-v="iso">Isométrica</button></div>'
     + '<div class="vp3"><canvas id="vp3C"></canvas></div>'
     + '<h4>Adicionar na parede</h4><div class="g"><button data-add="INF">+ Módulo inferior</button><button data-add="SUP">+ Módulo superior</button><button data-add="ALTO">+ Armário alto</button><button data-add="BANCADA">+ Bancada</button>'
-    + '<select id="vpPto"><option value="">+ Ponto elétrico / hidráulico ▾</option>' + PONTOS.map(p => '<option value="' + p[0] + '">' + p[1] + '</option>').join('') + '</select></div>'
+    + '<button id="vpPto" type="button">+ Ponto elétrico / hidráulico ▾</button></div>'
     + '<h4>Itens da vista</h4><div class="vpL3" id="vpLista"></div><h4>Item escolhido</h4><div id="vpForm"></div></div></div>'
     + '<div class="leg" id="vpSt"></div>';
   (function () {
@@ -1065,19 +1203,19 @@ function montarVista(el) {
     else if (t.id === 'vpDup') { const it = itemSel(); if (it) { antes(); const n = Object.assign({}, it, { id: S.nextId++, x: Math.min(Math.max(0, F_().L - it.w), it.x + it.w) }); V_().itens.push(n); n.nome = nomeItem(V_(), n.tipo, n.sub); VE.sel = n.id; salvarV(); } }
     else if (t.id === 'vpDel') { const it = itemSel(); if (it) { antes(); const v = V_(); v.itens = v.itens.filter(x => x.id !== it.id); VE.sel = null; salvarV(); } }
   });
-  q('#vpPto', el).addEventListener('change', (e) => { if (e.target.value) { adicionar('PTO', e.target.value); e.target.value = ''; } });
+  q('#vpPto', el).addEventListener('click', () => escolherPonto(el, null, (cod) => adicionar('PTO', cod)));
   q('#vpForm', el).addEventListener('change', (e) => {
     const it = itemSel(), f = e.target.dataset.f; if (!it || !f) return; const F = F_(), n = parseFloat(e.target.value); antes();
     if (it.tipo === 'BANCADA' && f !== 'nome') { if (!mudarBancada(it, f, e)) { renderForm(); return; } }
-    else if (f === 'nome') it.nome = e.target.value; else if (f === 'sub') { it.sub = e.target.value; it.nome = nomeItem(V_(), 'PTO', it.sub); }
-    else if (isFinite(n)) { if (f === 'w' && n >= 20) it.w = n; else if (f === 'h' && n >= 5) it.h = n; else if (f === 'p' && n >= 5) it.p = n; else if (f === 'x') it.x = n; else if (f === 'z') it.z = n; else if (f === 'np') it.np = Math.max(0, Math.min(6, Math.round(n))); }
+    else if (f === 'nome') it.nome = e.target.value; else if (f === 'sub') trocarPonto(it, e.target.value);
+    else if (isFinite(n)) { if (f === 'w' && n >= 20) it.w = n; else if (f === 'h' && n >= 5) it.h = n; else if (f === 'p' && n >= 5) it.p = n; else if (f === 'cx') it.x = Math.max(0, Math.min(F.L, n)) - it.w / 2; else if (f === 'cz') it.z = Math.max(0, Math.min(S.pe, n)) - it.h / 2; else if (f === 'x') it.x = n; else if (f === 'z') it.z = n; else if (f === 'np') it.np = Math.max(0, Math.min(6, Math.round(n))); }
     salvarV();
   });
   const cv = q('#vpC', el);
   cv.addEventListener('pointerdown', vDown); cv.addEventListener('pointermove', vMove); cv.addEventListener('pointerup', vUp); cv.addEventListener('pointercancel', vUp);
 }
 function abrirParede(id, seg) {
-  G.migrarVistas(S);
+  G.migrarVistas(S); migrarPontos(S);
   const ch = chD(id); if (!ch || seg >= G.nseg(ch) || G.len(G.segA(ch, seg), G.segB(ch, seg)) < 1) { toast('Escolha uma parede na planta (ferramenta Mover) primeiro'); return; }
   VE.id = id; VE.seg = seg; VE.sel = null; VE.aba = 'frontal'; document.querySelectorAll('#vpAbas [data-a]').forEach(b => b.classList.toggle('on', b.dataset.a === 'frontal'));
   setTela('vista');
@@ -1086,14 +1224,14 @@ function salvarV() { guardar(); renderLista(); renderForm(); desenharVista(); mi
 function adicionar(tipo, sub) {
   const F = F_(), v = V_(), T = TIPOS[tipo]; antes();
   const it = { id: S.nextId++, tipo: tipo, w: Math.min(T.w, tipo === 'BANCADA' ? F.L : T.w), h: T.h, p: T.p, z: T.z, np: T.np };
-  if (tipo === 'PTO') { it.sub = sub; it.z = PONTOS.find(p => p[0] === sub)[2]; }
+  if (tipo === 'PTO') { it.sub = sub; const t = tamPonto(sub); it.w = t[0]; it.h = t[1]; it.p = profPonto(sub); it.pv = 2; it.z = ponto(sub)[3] - it.h / 2; it.x = Math.round(F.L / 2 / 10) * 10 - it.w / 2; }
   if (tipo === 'BANCADA') { const inf = v.itens.filter(i => i.tipo === 'INF'); if (inf.length) { it.x = Math.min(...inf.map(i => i.x)); it.w = Math.max(...inf.map(i => i.x + i.w)) - it.x; } it.z = 850; const a = v.itens.filter(i => i.tipo === 'INF'); if (a.length) it.z = Math.max(...a.map(i => i.z + i.h)); bancadaDef(it); }
   if (it.x === undefined) it.x = proximoX(v, tipo, it.w, F.L);
   it.nome = nomeItem(v, tipo, sub); v.itens.push(it); VE.sel = it.id; salvarV();
 }
 function renderLista() {
   const v = V_(), el = q('#vpLista'); if (!el) return;
-  el.innerHTML = v.itens.length ? v.itens.map((it, i) => '<div data-it="' + it.id + '" class="' + (it.id === VE.sel ? 'on' : '') + '"><span>' + (i + 1) + ' · ' + it.nome + '</span><span style="color:#6b7280">' + Math.round(it.w) + (it.tipo === 'PTO' ? '' : '×' + Math.round(it.h)) + '</span></div>').join('') : '<div style="color:#6b7280">Nenhum item. Use os botões acima.</div>';
+  el.innerHTML = v.itens.length ? v.itens.map((it, i) => '<div data-it="' + it.id + '" class="' + (it.id === VE.sel ? 'on' : '') + '"><span>' + (i + 1) + ' · ' + it.nome + '</span><span style="color:#6b7280">' + Math.round(it.w) + '×' + Math.round(it.h) + '</span></div>').join('') : '<div style="color:#6b7280">Nenhum item. Use os botões acima.</div>';
   const n = (t) => v.itens.filter(i => i.tipo === t).length, st = q('#vpSt');
   if (st) st.textContent = (n('INF') + n('SUP') + n('ALTO')) + ' módulo(s) · ' + n('BANCADA') + ' bancada(s) · ' + n('PTO') + ' ponto(s)';
 }
@@ -1103,12 +1241,13 @@ function renderForm() {
   if (it.tipo === 'BANCADA') { el.innerHTML = formBancada(it); desenharTopoCuba(it); desenharCartoesBorda(it); return; }
   const f = (id, tit, val, cls) => '<label class="' + (cls || '') + '">' + tit + '<input data-f="' + id + '" type="number" inputmode="decimal" value="' + Math.round(val * 10) / 10 + '"></label>';
   let h = '<div class="vpF2"><label class="l">Nome<input data-f="nome" type="text" value="' + it.nome.replace(/"/g, '&quot;') + '"></label>';
-  if (it.tipo === 'PTO') h += '<label class="l">Tipo de ponto<select data-f="sub">' + PONTOS.map(p => '<option value="' + p[0] + '"' + (p[0] === it.sub ? ' selected' : '') + '>' + p[1] + '</option>').join('') + '</select></label>';
-  h += f('x', 'Posição (da esquerda)', it.x) + f('z', 'Altura do piso', it.z);
+  if (it.tipo === 'PTO') h += '<label class="l">Tipo do ponto<select data-f="sub">' + [['E', 'Elétrico'], ['H', 'Hidráulico'], ['G', 'Gás e outros']].map(g => '<optgroup label="' + g[1] + '">' + PONTOS.filter(p => p[2] === g[0]).map(p => '<option value="' + p[0] + '"' + (p[0] === it.sub ? ' selected' : '') + '>' + p[1] + '</option>').join('') + '</optgroup>').join('') + '</select></label>'
+    + '<div class="l"><canvas id="vpPtoPrev" style="position:static;display:block;width:100%;height:150px;background:#f7f6f2;border:1px solid #e5e7eb;border-radius:8px"></canvas></div>';
+  h += it.tipo === 'PTO' ? f('cx', 'Distância da esquerda (centro)', it.x + it.w / 2) + f('cz', 'Altura do piso (centro)', it.z + it.h / 2) : f('x', 'Posição (da esquerda)', it.x) + f('z', 'Altura do piso', it.z);
   if (it.tipo !== 'PTO') h += f('w', 'Largura', it.w) + f('h', it.tipo === 'BANCADA' ? 'Espessura' : 'Altura', it.h) + f('p', 'Profundidade', it.p);
   if (TIPOS[it.tipo].np) h += f('np', 'Portas', it.np || 0);
   h += '<button id="vpDup" type="button">Duplicar</button><button id="vpDel" type="button" class="bad">Excluir item</button></div>';
-  el.innerHTML = h;
+  el.innerHTML = h; if (it.tipo === 'PTO') desenharPreviaPonto(q('#vpPtoPrev'), it.sub);
 }
 function mini3D(enq) { if (!VE.cena) return; const sc = construirParede(VE.id, VE.seg); VE.cena.set(sc.lista, sc.rots); if (enq) VE.cena.vista('padrao'); else VE.cena.pedir(); }
 function desenharVista() {
@@ -1142,7 +1281,8 @@ function desFrontal(A, F, ch) {
   ordemItens(v).forEach(it => {
     const i = todos.indexOf(it), sl = it.id === VE.sel, T = TIPOS[it.tipo];
     if (it.tipo === 'PTO') {
-      const cx = X(it.x + it.w / 2), cy = Y(it.z + it.h / 2), r = Math.max(8, it.w * s / 2); c.beginPath(); c.arc(cx, cy, r, 0, 7); c.fillStyle = corItem(it); c.fill(); c.lineWidth = sl ? 3 : 1.5; c.strokeStyle = sl ? '#2563eb' : '#374151'; c.stroke(); badge(c, cx + r + 6, cy - r, i + 1, sl); return;
+      const cx = X(it.x + it.w / 2), cy = Y(it.z + it.h / 2), hw = Math.max(6, it.w * s / 2) + 3, hh = Math.max(6, it.h * s / 2) + 3; desenharPonto(c, it.sub, cx, cy, s);
+      if (sl) { c.save(); c.setLineDash([5, 3]); c.strokeStyle = '#2563eb'; c.lineWidth = 2.4; c.strokeRect(cx - hw, cy - hh, 2 * hw, 2 * hh); c.restore(); } badge(c, cx + hw + 9, cy - hh, i + 1, sl); return;
     }
     if (it.tipo === 'BANCADA') { desBancadaFrontal(c, X, Y, s, it, v, F, sl); return; }
     const x = X(it.x), y = Y(it.z + it.h), w = it.w * s, h = Math.max(it.h * s, 3);
@@ -1153,6 +1293,12 @@ function desFrontal(A, F, ch) {
     if (w > 90 && h > 44) { c.fillStyle = '#7c2d12'; c.font = '11px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(Math.round(it.w) + ' × ' + Math.round(it.h), x + w / 2, y + h - 12); }
   });
   const it = itemSel(); if (it && it.tipo !== 'PTO') { alca(c, X(it.x), Y(it.z + it.h / 2)); alca(c, X(it.x + it.w), Y(it.z + it.h / 2)); if (it.tipo !== 'BANCADA') alca(c, X(it.x + it.w / 2), Y(it.z + it.h), true); }
+  if (it && it.tipo === 'PTO') {   // como o suplemento: da esquerda e da direita até o CENTRO do ponto e do piso até o centro; toque = digitar
+    const cx = it.x + it.w / 2, cz = it.z + it.h / 2, r1 = (n) => Math.round(n * 10) / 10, cor = '#ea580c';
+    cotaH(c, X(0), X(cx), Y(cz), r1(cx), cor, VE.cotas, (n) => { if (n >= 0 && n <= F.L) { antes(); it.x = n - it.w / 2; salvarV(); } }, 'Da esquerda até o centro do ponto (mm)');
+    cotaH(c, X(cx), X(F.L), Y(cz), r1(F.L - cx), cor, VE.cotas, (n) => { if (n >= 0 && n <= F.L) { antes(); it.x = F.L - n - it.w / 2; salvarV(); } }, 'Do centro do ponto até a direita (mm)');
+    cotaV(c, X(cx), Y(0), Y(cz), r1(cz), null, cor, VE.cotas, (n) => { if (n >= 0 && n <= S.pe) { antes(); it.z = n - it.h / 2; salvarV(); } }, 'Do piso até o centro do ponto (mm)');
+  }
   if (it && it.tipo === 'BANCADA') {   // cotas da pedra: medida geral, folgas laterais e alturas a partir do tampo
     bancadaDef(it); const top = it.z + it.h, yc = Y(top + it.espelho) - 26, r1 = (n) => Math.round(n * 10) / 10, dir = F.L - it.x - it.w;
     cotaH(c, X(it.x), X(it.x + it.w), yc, r1(it.w), '#ea580c', VE.cotas, (n) => { if (n >= 20) { antes(); larguraLivre(v, F, it, n); salvarV(); } }, 'Largura geral da pedra (mm)');
@@ -1197,7 +1343,7 @@ function desSuperior(A, F, ch) {
   const todos = v.itens, ord = ['ALTO', 'INF', 'BANCADA', 'SUP', 'PTO'];
   ord.forEach(t => v.itens.filter(i => i.tipo === t).forEach(it => {
     const i = todos.indexOf(it), sl = it.id === VE.sel, T = TIPOS[t];
-    if (t === 'PTO') { const cx = X(it.x + it.w / 2), r = Math.max(8, it.w * s / 2); c.beginPath(); c.arc(cx, Y(0) + r, r, 0, 7); c.fillStyle = corItem(it); c.fill(); c.lineWidth = sl ? 3 : 1.5; c.strokeStyle = sl ? '#2563eb' : '#374151'; c.stroke(); badge(c, cx, Y(0) + 2 * r + 14, i + 1, sl); return; }
+    if (t === 'PTO') { const cx = X(it.x + it.w / 2), d = Math.max(9, Math.max(it.w, 30) * s), yy = Y(recuoPonto(F, it)) + 2 * s; simboloPontoTopo(c, it.sub, cx, yy + d / 2, d, sl); badge(c, cx, yy + d + 14, i + 1, sl); return; }
     const x = X(it.x), y = Y(0), w = it.w * s, h = it.p * s;
     if (t === 'SUP') { c.fillStyle = 'rgba(254,215,170,.45)'; c.fillRect(x, y, w, h); c.save(); c.setLineDash([7, 4]); c.strokeStyle = sl ? '#2563eb' : T.brd; c.lineWidth = sl ? 3 : 1.5; c.strokeRect(x, y, w, h); c.restore(); }
     else if (t === 'BANCADA') { desBancadaPlanta(c, X, Y, s, it, v, F, sl); }
@@ -1260,9 +1406,9 @@ function encZ(it, z, g) {
 }
 function caixa(it) {
   const g = VE.g; if (!g) return null;
-  if (VE.aba === 'frontal') { if (it.tipo === 'PTO') { const cx = g.X(it.x + it.w / 2), cy = g.Y(it.z + it.h / 2), r = Math.max(8, it.w * g.s / 2) + 4; return [cx - r, cy - r, cx + r, cy + r]; } if (it.tipo === 'BANCADA') { bancadaDef(it); const ya = g.Y(it.z + it.h + it.espelho), yb = g.Y(it.z + it.h - Math.max(it.borda, 20)), mid = (ya + yb) / 2, mh = Math.max(yb - ya, 56) / 2; return [g.X(it.x) - 6, mid - mh, g.X(it.x + it.w) + 6, mid + mh]; }   // área de toque mínima de 56 px: a pedra é fina
+  if (VE.aba === 'frontal') { if (it.tipo === 'PTO') { const cx = g.X(it.x + it.w / 2), cy = g.Y(it.z + it.h / 2), hw = Math.max(10, it.w * g.s / 2) + 4, hh = Math.max(10, it.h * g.s / 2) + 4; return [cx - hw, cy - hh, cx + hw, cy + hh]; } if (it.tipo === 'BANCADA') { bancadaDef(it); const ya = g.Y(it.z + it.h + it.espelho), yb = g.Y(it.z + it.h - Math.max(it.borda, 20)), mid = (ya + yb) / 2, mh = Math.max(yb - ya, 56) / 2; return [g.X(it.x) - 6, mid - mh, g.X(it.x + it.w) + 6, mid + mh]; }   // área de toque mínima de 56 px: a pedra é fina
       return [g.X(it.x), g.Y(it.z + it.h) - (it.h * g.s < 3 ? 2 : 0), g.X(it.x + it.w), g.Y(it.z) + (it.h * g.s < 3 ? 2 : 0)]; }
-  if (it.tipo === 'PTO') { const cx = g.X(it.x + it.w / 2), r = Math.max(8, it.w * g.s / 2) + 4; return [cx - r, g.Y(0), cx + r, g.Y(0) + 2 * r]; }
+  if (it.tipo === 'PTO') { const cx = g.X(it.x + it.w / 2), d = Math.max(9, Math.max(it.w, 30) * g.s), r = Math.max(d / 2, 10) + 4, y0 = g.Y(recuoPonto(F_(), it)); return [cx - r, y0 - 4, cx + r, y0 + d + 12]; }
   return [g.X(it.x), g.Y(0), g.X(it.x + it.w), g.Y(it.p)];
 }
 function achar(px, py) {
@@ -1308,6 +1454,11 @@ function vMove(e) {
   const xv = (px - g.x0) / g.s, it = d.it, v = V_();
   if (d.tipo === 'corte') { v.xc = Math.max(0, Math.min(F.L, r10(xv))); }
   else if (d.tipo === 'mover') {
+    if (it.tipo === 'PTO') {   // v1.56: pelo centro (de 10 em 10), sem sair da parede
+      it.x = Math.max(0, Math.min(F.L, r10(xv - d.dx + it.w / 2))) - it.w / 2;
+      if (VE.aba === 'frontal') it.z = Math.max(0, Math.min(S.pe, r10((g.yP - py) / g.s - d.dz + it.h / 2))) - it.h / 2;
+      desenharVista(); mini3D(false); renderForm(); return;
+    }
     let x = xv - d.dx; x = encX(it, x, F, g); it.x = it.tipo === 'BANCADA' ? Math.max(0, Math.min(F.L - it.w, x)) : Math.max(-it.w + 20, Math.min(F.L - 20, x));   // a pedra não entra na parede
     if (VE.aba === 'frontal' && (it.tipo === 'SUP' || it.tipo === 'BANCADA' || it.tipo === 'PTO')) { let z = (g.yP - py) / g.s - d.dz; it.z = Math.max(0, Math.min(S.pe - it.h, it.tipo === 'PTO' ? r10(z) : encZ(it, z, g))); }
   }
@@ -1340,7 +1491,7 @@ function vUp(e) {
 const telas = {};
 function criar(id, montar) { const el = document.createElement('div'); el.className = 'tela'; el.id = id; document.getElementById('app').insertBefore(el, document.getElementById('wrap')); montar(el); telas[id] = el; return el; }
 function mostrar(t) {
-  G.migrarVistas(S); arrumarBancadas();
+  G.migrarVistas(S); migrarPontos(S); arrumarBancadas();
   if (!telas.previa) { criar('telaPrevia', montarPrevia); criar('telaCortes', montarCortes); criar('telaVista', montarVista); telas.previa = q('#telaPrevia'); telas.cortes = q('#telaCortes'); telas.vista = q('#telaVista'); }
   ['previa', 'cortes', 'vista'].forEach(k => { telas[k].style.display = k === t ? 'flex' : 'none'; });
   if (t === 'previa') montarCenaPrevia(true);
@@ -1348,7 +1499,7 @@ function mostrar(t) {
   else if (t === 'vista') requestAnimationFrame(() => { renderLista(); renderForm(); desenharVista(); mini3D(true); });
 }
 function atualizar() {
-  G.migrarVistas(S); arrumarBancadas(); if (!telas.previa) return;
+  G.migrarVistas(S); migrarPontos(S); arrumarBancadas(); if (!telas.previa) return;
   if (telas.previa.style.display === 'flex') montarCenaPrevia(false);
   else if (telas.cortes.style.display === 'flex') desenharCortes();
   else if (telas.vista.style.display === 'flex') { if (!F_()) { setTela('planta'); return; } if (VE.sel && !itemSel()) VE.sel = null; renderLista(); renderForm(); desenharVista(); mini3D(false); }
@@ -1388,5 +1539,5 @@ function mudarCuba(pv, key, id, campo, n) {
   else if (campo === 'centro') cubaNova(it);
   ajustarCuba(it); it.cubaX = Math.round(it.cubaX * 10) / 10; it.cubaY = Math.round(it.cubaY * 10) / 10; return it;
 }
-window.Vistas = { mostrar: mostrar, atualizar: atualizar, abrirParede: abrirParede, bancadasPlanta: bancadasPlanta, mudarBancada: mudarBancadaPlanta, mudarCuba: mudarCuba, texPedra: texPedra, _t: { P3, construirPlanta: construirPlanta, fatias: fatias, Cena: Cena, VE: VE, CT: CT } };
+window.Vistas = { mostrar: mostrar, atualizar: atualizar, abrirParede: abrirParede, bancadasPlanta: bancadasPlanta, mudarBancada: mudarBancadaPlanta, mudarCuba: mudarCuba, pontosPlanta: pontosPlanta, texPedra: texPedra, _t: { P3, construirPlanta: construirPlanta, fatias: fatias, Cena: Cena, VE: VE, CT: CT } };
 })();

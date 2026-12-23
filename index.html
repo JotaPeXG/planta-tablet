@@ -113,15 +113,15 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=55"></script>
-<script src="three.min.js?v=55"></script>
-<script src="calc.js?v=55"></script>
-<script src="vistas.js?v=55"></script>
-<script src="drive.js?v=55"></script>
+<script src="geom.js?v=56"></script>
+<script src="three.min.js?v=56"></script>
+<script src="calc.js?v=56"></script>
+<script src="vistas.js?v=56"></script>
+<script src="drive.js?v=56"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.55 · conserto: formulário da bancada na vista de parede voltou · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.56 · pontos elétricos/hidráulicos iguais aos do suplemento, pilar só pelos lados livres, linhas de corte · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -258,7 +258,7 @@ function desenhar() {
   if (acao && acao.tipo === 'porta' && acao.mira) mira(w2s(acao.mira.p), acao.mira.ok);
   // alças da seleção
   if (sel && sel.kind === 'chain') { const ch = chainById(sel.id); if (ch) ch.pts.forEach((p, i) => setas(ctx, w2s(p), angTela(eixoCanto(ch, i, sel.seg || 0)), corAlca(i))); }   // cantos: setas, uma cor por canto
-  if (sel && sel.kind === 'pilar' && modo === 'mover') { const p = pav().pilares.find(z => z.id === sel.id); if (p) pilarLados(p).forEach(l => setas(ctx, w2s(l.mid), angTela(l.dir), corAlca(COR_LADO[l.k]))); }   // alças: arraste uma lateral para mudar o tamanho
+  if (sel && sel.kind === 'pilar' && modo === 'mover') { const p = pav().pilares.find(z => z.id === sel.id); if (p) pilarLados(p).filter(ladoLivre).forEach(l => setas(ctx, w2s(l.mid), angTela(l.dir), corAlca(COR_LADO[l.k]))); }   // alças: arraste uma lateral para mudar o tamanho
   if (sel && sel.kind === 'porta' && (modo === 'mover' || modo === 'porta' || modo === 'janela')) { const po = pav().portas.find(z => z.id === sel.id); if (po) alcasPorta(po).forEach(h => setas(ctx, w2s(h.p), angTela(h.dir), corAlca(h.sg < 0 ? 0 : 1))); }   // vão: só a largura
 }
 // trecho onde cabe vão, na linha dos pontos: entre as pontas das DUAS faces (com a esquadria), para o vão não entrar na parede do canto
@@ -365,6 +365,7 @@ function camada(pv, fantasma) {
     ctx.lineWidth = 3; ctx.strokeStyle = b.pedra === 'BRANCA' ? '#6b7280' : '#111827'; ctx.stroke(); ctx.fillStyle = b.cor; ctx.fill('nonzero'); ctx.fillStyle = pat; ctx.fill('nonzero'); ctx.restore();
     if (b.cuba) desenharCuba(b, !fantasma && sel && sel.kind === 'cuba' && sel.key === b.key && sel.id === b.id);
   });
+  if (!fantasma) desenharPontosPlanta(pv);
   pv.pilares.forEach(p => {   // mesma hachura de porta e janela; selecionado = contorno laranja grosso (igual ao vão)
     const pg = G.pilarPoly(p); poli(pg, hachVao(), '#374151');
     if (sel && sel.kind === 'pilar' && sel.id === p.id && !fantasma) { ctx.save(); ctx.lineWidth = 3; ctx.strokeStyle = '#ea580c'; ctx.beginPath(); pg.forEach((q, i) => { const s = w2s(q); i ? ctx.lineTo(s[0], s[1]) : ctx.moveTo(s[0], s[1]); }); ctx.closePath(); ctx.stroke(); ctx.restore(); }
@@ -402,6 +403,37 @@ function camada(pv, fantasma) {
   ctx.restore();
 }
 // cotas da bancada (para dentro da planta, como as do pilar): largura na frente, profundidade na ponta livre (sem ponta livre, por dentro da pedra); toque = digitar
+// v1.56: pontos da Vista de parede na planta com os símbolos da legenda básica de planta elétrica (igual ao Editor de planta do suplemento):
+// tomada = triângulo (vazado até 60 cm = baixa, meio cheio até 1,40 m = média, cheio acima = alta); interruptor = círculo (com traço = duplo, com cruz = triplo);
+// quadro elétrico = retângulo com diagonal; os outros = círculo com a letra. Altura do centro ao lado (H=1,10m).
+function desenharPontosPlanta(pv) {
+  if (!window.Vistas || !Vistas.pontosPlanta) return; const lst = Vistas.pontosPlanta(pv); if (!lst.length) return;
+  const r = Math.max(6, Math.min(15, 170 * V.s)), cor = '#18181c', P = (q) => [q[0], q[1]];
+  ctx.save(); ctx.lineWidth = 1.6; ctx.strokeStyle = cor; ctx.fillStyle = cor; ctx.lineJoin = 'round';
+  lst.forEach(o => {
+    const c0 = w2s(o.p), nx = o.n[0], ny = -o.n[1], ex = -ny, ey = nx;   // na tela: para a sala / ao longo da parede
+    const c = [c0[0] + nx * (r + 3), c0[1] + ny * (r + 3)], lado = (d) => [c[0] + ex * d, c[1] + ey * d], off = (o.tom && o.key) ? r * 1.15 : 0;
+    const pol = (pts, encher) => { ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath(); if (encher) ctx.fill(); else ctx.stroke(); };
+    if (o.tom) {
+      const cc = lado(o.key ? -off : 0), a = [cc[0] - nx * r - ex * r, cc[1] - ny * r - ey * r], b = [cc[0] - nx * r + ex * r, cc[1] - ny * r + ey * r], ap = [cc[0] + nx * r, cc[1] + ny * r];
+      ctx.fillStyle = '#fff'; pol([a, b, ap], true); ctx.fillStyle = cor;
+      if (o.z > 1400) pol([a, b, ap], true); else if (o.z > 600) pol([a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], ap], true);
+      pol([a, b, ap], false);
+      if (o.nt > 1) { ctx.font = '11px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText('x' + o.nt, cc[0] + nx * r * 0.2 + ex * r * 1.1, cc[1] + ny * r * 0.2 + ey * r * 1.1 - 6); }
+    }
+    if (o.key) {
+      const cc = lado(o.tom ? off : 0); ctx.beginPath(); ctx.arc(cc[0], cc[1], r * 0.8, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.fillStyle = cor; ctx.stroke();
+      if (o.nk >= 2) { ctx.beginPath(); ctx.moveTo(cc[0] - ex * r * 0.8, cc[1] - ey * r * 0.8); ctx.lineTo(cc[0] + ex * r * 0.8, cc[1] + ey * r * 0.8); ctx.stroke(); }
+      if (o.nk >= 3) { ctx.beginPath(); ctx.moveTo(cc[0] - nx * r * 0.8, cc[1] - ny * r * 0.8); ctx.lineTo(cc[0] + nx * r * 0.8, cc[1] + ny * r * 0.8); ctx.stroke(); }
+    }
+    if (o.quadro) { const q = [[c[0] - ex * r * 0.6 - nx * r, c[1] - ey * r * 0.6 - ny * r], [c[0] + ex * r * 0.6 - nx * r, c[1] + ey * r * 0.6 - ny * r], [c[0] + ex * r * 0.6 + nx * r, c[1] + ey * r * 0.6 + ny * r], [c[0] - ex * r * 0.6 + nx * r, c[1] - ey * r * 0.6 + ny * r]]; ctx.fillStyle = '#fff'; pol(q, true); ctx.fillStyle = cor; pol(q, false); ctx.beginPath(); ctx.moveTo(q[0][0], q[0][1]); ctx.lineTo(q[2][0], q[2][1]); ctx.stroke(); }
+    if (!o.tom && !o.key && !o.quadro) { ctx.beginPath(); ctx.arc(c[0], c[1], r * 0.8, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.fillStyle = cor; ctx.stroke(); ctx.font = '600 ' + Math.round(Math.max(8, r * 0.9)) + 'px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(o.letra, c[0], c[1] + 0.5); }
+    const txt = 'H=' + (o.z / 1000).toFixed(2).replace('.', ',') + 'm'; ctx.font = '11px system-ui,sans-serif'; const tw = ctx.measureText(txt).width + 4, th = 14;
+    const lx = c[0] + nx * (r + 4) - tw / 2 + (Math.abs(nx) > 0.5 ? nx * tw / 2 : 0), ly = c[1] + ny * (r + 4) - th / 2 + (Math.abs(ny) > 0.5 ? ny * th / 2 : 0);
+    ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillRect(lx, ly, tw, th); ctx.fillStyle = cor; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(txt, lx + 2, ly + th / 2 + 0.5);
+  });
+  ctx.restore();
+}
 // cuba na planta (v1.54): retângulo com o ralo no meio (desenho pedido pelo usuário)
 function desenharCuba(b, ativo) {
   const it = b.it, c = w2s(b.M(it.cubaX + it.cubaL / 2, it.p - it.cubaY - it.cubaP / 2)), r = Math.max(3, 40 * V.s);
@@ -489,7 +521,7 @@ function inicio(x, y, e) {
   if ((dedo && opc.dedoMove && modo !== 'mover') || barril) { acao.tipo = 'pan'; acao.ox = V.ox; acao.oy = V.oy; acao.sempre = true; return; }
   if (modo === 'mover') {
     if (sel && sel.kind === 'chain') { const ch = chainById(sel.id); if (ch) { const i = ch.pts.findIndex(p => Math.hypot(w2s(p)[0] - x, w2s(p)[1] - y) < (penAtual ? 15 : 26)); if (i >= 0) { antes(); acao.tipo = 'vertice'; acao.ch = ch; acao.i = i; return; } } }
-    if (sel && sel.kind === 'pilar') { const p0 = pav().pilares.find(p => p.id === sel.id); const lh = p0 && pilarLados(p0).find(l => { const s = w2s(l.mid); return Math.hypot(s[0] - x, s[1] - y) < (penAtual ? 15 : 26); }); if (lh) { antes(); acao.tipo = 'pilarLado'; acao.p = p0; acao.lado = lh.k; return; } }
+    if (sel && sel.kind === 'pilar') { const p0 = pav().pilares.find(p => p.id === sel.id); const lh = p0 && pilarLados(p0).filter(ladoLivre).find(l => { const s = w2s(l.mid); return Math.hypot(s[0] - x, s[1] - y) < (penAtual ? 15 : 26); }); if (lh) { antes(); acao.tipo = 'pilarLado'; acao.p = p0; acao.lado = lh.k; acao.lim = lh.dist == null ? null : lh.dist + (lh.k[0] === 'x' ? p0.w : p0.d); return; } }
     { const h = alcaPortaEm(x, y); if (h) { antes(); acao.tipo = 'portaLado'; acao.po = h.po; acao.ch = h.ch; acao.sg = h.sg; return; } }
     if (sel && sel.kind === 'cuba') { const b = cubaSel(); if (b && noPoligono(q, b.cuba)) { antes(); acao.tipo = 'cuba'; acao.b = b; acao.q0 = q; acao.x0 = b.it.cubaX; acao.y0 = b.it.cubaY; return; } }
     if (sel && sel.kind === 'pilar') { const p = pav().pilares.find(p => p.id === sel.id); if (p && noPoligono(q, G.pilarPoly(p))) { antes(); acao.tipo = 'pilar'; acao.p = p; acao.dx = q[0] - p.c[0]; acao.dy = q[1] - p.c[1]; return; } }
@@ -534,6 +566,7 @@ function movimento(x, y, apertado) {
     const p = acao.p, E = pilarEixos(p), k = acao.lado, ax = k[0] === 'x' ? E.ex : E.ey, sg = k[1] === 'p' ? 1 : -1, ext = k[0] === 'x' ? p.w : p.d, gr = opc.grade > 0 ? opc.grade : 10;
     let r = ((q[0] - p.c[0]) * ax[0] + (q[1] - p.c[1]) * ax[1]) * sg, nt = Math.round((r + ext / 2) / gr) * gr;
     const dir = [ax[0] * sg, ax[1] * sg], pt = [p.c[0] + dir[0] * r, p.c[1] + dir[1] * r], dd = raioDist(pt, dir, polisParedes(p.id)); if (dd != null && dd > 0 && dd * V.s < 14) nt = r + ext / 2 + dd;
+    if (acao.lim != null) nt = Math.min(nt, acao.lim);   // não entra na parede da frente desse lado
     nt = Math.max(20, Math.round(nt * 10) / 10); const dl = nt - ext; if (k[0] === 'x') p.w = nt; else p.d = nt; p.c[0] += dir[0] * dl / 2; p.c[1] += dir[1] * dl / 2; renderBar(); redesenhar();
   }
   else if (acao.tipo === 'prever') { if (modo === 'pilar') prevPilar(q); if (modo === 'porta' || modo === 'janela') propPorta(q); redesenhar(); }
@@ -711,7 +744,7 @@ bar.addEventListener('change', (e) => {
   }
   if (id[0] === 'k' && sel && sel.kind === 'pilar') {
     const p = pv.pilares.find(x => x.id === sel.id); if (!p) return; antes();
-    if (id === 'kW' && n > 0) p.w = n; else if (id === 'kD' && n > 0) p.d = n; else if (id === 'kA') p.ang = n || 0; else if (id === 'kTipo') p.tipo = v;
+    if ((id === 'kW' || id === 'kD') && n > 0) { const r = mudarPilar(p, id === 'kW' ? 'w' : 'd', n, 0); if (!r.ok) { undo.pop(); toast(r.msg, 3000); renderBar(); return; } if (r.msg) toast(r.msg, 3000); } else if (id === 'kA') p.ang = n || 0; else if (id === 'kTipo') p.tipo = v;
     else if (id.slice(0, 2) === 'kP' && !isNaN(n)) { const l = pilarLados(p).find(z => z.k === id.slice(2)); if (l && l.dist != null && n >= 0) { p.c[0] += l.dir[0] * (l.dist - n); p.c[1] += l.dir[1] * (l.dist - n); } }
     mudou(); return;
   }
@@ -778,6 +811,19 @@ function imaPilar(c, w, d, ang, excl) {
   return { c: res, linhas: linhas };
 }
 function prevPilar(q) { const r = imaPilar(encaixe(q, null).p, opc.pw, opc.pd, 0, null); hoverPilar = r.c; imaLinhas = r.linhas; }
+const ladoLivre = (l) => l.dist == null || l.dist > 1;   // v1.56: lado do pilar encostado na parede (ou dentro dela) fica parado
+// muda a largura (w) ou a profundidade (d) do pilar só pelos lados livres e sem passar da parede da frente deles: sg -1 = lado do início, 1 = do fim, 0 = escolhe sozinho
+function mudarPilar(p, campo, n, sg) {
+  const L = {}; pilarLados(p).forEach(l => { L[l.k] = l; }); const kn = campo === 'w' ? 'xn' : 'yn', kp = campo === 'w' ? 'xp' : 'yp', E = pilarEixos(p), ax = campo === 'w' ? E.ex : E.ey, cur = p[campo], dl = n - cur;
+  const fn = ladoLivre(L[kn]), fp = ladoLivre(L[kp]), dn = L[kn].dist == null ? 1e9 : L[kn].dist, dp = L[kp].dist == null ? 1e9 : L[kp].dist; let a = 0, b = 0;   // a / b = quanto o lado do início / do fim anda para fora
+  if (sg < 0) { if (!fn) return { ok: false, msg: 'Esse lado está encostado na parede' }; a = Math.min(dl, dn); }
+  else if (sg > 0) { if (!fp) return { ok: false, msg: 'Esse lado está encostado na parede' }; b = Math.min(dl, dp); }
+  else if (fn && fp) { a = dl / 2; b = dl / 2; if (a > dn) { b += a - dn; a = dn; } if (b > dp) { a = Math.min(dn, a + b - dp); b = dp; } }
+  else if (fn) a = Math.min(dl, dn); else if (fp) b = Math.min(dl, dp); else return { ok: false, msg: 'O pilar está entre duas paredes nesse sentido: essa medida não muda' };
+  const nv = cur + a + b; if (nv < 20) return { ok: false, msg: 'Medida mínima: 20 mm' };
+  p[campo] = Math.round(nv * 10) / 10; const sh = (b - a) / 2; p.c[0] += ax[0] * sh; p.c[1] += ax[1] * sh;
+  return { ok: true, msg: Math.abs(a + b - dl) > 0.5 ? 'Chegou na parede: ficou com ' + Math.round(p[campo]) + ' mm' : null };
+}
 function pilarLados(p) {
   const E = pilarEixos(p), polis = polisParedes(p.id), neg = (v) => [-v[0], -v[1]];
   return [['xp', E.ex, p.w / 2], ['xn', neg(E.ex), p.w / 2], ['yp', E.ey, p.d / 2], ['yn', neg(E.ey), p.d / 2]].map(z => { const mid = [p.c[0] + z[1][0] * z[2], p.c[1] + z[1][1] * z[2]]; return { k: z[0], dir: z[1], mid: mid, dist: raioDist(mid, z[1], polis) }; });
@@ -851,8 +897,13 @@ function abrirCota(c) {
   if (c.kind === 'pilar') {
     const p = pav().pilares.find(z => z.id === c.id); if (!p) return; sel = { kind: 'pilar', id: p.id }; redesenhar(); renderBar(); const E = pilarEixos(p);
     if (c.campo === 'pos') { const l = pilarLados(p).find(z => z.k === c.lado); if (!l) return; Calc.abrir(px, py, 'Distância do pilar até a parede (mm)', c.val, [{ txt: 'OK', cb: (n) => { if (n < 0) return; antes(); p.c[0] += l.dir[0] * (c.val - n); p.c[1] += l.dir[1] * (c.val - n); mudou(); } }]); return; }
-    const campo = c.campo, ax = campo === 'w' ? E.ex : E.ey, cur = p[campo], ac = (sg) => (n) => { if (!(n >= 20)) { toast('Medida mínima: 20 mm'); return; } antes(); const dl = n - cur; p[campo] = n; p.c[0] += ax[0] * sg * dl / 2; p.c[1] += ax[1] * sg * dl / 2; mudou(); };
-    Calc.abrir(px, py, campo === 'w' ? 'Largura do pilar (mm)' : 'Profundidade do pilar (mm)', cur, [{ txt: 'MOVER DO INÍCIO', cor: corAlca(COR_LADO[campo === 'w' ? 'xn' : 'yn']), cb: ac(-1) }, { txt: 'MOVER DO FIM', cor: corAlca(COR_LADO[campo === 'w' ? 'xp' : 'yp']), cb: ac(1) }, { txt: 'Centro', cb: ac(0) }]); return;
+    // v1.56: só os botões dos lados livres (o lado encostado na parede fica parado), sem "Centro"; a medida não passa da parede da frente do lado que anda
+    const campo = c.campo, cur = p[campo], L = {}; pilarLados(p).forEach(l => { L[l.k] = l; }); const kn = campo === 'w' ? 'xn' : 'yn', kp = campo === 'w' ? 'xp' : 'yp', bts = [];
+    const ac = (sg) => (n) => { if (!(n >= 20)) { toast('Medida mínima: 20 mm'); return; } antes(); const r = mudarPilar(p, campo, n, sg); if (!r.ok) { undo.pop(); toast(r.msg, 3000); return; } if (r.msg) toast(r.msg, 3000); mudou(); };
+    if (ladoLivre(L[kn])) bts.push({ txt: 'MOVER DO INÍCIO', cor: corAlca(COR_LADO[kn]), cb: ac(-1) });
+    if (ladoLivre(L[kp])) bts.push({ txt: 'MOVER DO FIM', cor: corAlca(COR_LADO[kp]), cb: ac(1) });
+    if (!bts.length) { toast('O pilar está entre duas paredes nesse sentido: essa medida não muda', 3200); return; }
+    Calc.abrir(px, py, campo === 'w' ? 'Largura do pilar (mm)' : 'Profundidade do pilar (mm)', cur, bts); return;
   }
   const ch = chainById(c.id); if (!ch) return; sel = { kind: 'chain', id: c.id, seg: c.k }; redesenhar(); renderBar();
   const L = G.faceSeg(ch, c.k).L, ap = (inicio) => (n) => { if (!(n > 0)) { toast('Digite uma medida maior que zero'); return; } antes(); esticarFace(ch, c.k, n, inicio); mudou(); toast('Parede com ' + n + ' mm'); };

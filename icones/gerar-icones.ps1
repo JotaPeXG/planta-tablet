@@ -1,5 +1,5 @@
 # Gera os ícones do app a partir de icones\logo-original.png (logo do usuário, 2026-12-23).
-# Uso: powershell -ExecutionPolicy Bypass -File icones\gerar-icones.ps1   (grava icon-*.png na pasta do app)
+# Uso: powershell -ExecutionPolicy Bypass -File icones\gerar-icones.ps1   (grava logo-*.png na pasta do app)
 Add-Type -AssemblyName System.Drawing
 $pasta = Split-Path -Parent $PSScriptRoot
 $src = [System.Drawing.Bitmap]::FromFile((Join-Path $PSScriptRoot 'logo-original.png'))
@@ -19,10 +19,10 @@ foreach ($n in 192, 512) {
   $g.FillPath((New-Object System.Drawing.SolidBrush $sombra), (Retangulo-Redondo ($m + $s) ($m + $s) $L $L $r))
   $g.FillPath((New-Object System.Drawing.SolidBrush $cartao), (Retangulo-Redondo $m $m $L $L $r))
   Por-Casa $g ($m + $L / 2) ($m + $L / 2) ($L * 0.72)
-  $b.Save((Join-Path $pasta "icon-$n.png"), [System.Drawing.Imaging.ImageFormat]::Png); $g.Dispose(); $b.Dispose()
+  $b.Save((Join-Path $pasta "logo-$n.png"), [System.Drawing.Imaging.ImageFormat]::Png); $g.Dispose(); $b.Dispose()
   # Android ("maskable"): fundo cheio na cor do cartão, casa dentro da área segura (círculo de 80%)
   $bg = Novo-Grafico $n; $b = $bg[0]; $g = $bg[1]; $g.Clear($cartao)
   Por-Casa $g ($n / 2) ($n / 2) ($n * 0.54)
-  $b.Save((Join-Path $pasta "icon-maskable-$n.png"), [System.Drawing.Imaging.ImageFormat]::Png); $g.Dispose(); $b.Dispose()
+  $b.Save((Join-Path $pasta "logo-maskable-$n.png"), [System.Drawing.Imaging.ImageFormat]::Png); $g.Dispose(); $b.Dispose()
 }
 $casa.Dispose(); $src.Dispose(); 'ícones gravados em ' + $pasta

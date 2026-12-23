@@ -113,15 +113,15 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=48"></script>
-<script src="three.min.js?v=48"></script>
-<script src="calc.js?v=48"></script>
-<script src="vistas.js?v=48"></script>
-<script src="drive.js?v=48"></script>
+<script src="geom.js?v=49"></script>
+<script src="three.min.js?v=49"></script>
+<script src="calc.js?v=49"></script>
+<script src="vistas.js?v=49"></script>
+<script src="drive.js?v=49"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.48 · bancada: desenho do acabamento (borda reta / meia esquadria) igual ao do suplemento · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.49 · conserto: cotas e textos da planta voltaram · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'), ctx = cv.getContext('2d');
 
@@ -299,6 +299,13 @@ function eixoCanto(ch, i, kSel) {   // seta do canto na direção da parede sele
   const ks = kSel >= 0 && kSel < m ? kSel : 0, ds = dirSeg(ks); if (i === ks || i === (ks + 1) % n) return ds;
   const viz = [(i - 1 + n) % n, i].filter(k => k >= 0 && k < m && (ch.closed || (k !== n - 1)) && G.len(G.segA(ch, k), G.segB(ch, k)) > 1).map(dirSeg);
   if (!viz.length) return ds; return viz.reduce((a, b) => Math.abs(b[0] * ds[0] + b[1] * ds[1]) > Math.abs(a[0] * ds[0] + a[1] * ds[1]) ? b : a);
+}
+// texto ao longo da parede (sempre de pé para leitura), com fundo branco; toque = borda azul clara
+function rotuloAng(s, txt, ang, cor, toque) {
+  if (ang >= Math.PI / 2 - 1e-6) ang -= Math.PI; else if (ang < -Math.PI / 2 - 1e-6) ang += Math.PI;
+  ctx.save(); ctx.translate(s[0], s[1]); ctx.rotate(ang); ctx.font = '11px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const wd = ctx.measureText(txt).width + 10; ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.fillRect(-wd / 2, -8, wd, 16); if (toque) { ctx.strokeStyle = '#93c5fd'; ctx.lineWidth = 1; ctx.strokeRect(-wd / 2, -8, wd, 16); }
+  ctx.fillStyle = cor; ctx.fillText(txt, 0, 0.5); ctx.restore();
 }
 // cota com linha e risquinhos nas pontas (o modelo é a cota do vão); o número no meio, ou do lado de fora quando a cota é curta; alvo = o que o toque abre
 function cotaLinha(Aw, Bw, val, cor, alvo) {

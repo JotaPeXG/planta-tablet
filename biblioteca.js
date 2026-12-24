@@ -29,9 +29,40 @@ const Biblioteca = (() => {
       const mm = m.malha, q = new Uint16Array(b64(mm.v).buffer), pos = new Float32Array(q.length);
       for (let i = 0; i < q.length; i++) pos[i] = mm.o[i % 3] + q[i] * mm.s[i % 3];
       const ib = b64(mm.i), idx = mm.i32 ? new Uint32Array(ib.buffer) : Uint32Array.from(new Uint16Array(ib.buffer));
-      r = { pos: pos, idx: idx, grupos: mm.g, bb: mm.caixa };
+      r = semColadas({ pos: pos, idx: idx, grupos: mm.g, bb: mm.caixa });
     } catch (e) { console.warn('malha de ' + m.nome, e); }
     malhas.set(m.id, r); return r;
+  }
+  // v2.00 (listras no tablet em peça fina): FACES COLADAS saem — triângulo no mesmo plano de outro virado ao contrário e por cima dele (verso da fórmica
+  // contra o MDF, ponta de tubo contra a chapa) fica escondido dentro do móvel. Sem ele, o MDF 0,8 mm abaixo da fórmica não briga com ela na placa de vídeo.
+  // Só sai o triângulo cujo centro cai dentro do outro e que não é bem maior que ele (a face grande de um painel não some por causa de um pé pequeno encostado).
+  function semColadas(mh) {
+    const P = mh.pos, I = mh.idx, nt = I.length / 3, nor = new Float32Array(nt * 4), area = new Float32Array(nt), cen = new Float32Array(nt * 3), balde = new Map();
+    const chave = (nx, ny, nz, d) => Math.round(nx * 40) + ',' + Math.round(ny * 40) + ',' + Math.round(nz * 40) + ',' + Math.round(d * 4);
+    for (let t = 0; t < nt; t++) {
+      const a = I[t * 3] * 3, b = I[t * 3 + 1] * 3, c = I[t * 3 + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const L = Math.hypot(nx, ny, nz); area[t] = L / 2; if (L < 1e-9) continue; nx /= L; ny /= L; nz /= L;
+      const d = nx * P[a] + ny * P[a + 1] + nz * P[a + 2]; nor.set([nx, ny, nz, d], t * 4); cen.set([(P[a] + P[b] + P[c]) / 3, (P[a + 1] + P[b + 1] + P[c + 1]) / 3, (P[a + 2] + P[b + 2] + P[c + 2]) / 3], t * 3);
+      const k = chave(nx, ny, nz, d); let l = balde.get(k); if (!l) balde.set(k, l = []); l.push(t);
+    }
+    const dentro = (t, u) => {   // centro de t dentro do triângulo u (projetado no eixo dominante da normal de u)
+      const ax = Math.abs(nor[u * 4]), ay = Math.abs(nor[u * 4 + 1]), az = Math.abs(nor[u * 4 + 2]), i0 = ax >= ay && ax >= az ? 1 : 0, i1 = ax >= ay && ax >= az ? 2 : ay >= az ? 2 : 1;
+      const q = [I[u * 3] * 3, I[u * 3 + 1] * 3, I[u * 3 + 2] * 3], px = cen[t * 3 + i0], py = cen[t * 3 + i1]; let s = 0;
+      for (let j = 0; j < 3; j++) { const A = q[j], B = q[(j + 1) % 3], cr = (P[B + i0] - P[A + i0]) * (py - P[A + i1]) - (P[B + i1] - P[A + i1]) * (px - P[A + i0]); s += cr > 0.01 ? 1 : cr < -0.01 ? -1 : 0; }
+      return Math.abs(s) === 3 || (s !== 0 && Math.abs(s) >= 2);
+    };
+    const fora = new Uint8Array(nt); let n = 0;
+    for (let t = 0; t < nt; t++) {
+      if (area[t] < 1e-6) continue; const nx = nor[t * 4], ny = nor[t * 4 + 1], nz = nor[t * 4 + 2], d = nor[t * 4 + 3];
+      outer: for (let dd = -1; dd <= 1; dd++) {
+        const l = balde.get(chave(-nx, -ny, -nz, -d + dd * 0.25)); if (!l) continue;
+        for (const u of l) if (area[u] * 2 >= area[t] && Math.abs(nor[u * 4 + 3] + d) < 0.3 && dentro(t, u)) { fora[t] = 1; n++; break outer; }
+      }
+    }
+    if (!n) return mh;
+    const nI = [], ng = [];
+    mh.grupos.forEach(g => { const t0 = nI.length / 3; for (let t = g[1]; t < g[1] + g[2]; t++) if (!fora[t]) nI.push(I[t * 3], I[t * 3 + 1], I[t * 3 + 2]); const q = g.slice(); q[1] = t0; q[2] = nI.length / 3 - t0; if (q[2] > 0) ng.push(q); });
+    return { pos: P, idx: new Uint32Array(nI), grupos: ng, bb: mh.bb, coladas: n };
   }
   // medidas do módulo: da malha (X largura, Y altura, Z profundidade no SolidWorks) ou do texto "L x A x P mm"
   function medidas(m) {

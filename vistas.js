@@ -321,6 +321,9 @@ function uvCaixa(a, b, c, T, uv) {
     else uv.push(p[0] / T.w, p[1] / T.h);                             // frente / fundo (olha para Z)
   });
 }
+// v2.00: módulos da biblioteca só pelo lado da frente das faces (o SolidWorks entrega os triângulos virados para fora): o verso de uma peça fina
+// (fórmica 0,8 mm, chapa) não briga mais com a face da frente no tablet (listras), e face colada em outra (verso da fórmica x MDF) some
+const ladoModulo = () => window.__LADO_MOD === 'dois' ? THREE.DoubleSide : THREE.FrontSide;
 // LINHAS DE CONTORNO GROSSAS: o WebGL só desenha linha de 1 px; aqui cada linha vira uma faixa de LARG px (2 triângulos virados para a tela),
 // cortada no plano da câmera e um tiquinho à frente da face (log depth) para não sumir dentro dela
 const LARG_LINHA = 0.85, COR_LINHA = '#2f3542';   // v1.97: metade da v1.96 (pedido do usuário)
@@ -448,7 +451,7 @@ Cena.prototype.montarGL = function () {
     const gg = new th.BufferGeometry(); gg.setAttribute('position', new th.BufferAttribute(mb.pos, 3)); gg.setIndex(new th.BufferAttribute(mb.idx, 1));
     // v1.96: grupo com textura (4º número, suplemento 2.259+) sai daqui e vira triângulos soltos com UV de caixa nas coordenadas do módulo
     const texs = mb.texturas || [], comTex = mb.loc ? mb.grupos.filter(g => g[3] != null && texs[g[3]] && texs[g[3]].img) : [];
-    const mats = []; mb.grupos.forEach(g => { if (comTex.indexOf(g) >= 0) return; gg.addGroup(g[1] * 3, g[2] * 3, mats.length); mats.push(new th.MeshStandardMaterial({ color: g[0], roughness: 0.8, metalness: 0.02, flatShading: true, side: th.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })); });
+    const mats = []; mb.grupos.forEach(g => { if (comTex.indexOf(g) >= 0) return; gg.addGroup(g[1] * 3, g[2] * 3, mats.length); mats.push(new th.MeshStandardMaterial({ color: g[0], roughness: 0.8, metalness: 0.02, flatShading: true, side: ladoModulo(), polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })); });
     if (mats.length) { const mm = new th.Mesh(gg, mats); mm.castShadow = true; mm.receiveShadow = true; sc.add(mm); malhas.push(mm); }
     comTex.forEach(g => {
       const T = texs[g[3]], P = mb.pos, Lc = mb.loc, I = mb.idx, pos = [], uv = [];
@@ -457,7 +460,7 @@ Cena.prototype.montarGL = function () {
         q.forEach(k => pos.push(P[k], P[k + 1], P[k + 2])); uvCaixa(...q.map(k => [Lc[k], Lc[k + 1], Lc[k + 2]]), T, uv);
       }
       const tg = new th.BufferGeometry(); tg.setAttribute('position', new th.Float32BufferAttribute(pos, 3)); tg.setAttribute('uv', new th.Float32BufferAttribute(uv, 2));
-      const m = new th.Mesh(tg, new th.MeshStandardMaterial({ map: texModulo(T, this), roughness: 0.72, metalness: 0.02, flatShading: true, side: th.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+      const m = new th.Mesh(tg, new th.MeshStandardMaterial({ map: texModulo(T, this), roughness: 0.72, metalness: 0.02, flatShading: true, side: ladoModulo(), polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
       m.castShadow = true; m.receiveShadow = true; sc.add(m); malhas.push(m);
     });
     if (mb.idx.length / 3 < 120000) { const eg = new th.EdgesGeometry(gg, 28); sc.add(linhasGrossas(eg.attributes.position.array)); eg.dispose(); }
@@ -476,7 +479,7 @@ Cena.prototype.desenharGL = function (gl) {
   const rs = this.ptrs.size > 0 ? 1 : Math.min(window.devicePixelRatio || 1, 2), W = Math.max(2, Math.round(cw * rs)), H = Math.max(2, Math.round(chh * rs));   // v1.96: parada = até 2x (antes 1,5x); mexendo = 1x (rápido)
   if (!this._geo) this.montarGL();
   gl.setPixelRatio(1); gl.setSize(W, H, false);
-  const cam = this.cam(cw, chh), pc = this._cam3; pc.aspect = cw / chh; pc.near = Math.max(10, Math.min(2000, this.dist / 100)); pc.far = this.dist * 60 + 200000; pc.up.set(0, 0, 1);
+  const cam = this.cam(cw, chh), pc = this._cam3; pc.aspect = cw / chh; pc.near = Math.max(10, Math.min(2000, this.dist / 30)); /* v2.00: plano perto mais longe (antes dist/100) = profundidade 3x mais precisa no tablet */ pc.far = this.dist * 60 + 200000; pc.up.set(0, 0, 1);
   pc.position.set(cam.eye[0], cam.eye[1], cam.eye[2]); pc.lookAt(this.tgt[0], this.tgt[1], this.tgt[2]); pc.updateProjectionMatrix(); pc.updateMatrixWorld();
   (this._linhas || []).forEach(l => { const u = l.material.uniforms; u.res.value.set(W, H); u.perto.value = pc.near; u.larg.value = LARG_LINHA * rs; });   // v1.96: linhas grossas na escala da tela
   gl.render(this._cena3, pc);

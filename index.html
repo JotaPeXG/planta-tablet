@@ -156,7 +156,7 @@
 </head>
 <body>
 <div id="abertura"><canvas class="abGrade"></canvas><canvas class="abLogo"></canvas><div class="abPular">toque para pular</div></div>
-<script src="logo.js?v=99"></script>
+<script src="logo.js?v=100"></script>
 <div id="app" class="pos-e">
   <div id="barra">
   <div id="barGrip">✥</div>
@@ -234,19 +234,19 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=99"></script>
-<script src="three.min.js?v=99"></script>
-<script src="calc.js?v=99"></script>
-<script src="cor.js?v=99"></script>
-<script src="vistas.js?v=99"></script>
-<script src="drive.js?v=99"></script>
-<script src="pdf.js?v=99"></script>
-<script src="biblioteca.js?v=99"></script>
-<script src="construtor.js?v=99"></script>
+<script src="geom.js?v=100"></script>
+<script src="three.min.js?v=100"></script>
+<script src="calc.js?v=100"></script>
+<script src="cor.js?v=100"></script>
+<script src="vistas.js?v=100"></script>
+<script src="drive.js?v=100"></script>
+<script src="pdf.js?v=100"></script>
+<script src="biblioteca.js?v=100"></script>
+<script src="construtor.js?v=100"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.99 · Criar módulo (construtor do SolidWorks); Configurações mostra o motor 3D do aparelho (WebGL/WebGPU) · 24/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v2.00 · 3D: sem listras em peça fina (só a frente das faces, faces coladas fora, profundidade mais precisa) · 24/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'); let ctx = cv.getContext('2d');   // let (v1.80): plantaLimpa desenha a mesma planta em outro canvas (planta pequena dos Cortes)
 
@@ -1633,7 +1633,7 @@ $('#config').addEventListener('click', () => { const b = $('#cfgBox'); const abr
 // v1.99 (pergunta do usuário: dá para usar o OpenGL em vez do WebGL?): no navegador só existem WebGL e WebGPU; esta linha mostra o que ESTE aparelho tem
 function infoGpu() {
   const el = $('#cfgGpu'); if (!el) return; let t = 'Motor 3D: ';
-  try { const c = document.createElement('canvas'), gl = c.getContext('webgl2') || c.getContext('webgl'); if (!gl) t += 'sem WebGL (desenho por software)'; else { const ex = gl.getExtension('WEBGL_debug_renderer_info'); t += (typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext ? 'WebGL 2' : 'WebGL 1') + (ex ? ' · ' + gl.getParameter(ex.UNMASKED_RENDERER_WEBGL) : ''); } } catch (e) { t += '?'; }
+  try { const c = document.createElement('canvas'), gl = c.getContext('webgl2') || c.getContext('webgl'); if (!gl) t += 'sem WebGL (desenho por software)'; else { const ex = gl.getExtension('WEBGL_debug_renderer_info'); t += (typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext ? 'WebGL 2' : 'WebGL 1') + (ex ? ' · ' + gl.getParameter(ex.UNMASKED_RENDERER_WEBGL) : '') + ' · profundidade ' + gl.getParameter(gl.DEPTH_BITS) + ' bits';   /* v2.00: precisão (16 bits = peça fina briga) */ } } catch (e) { t += '?'; }
   el.textContent = t + ' · WebGPU: verificando…';
   if (!navigator.gpu) { el.textContent = t + ' · WebGPU: não disponível'; return; }
   navigator.gpu.requestAdapter().then(a => { el.textContent = t + ' · WebGPU: ' + (a ? 'disponível' + (a.info && a.info.vendor ? ' (' + a.info.vendor + (a.info.architecture ? ' ' + a.info.architecture : '') + ')' : '') : 'não disponível'); }).catch(() => { el.textContent = t + ' · WebGPU: não disponível'; });

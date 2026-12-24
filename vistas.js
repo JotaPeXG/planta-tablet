@@ -323,7 +323,7 @@ function uvCaixa(a, b, c, T, uv) {
 }
 // LINHAS DE CONTORNO GROSSAS: o WebGL só desenha linha de 1 px; aqui cada linha vira uma faixa de LARG px (2 triângulos virados para a tela),
 // cortada no plano da câmera e um tiquinho à frente da face (log depth) para não sumir dentro dela
-const LARG_LINHA = 1.7, COR_LINHA = '#2f3542';
+const LARG_LINHA = 0.85, COR_LINHA = '#2f3542';   // v1.97: metade da v1.96 (pedido do usuário)
 function linhasGrossas(seg, cor) {   // seg = [ax, ay, az, bx, by, bz, ...]
   const th = THREE, n = seg.length / 6, P = new Float32Array(n * 12), O = new Float32Array(n * 12), L = new Float32Array(n * 4), idx = new Uint32Array(n * 6);
   for (let s = 0; s < n; s++) {

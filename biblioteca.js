@@ -67,7 +67,8 @@ const Biblioteca = (() => {
         BIB = o; malhas.clear();
         try { await guardarBib(o); } catch (e) { aviso('A biblioteca abriu, mas o aparelho não deixou guardar: vale só até fechar o app.'); }
         status(''); cat = null; abertas = new Set(o.abertas || []); escolhido = null; montar();
-        aviso('Biblioteca atualizada: ' + o.modulos.length + ' módulos (gerada em ' + (o.gerado || '?') + ')');
+        const nt = (o.texturas || []).length;   /* v1.97: a contagem de texturas mostra se veio o arquivo do suplemento 2.259+ (com texturas) */
+        aviso('Biblioteca atualizada: ' + o.modulos.length + ' módulos, ' + (nt ? nt + ' textura' + (nt > 1 ? 's' : '') : 'sem texturas (arquivo antigo: instale a 2.259 no SolidWorks e envie de novo)') + ' (gerada em ' + (o.gerado || '?') + ')');
         if (window.Vistas && Vistas.atualizar) Vistas.atualizar();
       };
       rd.readAsText(f);
@@ -211,7 +212,8 @@ const Biblioteca = (() => {
   function montarGrade() {
     const gr = $b('#bjGrade'), l = lista();
     $b('#bjTitulo').textContent = busca.trim() ? 'Busca: ' + busca.trim() : cat === null ? 'Todos os módulos' : cat === SEM ? 'Sem categoria' : nomeCat(cat);
-    $b('#bjTotal').textContent = l.length + (l.length === 1 ? ' módulo' : ' módulos');
+    const nt = (BIB && BIB.texturas || []).length;   /* v1.97: rodapé com a data do arquivo e as texturas (confere se o tablet pegou o arquivo novo) */
+    $b('#bjTotal').textContent = l.length + (l.length === 1 ? ' módulo' : ' módulos') + (BIB ? ' · ' + nt + ' textura' + (nt === 1 ? '' : 's') + (BIB.gerado ? ' · gerada em ' + BIB.gerado.slice(8, 10) + '/' + BIB.gerado.slice(5, 7) + ' ' + BIB.gerado.slice(11, 16) : '') : '');
     if (!BIB) {
       gr.innerHTML = '<div class="bjVazio"><b>A biblioteca ainda não está neste aparelho.</b><br>1. No SolidWorks: aba Marcenaria &gt; Biblioteca de módulos &gt; <b>Enviar biblioteca ao tablet</b> (ou o botão "Enviar ao tablet" na janela de Módulos).<br>2. Aqui: <b>Atualizar biblioteca</b> e escolha o arquivo <b>biblioteca-tablet.json</b> na pasta do Drive MEUS APP &gt; PLANTA TABLET &gt; BIBLIOTECA.</div>';
       return;

@@ -12,17 +12,30 @@
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { margin:0; height:100%; overflow:hidden; background:var(--bg); font-family:system-ui,Segoe UI,Roboto,sans-serif; color:var(--txt); touch-action:none; user-select:none; -webkit-user-select:none; }
   /* v1.66: botões numa coluna à esquerda (pedido do usuário); o resto (telas, desenho e barra de baixo) fica em #main */
+  /* v1.83: barra de tarefas (#barra = botões + rolagem + alça) em qualquer borda: pos-e esquerda (padrão), pos-d direita, pos-c em cima, pos-b embaixo;
+     flut = solta (flutuante, arrastada pela alça ✥ até uma borda, onde gruda sozinha como um ímã) */
   #app { display:flex; flex-direction:row; height:100%; }
-  #main { flex:1; min-width:0; display:flex; flex-direction:column; position:relative; }
+  #app.pos-d { flex-direction:row-reverse; }
+  #app.pos-c { flex-direction:column; }
+  #app.pos-b { flex-direction:column-reverse; }
+  #main { flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; position:relative; }
+  #barra { display:flex; flex-direction:row; flex:0 0 auto; background:var(--bar); position:relative; min-width:0; min-height:0; }
+  #app.pos-d #barra { flex-direction:row-reverse; }
+  #app.horiz #barra { flex-direction:column; }
+  #app.pos-b #barra { flex-direction:column-reverse; }
   .top { background:var(--bar); display:flex; flex-direction:column; gap:3px; padding:6px; width:var(--lb,124px); flex:0 0 var(--lb,124px); align-items:stretch; overflow-y:auto; overflow-x:hidden; touch-action:pan-y; scrollbar-width:none; }
   .top::-webkit-scrollbar { display:none; }
-  /* v1.73: barra de rolagem PRÓPRIA da coluna de botões, sempre à vista (a do navegador some sozinha e só voltava passando o mouse/caneta por cima) */
+  /* v1.73: barra de rolagem PRÓPRIA da coluna de botões (a do navegador não dá para controlar);
+     v1.83: só aparece com o mouse/caneta por cima da barra, rolando ou arrastando (classe ver); na horizontal ela fica deitada */
   .rolBotoes { flex:0 0 12px; background:var(--bar); position:relative; touch-action:none; cursor:pointer; }
   .rolBotoes::before { content:''; position:absolute; left:5px; width:2px; top:4px; bottom:4px; border-radius:1px; background:#374151; }
   .rolBotoes > div { position:absolute; left:2px; right:2px; top:4px; border-radius:4px; background:#9ca3af; display:none; }
+  .rolBotoes::before, .rolBotoes > div { opacity:0; transition:opacity .2s; }
+  .rolBotoes.on.ver::before, .rolBotoes.on.ver > div, .rolBotoes.on.arr::before, .rolBotoes.on.arr > div { opacity:1; }
   .rolBotoes.on > div { display:block; }
   .rolBotoes.arr > div { background:#a0c5f7; }
-  #app.horiz .rolBotoes { display:none; }
+  #app.horiz .rolBotoes::before { left:4px; right:4px; top:5px; bottom:auto; width:auto; height:2px; }
+  #app.horiz .rolBotoes > div { left:4px; right:auto; top:2px; bottom:2px; }
   .bot { background:#fff; border-top:1px solid #d1d5db; padding:6px 8px; display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap; min-height:56px; }   /* botões sempre alinhados com as caixas (não com o título delas) */
   button, select, input { font:inherit; }
   .top button, .top select { min-height:32px; flex:0 0 auto; border:0; border-radius:8px; background:#374151; color:#fff; padding:3px 6px; font-weight:600; font-size:12.5px; line-height:1.12; white-space:normal; }
@@ -30,6 +43,12 @@
   #cfgBox button { min-height:46px; border:0; border-radius:8px; background:#2563eb; color:#fff; font-weight:700; font-size:15px; }
   #cfgBox label { display:flex; flex-direction:column; gap:4px; font-size:13px; color:#374151; font-weight:600; }
   #cfgBox select { height:44px; border:1px solid #9ca3af; border-radius:8px; padding:0 8px; font-size:15px; background:#fff; color:#111827; }
+  #cfgBox button.sec { background:#fff; color:#1f2937; border:1px solid #9ca3af; }
+  #cfgBox small { font-size:12px; color:#6b7280; margin-top:-4px; }
+  #app.pos-d #cfgBox { left:auto; right:calc(var(--lb,124px) + 34px); }
+  #app.pos-c #cfgBox { left:auto; right:8px; top:calc(var(--ab,58px) + 30px); bottom:auto; }
+  #app.pos-b #cfgBox { left:auto; right:8px; bottom:calc(var(--ab,58px) + 30px); }
+  #app.flut #cfgBox { left:50%; right:auto; top:50%; bottom:auto; transform:translate(-50%, -50%); }
   #cfgVer { font-size:13px; color:#374151; } #cfgSt { font-size:14px; font-weight:700; }
   .top button.on { background:var(--acc); }
   .top button.pri { background:var(--ok); }
@@ -42,13 +61,37 @@
   .divBotoes::after { content:''; position:absolute; left:3px; top:50%; width:4px; height:48px; margin-top:-24px; border-radius:2px; background:#6b7280; }
   .divBotoes:active::after { background:#a0c5f7; }
   #app.estreita:not(.horiz) .top button, #app.estreita:not(.horiz) .top select { writing-mode:vertical-rl; transform:rotate(180deg); white-space:nowrap; padding:9px 2px; min-height:0; }
-  #app.horiz .divBotoes { display:none; }
-  /* v1.67: Configurações > Botões "na horizontal, em cima" = a barra como era até a v1.65 (classe horiz no #app; padrão = vertical à esquerda) */
-  #app.horiz { flex-direction:column; }
-  #app.horiz .top { flex-direction:row; flex-wrap:wrap; align-items:center; width:auto; flex:0 0 auto; gap:6px; padding:6px; overflow:visible; }
-  #app.horiz .top button, #app.horiz .top select { min-height:46px; min-width:46px; padding:0 14px; font-size:16px; line-height:normal; white-space:nowrap; }
-  #app.horiz .top .sep { width:1px; height:auto; flex:0 0 1px; align-self:stretch; margin:0 4px; }
-  #app.horiz #cfgBox { left:auto; right:8px; top:60px; bottom:auto; }
+  /* v1.83: a alça fica sempre do lado de dentro (virado para o desenho); em cima/embaixo ela muda a ALTURA da barra (--ab) */
+  #app.pos-d .divBotoes { border-left:0; border-right:1px solid #374151; }
+  #app.horiz .divBotoes { cursor:row-resize; border-left:0; border-top:1px solid #374151; }
+  #app.pos-b .divBotoes { border-top:0; border-bottom:1px solid #374151; }
+  #app.horiz .divBotoes::after { left:50%; top:3px; width:48px; height:4px; margin:0 0 0 -24px; }
+  /* v1.83: barra deitada (em cima ou embaixo) = uma fileira só, rola para os lados; botões ocupam a altura da barra, letra acompanha a altura */
+  #app.horiz .top { flex-direction:row; align-items:stretch; width:auto; height:var(--ab,58px); flex:0 0 var(--ab,58px); gap:5px; overflow-x:auto; overflow-y:hidden; touch-action:pan-x; }
+  #app.horiz .top button, #app.horiz .top select { min-height:0; min-width:40px; padding:0 12px; font-size:clamp(12.5px, calc((var(--ab,58px) - 12px) * 0.35), 17px); line-height:1.1; white-space:nowrap; }
+  #app.horiz .top .sep { width:1px; height:auto; flex:0 0 1px; align-self:stretch; margin:0 3px; }
+  /* v1.83: barra solta (flutuante): sai do lugar, fica por cima do desenho e anda pela alça ✥ (em cima dela na vertical, à esquerda na horizontal) */
+  #app.flut #barra { position:fixed; z-index:45; box-shadow:0 10px 30px #0008; }
+  #app.flut:not(.horiz) #barra { max-height:75vh; }
+  #app.flut.horiz #barra { max-width:75vw; }
+  #app.flut .divBotoes { display:none; }
+  #barGrip { display:none; position:absolute; background:#3e5f8a; color:#fff; font-size:22px; line-height:1; align-items:center; justify-content:center; touch-action:none; cursor:grab; box-shadow:0 -4px 12px #0004; }
+  #app.flut #barGrip { display:flex; }
+  #app.flut:not(.horiz) #barGrip { left:0; right:0; bottom:100%; height:36px; border-radius:10px 10px 0 0; }
+  #app.flut.horiz #barGrip { top:0; bottom:0; right:100%; width:36px; border-radius:10px 0 0 10px; }
+  #barGrip:active { cursor:grabbing; background:#5783bc; }
+  /* v1.83: as 4 bordas onde a barra gruda (cores do desenho do usuário): em cima azul, à esquerda vermelho, embaixo laranja, à direita verde */
+  #imaZonas { position:fixed; inset:0; z-index:44; pointer-events:none; display:none; }
+  #imaZonas.on { display:block; }
+  #imaZonas > div { position:absolute; border:3px dashed; opacity:.5; display:flex; align-items:center; justify-content:center; }
+  #imaZonas > div > span { background:#fff; border-radius:6px; padding:3px 8px; font-size:12px; font-weight:700; white-space:nowrap; }
+  #imaZonas .ze > span, #imaZonas .zd > span { writing-mode:vertical-rl; transform:rotate(180deg); padding:8px 3px; }
+  #imaZonas .zc { left:0; right:0; top:0; height:var(--zh,80px); border-color:#0ea5e9; background:#0ea5e922; color:#0369a1; }
+  #imaZonas .zb { left:0; right:0; bottom:0; height:var(--zh,80px); border-color:#f97316; background:#f9731622; color:#c2410c; }
+  #imaZonas .ze { left:0; top:0; bottom:0; width:var(--zw,146px); border-color:#ef4444; background:#ef444422; color:#b91c1c; }
+  #imaZonas .zd { right:0; top:0; bottom:0; width:var(--zw,146px); border-color:#16a34a; background:#16a34a22; color:#15803d; }
+  #imaZonas > div.alvo { opacity:1; border-style:solid; }
+  #imaZonas .zc.alvo { background:#0ea5e955; } #imaZonas .zb.alvo { background:#f9731655; } #imaZonas .ze.alvo { background:#ef444455; } #imaZonas .zd.alvo { background:#16a34a55; }
   .top select { padding:0 8px; }
   .bot .spin { position:relative; display:flex; }
   .bot .spin input[type=number] { width:118px; padding-right:38px; -moz-appearance:textfield; }
@@ -101,7 +144,9 @@
 </style>
 </head>
 <body>
-<div id="app">
+<div id="app" class="pos-e">
+  <div id="barra">
+  <div id="barGrip" title="Arraste a barra até uma borda da tela: ela gruda sozinha">✥</div>
   <div class="top">
     <button id="novo" class="c1">Novo</button>
     <button data-tela="planta" class="on tab c2">Planta</button>
@@ -131,13 +176,15 @@
     <button id="config" aria-label="Configurações" title="Configurações" style="font-size:22px">⚙</button>
   </div>
   <div id="rolBot" class="rolBotoes" title="Arraste para rolar os botões"><div></div></div>
-  <div id="topDiv" class="divBotoes" title="Arraste para aumentar ou diminuir a coluna de botões (dois toques: volta ao normal)"></div>
+  <div id="topDiv" class="divBotoes" title="Arraste para aumentar ou diminuir a barra de botões (dois toques: volta ao normal)"></div>
+  </div>
   <div id="main">
-  <div id="cfgBox"><b>Configurações</b><label>Botões<select id="cfgBarra"><option value="v">Na vertical, à esquerda</option><option value="h">Na horizontal, em cima</option></select></label><button id="cfgAtualizar" class="pri">Atualizar app</button><div id="cfgVer"></div><div id="cfgSt"></div></div>
+  <div id="cfgBox"><b>Configurações</b><button id="cfgMover" class="sec">Mover barra de tarefas</button><small>A barra fica solta: arraste pela alça ✥ até uma borda da tela (em cima, embaixo, à esquerda ou à direita) e ela gruda sozinha.</small><button id="cfgAtualizar" class="pri">Atualizar app</button><div id="cfgVer"></div><div id="cfgSt"></div></div>
   <div id="wrap"><canvas id="cv"></canvas><div id="zoom"><button id="zmais" aria-label="Aproximar">+</button><button id="zmenos" aria-label="Afastar">−</button></div><div id="ver"></div><div id="cotaEd"><small id="cotaTit">Medida da parede (mm)</small><input id="cotaIn" type="number" inputmode="decimal"><div class="l"><button id="cotaIni">MOVER DO INÍCIO</button><button id="cotaFim" class="pri">MOVER DO FIM</button></div><button id="cotaX">Cancelar</button></div><div id="toast"></div></div>
   <div class="bot" id="bar"></div>
   </div>
 </div>
+<div id="imaZonas"><div class="zc"><span>EM CIMA</span></div><div class="zb"><span>EMBAIXO</span></div><div class="ze"><span>À ESQUERDA</span></div><div class="zd"><span>À DIREITA</span></div></div>
 
 <dialog id="dlgProjeto">
   <h3 style="margin:0 0 6px">Projeto</h3>
@@ -172,16 +219,16 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=82"></script>
-<script src="three.min.js?v=82"></script>
-<script src="calc.js?v=82"></script>
-<script src="vistas.js?v=82"></script>
-<script src="drive.js?v=82"></script>
-<script src="pdf.js?v=82"></script>
+<script src="geom.js?v=83"></script>
+<script src="three.min.js?v=83"></script>
+<script src="calc.js?v=83"></script>
+<script src="vistas.js?v=83"></script>
+<script src="drive.js?v=83"></script>
+<script src="pdf.js?v=83"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.82 · botão Gerar PDF (detalhamento A3 com carimbo) · 23/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.83 · barra de tarefas solta com ímã nas 4 bordas · 24/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'); let ctx = cv.getContext('2d');   // let (v1.80): plantaLimpa desenha a mesma planta em outro canvas (planta pequena dos Cortes)
 
@@ -1312,44 +1359,128 @@ async function verificarVersao() {
     return !!velha;
   } catch (e) { st.style.color = '#b91c1c'; st.textContent = 'Não foi possível verificar (sem internet ou arquivo aberto direto do tablet)'; return null; }
 }
-// v1.67: posição dos botões (Configurações): 'v' = coluna à esquerda (padrão), 'h' = barra em cima como antes; fica guardado no aparelho
-// v1.70: largura da coluna de botões (arrastar a alça da borda direita; fica guardada no aparelho); abaixo de 84 px o texto dos botões fica em pé
+// v1.67: posição dos botões. v1.83 (pedido): Configurações > "Mover barra de tarefas" solta a barra (flutuante, arrastada pela alça ✥) e ela gruda
+// como um ímã na borda da tela de que se aproxima: 'e' esquerda (padrão), 'd' direita, 'c' em cima, 'b' embaixo (guardado no aparelho; 'v'/'h' antigos
+// viram 'e'/'c'). Em qualquer borda vale a lógica da coluna da esquerda: alça do lado de dentro muda a espessura e a rolagem é própria.
+const BARRA = { pos: 'e', flut: false, hov: false };
+const NOME_POS = { e: 'à esquerda', d: 'à direita', c: 'em cima', b: 'embaixo' };
+function vertBarra() { return BARRA.pos === 'e' || BARRA.pos === 'd'; }
+// v1.70: largura da barra em pé (alça; guardada no aparelho); abaixo de 84 px o texto dos botões fica em pé
 function largBotoes(w, salvar) {
   w = Math.max(44, Math.min(280, Math.round(w))); const ap = $('#app'); ap.style.setProperty('--lb', w + 'px'); ap.classList.toggle('estreita', w < 84);
   if (salvar) { try { localStorage.setItem('largBotoes', w); } catch (e) {} } window.dispatchEvent(new Event('resize')); return w;
 }
+// v1.83: altura da barra deitada (em cima/embaixo), guardada à parte da largura; a letra dos botões cresce junto (CSS)
+function altBotoes(h, salvar) {
+  h = Math.max(36, Math.min(120, Math.round(h))); $('#app').style.setProperty('--ab', h + 'px');
+  if (salvar) { try { localStorage.setItem('altBotoes', h); } catch (e) {} } window.dispatchEvent(new Event('resize')); return h;
+}
+function espBarra() { const ap = $('#app'), v = vertBarra(); return (parseFloat(ap.style.getPropertyValue(v ? '--lb' : '--ab')) || (v ? 124 : 58)) + 22; }   /* grudada: botões + rolagem (12) + alça (10) */
 (() => {
-  const d = $('#topDiv'); let arr = false, ult = 0, ofs = 0;
-  d.addEventListener('pointerdown', (e) => { e.preventDefault(); try { d.setPointerCapture(e.pointerId); } catch (_) {} arr = true; ofs = e.clientX - $('.top').getBoundingClientRect().right; });   /* ofs: a alça fica depois da barra de rolagem; a largura não pula ao começar a arrastar */
-  d.addEventListener('pointermove', (e) => { if (arr) ult = largBotoes(e.clientX - ofs - $('.top').getBoundingClientRect().left, false); });
-  const fim = () => { if (!arr) return; arr = false; if (ult) largBotoes(ult, true); };
+  const d = $('#topDiv'); let arr = null, ult = 0;
+  d.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); try { d.setPointerCapture(e.pointerId); } catch (_) {}
+    const v = vertBarra(), r = $('.top').getBoundingClientRect(); ult = 0;
+    arr = { v: v, p: v ? e.clientX : e.clientY, t: v ? r.width : r.height, s: BARRA.pos === 'd' || BARRA.pos === 'b' ? -1 : 1 };   /* s: na direita/embaixo a barra cresce puxando para o outro lado; sem pulo ao começar */
+  });
+  d.addEventListener('pointermove', (e) => { if (!arr) return; const t = arr.t + arr.s * ((arr.v ? e.clientX : e.clientY) - arr.p); ult = arr.v ? largBotoes(t, false) : altBotoes(t, false); });
+  const fim = () => { if (!arr) return; const v = arr.v; arr = null; if (ult) { if (v) largBotoes(ult, true); else altBotoes(ult, true); } };
   d.addEventListener('pointerup', fim); d.addEventListener('pointercancel', fim);
-  d.addEventListener('dblclick', () => largBotoes(124, true));
+  d.addEventListener('dblclick', () => { if (vertBarra()) largBotoes(124, true); else altBotoes(58, true); });
 })();
-// v1.73: barra de rolagem da coluna sempre à vista (pedido): barrinha arrastável; toque fora dela traz a barrinha para o toque; some só quando cabe tudo
+// v1.73: barra de rolagem própria (barrinha arrastável; toque fora dela traz a barrinha para o toque; não existe quando cabe tudo).
+// v1.83: deitada quando a barra está em cima/embaixo; só aparece com o mouse/caneta por cima da barra, rolando ou arrastando (pedido)
 function atualizarRol() {
-  const tp = $('.top'), rb = $('#rolBot'), pol = rb.firstElementChild, sobra = tp.scrollHeight - tp.clientHeight, ok = sobra > 1 && !$('#app').classList.contains('horiz');
+  const tp = $('.top'), rb = $('#rolBot'), pol = rb.firstElementChild, v = vertBarra();
+  const tam = v ? tp.clientHeight : tp.clientWidth, tot = v ? tp.scrollHeight : tp.scrollWidth, sobra = tot - tam, ok = sobra > 1;
   rb.classList.toggle('on', ok); if (!ok) { rb._g = null; return; }
-  const H = Math.max(1, rb.clientHeight - 8), h = Math.min(H, Math.max(28, H * tp.clientHeight / tp.scrollHeight));
-  pol.style.height = h + 'px'; pol.style.top = (4 + (H - h) * Math.min(1, tp.scrollTop / sobra)) + 'px'; rb._g = { H: H, h: h, sobra: sobra };
+  const H = Math.max(1, (v ? rb.clientHeight : rb.clientWidth) - 8), h = Math.min(H, Math.max(28, H * tam / tot)), x = 4 + (H - h) * Math.min(1, (v ? tp.scrollTop : tp.scrollLeft) / sobra);
+  if (v) { pol.style.width = pol.style.left = ''; pol.style.height = h + 'px'; pol.style.top = x + 'px'; }
+  else { pol.style.height = pol.style.top = ''; pol.style.width = h + 'px'; pol.style.left = x + 'px'; }
+  rb._g = { H: H, h: h, sobra: sobra, v: v };
 }
 (() => {
-  const tp = $('.top'), rb = $('#rolBot'), pol = rb.firstElementChild; let arr = null;
-  tp.addEventListener('scroll', atualizarRol, { passive: true }); window.addEventListener('resize', atualizarRol);
+  const tp = $('.top'), rb = $('#rolBot'), pol = rb.firstElementChild, br = $('#barra'); let arr = null, tmr = 0;
+  const pos = () => vertBarra() ? tp.scrollTop : tp.scrollLeft, por = (x) => { if (vertBarra()) tp.scrollTop = x; else tp.scrollLeft = x; };
+  const ver = () => { rb.classList.add('ver'); clearTimeout(tmr); tmr = setTimeout(() => { if (!arr && !BARRA.hov) rb.classList.remove('ver'); }, 1200); };   /* rolando com o dedo: aparece e some sozinha */
+  br.addEventListener('pointerenter', (e) => { if (e.pointerType === 'touch') return; BARRA.hov = true; rb.classList.add('ver'); });
+  br.addEventListener('pointerleave', (e) => { if (e.pointerType === 'touch') return; BARRA.hov = false; if (!arr) rb.classList.remove('ver'); });
+  tp.addEventListener('scroll', () => { atualizarRol(); ver(); }, { passive: true }); window.addEventListener('resize', atualizarRol);
   if (window.ResizeObserver) { const ro = new ResizeObserver(atualizarRol); ro.observe(tp); [...tp.children].forEach(c => ro.observe(c)); }
   rb.addEventListener('pointerdown', (e) => {
     e.preventDefault(); atualizarRol(); const g = rb._g; if (!g) return; try { rb.setPointerCapture(e.pointerId); } catch (_) {}
-    const r = pol.getBoundingClientRect(); if (e.clientY < r.top || e.clientY > r.bottom) { tp.scrollTop = (e.clientY - rb.getBoundingClientRect().top - 4 - g.h / 2) / Math.max(1, g.H - g.h) * g.sobra; atualizarRol(); }
-    arr = { y: e.clientY, s: tp.scrollTop }; rb.classList.add('arr');
+    const r = pol.getBoundingClientRect(), rr = rb.getBoundingClientRect(), p = g.v ? e.clientY : e.clientX;
+    if (p < (g.v ? r.top : r.left) || p > (g.v ? r.bottom : r.right)) { por((p - (g.v ? rr.top : rr.left) - 4 - g.h / 2) / Math.max(1, g.H - g.h) * g.sobra); atualizarRol(); }
+    arr = { p: p, s: pos() }; rb.classList.add('arr');
   });
-  rb.addEventListener('pointermove', (e) => { const g = rb._g; if (!arr || !g) return; tp.scrollTop = arr.s + (e.clientY - arr.y) * g.sobra / Math.max(1, g.H - g.h); atualizarRol(); });
-  const fim = () => { arr = null; rb.classList.remove('arr'); }; rb.addEventListener('pointerup', fim); rb.addEventListener('pointercancel', fim);
-  rb.addEventListener('wheel', (e) => { e.preventDefault(); tp.scrollTop += e.deltaY; }, { passive: false });   // roda do mouse em cima da barra também rola
+  rb.addEventListener('pointermove', (e) => { const g = rb._g; if (!arr || !g) return; por(arr.s + ((g.v ? e.clientY : e.clientX) - arr.p) * g.sobra / Math.max(1, g.H - g.h)); atualizarRol(); });
+  const fim = () => { if (!arr) return; arr = null; rb.classList.remove('arr'); ver(); }; rb.addEventListener('pointerup', fim); rb.addEventListener('pointercancel', fim);
+  const roda = (e) => { const d = vertBarra() ? e.deltaY : (e.deltaX || e.deltaY); if (!d) return; e.preventDefault(); por(pos() + d); };
+  rb.addEventListener('wheel', roda, { passive: false });   /* roda do mouse em cima da barrinha também rola */
+  tp.addEventListener('wheel', (e) => { if (!vertBarra()) roda(e); }, { passive: false });   /* barra deitada: a roda do mouse rola para os lados */
 })();
+// v1.83: barra grudada numa borda (p = e/d/c/b); salvar = guarda no aparelho
+function posBotoes(p, salvar) {
+  p = { v: 'e', h: 'c' }[p] || p; if (!NOME_POS[p]) p = 'e';
+  const ap = $('#app'), br = $('#barra'), tp = $('.top'), muda = vertBarra() !== (p === 'e' || p === 'd');
+  BARRA.pos = p; BARRA.flut = false;
+  Object.keys(NOME_POS).forEach(k => ap.classList.toggle('pos-' + k, k === p)); ap.classList.toggle('horiz', p === 'c' || p === 'b'); ap.classList.remove('flut');
+  br.style.left = br.style.top = '';
+  if (muda) tp.scrollTop = tp.scrollLeft = 0;   /* em pé rola para baixo, deitada para os lados: começa do início */
+  if (salvar) { try { localStorage.setItem('posBotoes', p); } catch (e) {} }
+  window.dispatchEvent(new Event('resize'));
+}
+// v1.83: barra solta por cima do desenho, com o canto de cima/esquerda em x,y (sem x,y: no meio da tela); continua em pé ou deitada como na última borda
+function soltarBarra(x, y) {
+  const ap = $('#app'), br = $('#barra'); BARRA.flut = true; ap.classList.add('flut'); window.dispatchEvent(new Event('resize'));
+  const r = br.getBoundingClientRect(); return posFlut(x === undefined ? (innerWidth - r.width) / 2 : x, y === undefined ? (innerHeight - r.height) / 2 : y);
+}
+function posFlut(x, y) {
+  const br = $('#barra'), r = br.getBoundingClientRect(), v = vertBarra(), g = 36;   /* g = alça ✥ (em cima da barra em pé, à esquerda da deitada) */
+  x = Math.max(v ? 0 : g, Math.min(innerWidth - r.width, x)); y = Math.max(v ? g : 0, Math.min(innerHeight - r.height, y));
+  br.style.left = x + 'px'; br.style.top = y + 'px'; return [x, y];
+}
+// as 4 bordas marcadas (azul em cima, vermelho à esquerda, laranja embaixo, verde à direita) com a espessura que a barra vai ter; alvo = onde ela está grudando
+function zonasIma(on, alvo) {
+  const z = $('#imaZonas'), ap = $('#app'); z.classList.toggle('on', !!on); if (!on) return;
+  z.style.setProperty('--zw', ((parseFloat(ap.style.getPropertyValue('--lb')) || 124) + 22) + 'px'); z.style.setProperty('--zh', ((parseFloat(ap.style.getPropertyValue('--ab')) || 58) + 22) + 'px');
+  ['c', 'b', 'e', 'd'].forEach(k => z.querySelector('.z' + k).classList.toggle('alvo', k === alvo));
+}
+(() => {
+  const gr = $('#barGrip'); let arr = null;
+  const dist = (x, y) => ({ e: x, d: innerWidth - x, c: y, b: innerHeight - y });
+  const perto = (ds, tol) => { let k = null; for (const q in ds) if (ds[q] < tol && (!k || ds[q] < ds[k])) k = q; return k; };
+  gr.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); e.stopPropagation(); try { document.documentElement.setPointerCapture(e.pointerId); } catch (_) {}   /* captura na página: a alça some quando a barra gruda */
+    const r = $('#barra').getBoundingClientRect(); arr = { id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top, tol: e.pointerType === 'touch' ? 60 : 44 };
+    zonasIma(true, null);
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!arr || e.pointerId !== arr.id) return; e.preventDefault();
+    const x = e.clientX, y = e.clientY, ds = dist(x, y);
+    if (!BARRA.flut) {   /* grudada: fica grudada até ser puxada para longe da borda (ou chegar mais perto de outra borda, no canto) */
+      const k = perto(ds, arr.tol);
+      if (k && k !== BARRA.pos && ds[k] + 10 < ds[BARRA.pos]) { posBotoes(k, false); zonasIma(true, k); return; }
+      if (ds[BARRA.pos] <= espBarra() + 40) return;
+      soltarBarra(); const r = $('#barra').getBoundingClientRect();
+      if (vertBarra()) { arr.dx = r.width / 2; arr.dy = -18; } else { arr.dx = -18; arr.dy = r.height / 2; }   /* a alça fica embaixo do dedo */
+    }
+    const k = perto(ds, arr.tol);
+    if (k) { posBotoes(k, false); zonasIma(true, k); return; }   /* ímã: chegou perto da borda, gruda */
+    posFlut(x - arr.dx, y - arr.dy); zonasIma(true, null);
+  }, { passive: false });
+  const fim = (e) => {
+    if (!arr || e.pointerId !== arr.id) return; arr = null;
+    if (BARRA.flut) { zonasIma(true, null); return; }   /* largada no meio: continua solta e as bordas continuam marcadas */
+    zonasIma(false); posBotoes(BARRA.pos, true); toast('Barra de tarefas fixada ' + NOME_POS[BARRA.pos]);
+  };
+  window.addEventListener('pointerup', fim); window.addEventListener('pointercancel', fim);
+  window.addEventListener('resize', () => { if (BARRA.flut) { const br = $('#barra'); posFlut(parseFloat(br.style.left) || 0, parseFloat(br.style.top) || 0); } });   /* girou o tablet: a barra solta não sai da tela */
+})();
+$('#cfgMover').addEventListener('click', () => { $('#cfgBox').style.display = 'none'; soltarBarra(); zonasIma(true, null); toast('Arraste a barra pela alça ✥ até uma borda da tela', 3000); });
 largBotoes(+localStorage.getItem('largBotoes') || 124, false);
-function posBotoes(p) { $('#app').classList.toggle('horiz', p === 'h'); $('#cfgBarra').value = p === 'h' ? 'h' : 'v'; window.dispatchEvent(new Event('resize')); }
-$('#cfgBarra').addEventListener('change', (e) => { try { localStorage.setItem('posBotoes', e.target.value); } catch (er) {} posBotoes(e.target.value); });
-posBotoes(localStorage.getItem('posBotoes') || 'v');
+altBotoes(+localStorage.getItem('altBotoes') || 58, false);
+posBotoes(localStorage.getItem('posBotoes') || 'e', false);
 $('#config').addEventListener('click', () => { const b = $('#cfgBox'); const abre = b.style.display !== 'flex'; b.style.display = abre ? 'flex' : 'none'; if (abre) verificarVersao(); });
 $('#cfgAtualizar').addEventListener('click', async () => {
   const st = $('#cfgSt'); st.style.color = '#6b7280'; st.textContent = 'Baixando a versão nova…'; guardar();

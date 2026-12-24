@@ -1,4 +1,4 @@
-/* logo.js — logo ProJete MOB em vetor: desenho, animação e ABERTURA do app (v1.87).
+/* logo.js — logo ProJete MOB em vetor: desenho, animação, ABERTURA e ÍCONES do app (v1.88).
    O mesmo arquivo serve o app (Projetos\planta-tablet) e a LOGO ANIMADA.html (Drive\MEUS APP\LOGO).
    Medidas da LOGO.png (3600 × 3050 px); ordem do PDF "SEQUENCIA DA ANIMAÇÃO" do usuário. */
 'use strict';
@@ -103,13 +103,14 @@ const Logo = (() => {
     const uc = fase(t, T.cartao[0], T.cartao[1]); if (uc <= 0 || A <= 0) { ctx.restore(); return; }
     const a = seno(uc), us = suave(fase(t, T.sombra[0], T.sombra[1])), esc = 0.965 + 0.035 * saida5(uc);
     ctx.translate(CX, CY); ctx.scale(esc, esc); ctx.translate(-CX, -CY);
-    if (us > 0) { ctx.save(); ctx.filter = 'blur(' + Math.max(0.5, (8 + 6 * us) * k).toFixed(2) + 'px)'; ctx.translate(50 * us, 60 * us); ctx.scale(1 + 0.0153 * us, 1 + 0.0186 * us); cartao(ctx); ctx.fillStyle = 'rgba(52,52,52,' + (0.215 * us * a * A).toFixed(4) + ')'; ctx.fill(); ctx.restore(); }
-    ctx.globalAlpha = a * A; cartao(ctx); ctx.fillStyle = CARTAO; ctx.fill(); ctx.globalAlpha = A;
+    if (us > 0 && !op.semCartao) { ctx.save(); ctx.filter = 'blur(' + Math.max(0.5, (8 + 6 * us) * k).toFixed(2) + 'px)'; ctx.translate(50 * us, 60 * us); ctx.scale(1 + 0.0153 * us, 1 + 0.0186 * us); cartao(ctx); ctx.fillStyle = 'rgba(52,52,52,' + (0.215 * us * a * A).toFixed(4) + ')'; ctx.fill(); ctx.restore(); }
+    if (!op.semCartao) { ctx.globalAlpha = a * A; cartao(ctx); ctx.fillStyle = CARTAO; ctx.fill(); }   /* semCartao/semNome: só a casa (ícones) */
+    ctx.globalAlpha = A;
 
     // 2) nome letra por letra (cada uma sobe um pouco e aparece); 3) o P e o J dão lugar às letras azuis; 8) voltam no fim
     const ua = suave(fase(t, T.azul[0], T.azul[1])), uv = suave(fase(t, T.volta[0], T.volta[1]));
     ctx.save(); ctx.font = NM.fonte; if ('letterSpacing' in ctx) ctx.letterSpacing = NM.esp; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = LOGO_FONTE.cor;
-    for (let i = 0; i < NOME.length; i++) {
+    for (let i = 0; i < NOME.length && !op.semNome; i++) {
       if (NOME[i] === ' ') continue;
       const ini = T.nome[0] + i * T.nome[1], u = fase(t, ini, ini + T.nome[2]); if (u <= 0) continue;
       let al = seno(u) * a; if (i === IP || i === IJ) al *= Math.max(1 - ua, uv);
@@ -166,19 +167,35 @@ const Logo = (() => {
     const base = voo(NM.pPeq.ext, P_GRD.ext, up, 0), dx = ext[0][0] - base[0][0], dy = ext[0][1] - base[0][1];
     return voo(NM.pPeq.furo, P_GRD.furo, up, 0).map(([x, y]) => [x + dx, y + dy]);
   }
-  return { desenhar, grade, escala, pronto, TEMPOS, duracao, DURACAO: duracao('completa'), CX, CY, W0, H0, H_CARTAO: 2903 };
+  // v1.88: ÍCONE do app (aba do navegador e tela inicial do tablet) = a casa da logo, sem o nome (pequeno demais para ler), num cartão
+  // QUADRADO com os cantos da logo (arredondados em cima à esquerda e embaixo à direita) e sombra; tipo 'maskable' = fundo cheio e a casa
+  // dentro da área segura do Android (o sistema corta em círculo, gota etc.)
+  function icone(ctx, S, tipo) {
+    const casa = [1788.5, 1265.5], tam = 1831;   /* centro e maior medida da casa (x 903-2674, y 350-2181) */
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, S, S); let c = [S / 2, S / 2], k;
+    if (tipo === 'maskable') { ctx.fillStyle = CARTAO; ctx.fillRect(0, 0, S, S); k = S * 0.52 / tam; }
+    else {
+      const L = S * 0.86, x0 = (S - L) / 2 - S * 0.012, y0 = (S - L) / 2 - S * 0.014, r = L * 0.13;
+      const qd = (dx, dy) => { ctx.beginPath(); ctx.moveTo(x0 + dx + r, y0 + dy); ctx.lineTo(x0 + dx + L, y0 + dy); ctx.lineTo(x0 + dx + L, y0 + dy + L - r); ctx.arc(x0 + dx + L - r, y0 + dy + L - r, r, 0, Math.PI / 2); ctx.lineTo(x0 + dx, y0 + dy + L); ctx.lineTo(x0 + dx, y0 + dy + r); ctx.arc(x0 + dx + r, y0 + dy + r, r, Math.PI, Math.PI * 1.5); ctx.closePath(); };
+      ctx.save(); ctx.filter = 'blur(' + (S * 0.012).toFixed(2) + 'px)'; qd(S * 0.024, S * 0.028); ctx.fillStyle = 'rgba(52,52,52,0.26)'; ctx.fill(); ctx.restore();
+      qd(0, 0); ctx.fillStyle = CARTAO; ctx.fill(); c = [x0 + L / 2, y0 + L / 2]; k = L * 0.68 / tam;
+    }
+    desenhar(ctx, TEMPOS.completa.fim, S, S, { fundo: null, limpar: false, semCartao: true, semNome: true, escala: k, centro: [c[0] - (casa[0] - CX) * k, c[1] - (casa[1] - CY) * k] });
+    ctx.restore();
+  }
+  return { desenhar, icone, grade, escala, pronto, TEMPOS, duracao, DURACAO: duracao('completa'), CX, CY, W0, H0, H_CARTAO: 2903 };
 })();
 
 // ---------- ABERTURA DO APP (só onde existe <div id="abertura">): quadriculado da Planta + logo animada no centro ----------
 // O index.html chama Abertura.comecar(gradeTela(), { alvo }) quando a Planta já está desenhada (o quadriculado fica alinhado com o do app).
-// v1.87: 1ª abertura do dia = versão completa; as outras = rápida (~4 s). No fim o cartão encolhe e voa para a barra de botões (alvo),
+// v1.88: sempre a versão rápida (~4 s). No fim o cartão encolhe e voa para a barra de botões (alvo),
 // enquanto o fundo some. Toque, clique ou tecla pula (vai direto para o voo).
 const Abertura = (() => {
   const el = document.getElementById('abertura'); if (!el) return null;
   const cg = el.querySelector('.abGrade'), cl = el.querySelector('.abLogo'), pular = el.querySelector('.abPular');
   const OCUPA = 0.42, PARADA = 0.35, VOO = 0.75;   // tamanho na tela; tempo parado no fim; duração do voo até a barra
-  let g = null, alvo = null, t0 = 0, rodando = false, saida = 0, acabou = false, quadro = 0, versao = 'rapida';
-  try { const hoje = new Date().toDateString(); if (localStorage.getItem('aberturaCompleta') !== hoje) { versao = 'completa'; localStorage.setItem('aberturaCompleta', hoje); } } catch (e) { versao = 'completa'; }
+  let g = null, alvo = null, t0 = 0, rodando = false, saida = 0, acabou = false, quadro = 0;
+  const versao = 'rapida';   /* v1.88: sempre a versão rápida (pedido; a completa fica para os vídeos da LOGO ANIMADA.html) */
   const T = Logo.TEMPOS[versao], d = () => window.devicePixelRatio || 1;
   function tamanho() {
     const D = d(), W = innerWidth, H = innerHeight;

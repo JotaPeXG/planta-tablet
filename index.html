@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#1f2937">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="logo-192.png">
+<link rel="icon" href="projete-192.png">
 <title>Planta Tablet</title>
 <style>
   :root { --bg:#f3f4f6; --bar:#1f2937; --txt:#111827; --acc:#2563eb; --acc2:#f59e0b; --ok:#16a34a; --bad:#dc2626; }
@@ -150,7 +150,7 @@
 </head>
 <body>
 <div id="abertura"><canvas class="abGrade"></canvas><canvas class="abLogo"></canvas><div class="abPular">toque para pular</div></div>
-<script src="logo.js?v=87"></script>
+<script src="logo.js?v=88"></script>
 <div id="app" class="pos-e">
   <div id="barra">
   <div id="barGrip">✥</div>
@@ -226,16 +226,16 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=87"></script>
-<script src="three.min.js?v=87"></script>
-<script src="calc.js?v=87"></script>
-<script src="vistas.js?v=87"></script>
-<script src="drive.js?v=87"></script>
-<script src="pdf.js?v=87"></script>
+<script src="geom.js?v=88"></script>
+<script src="three.min.js?v=88"></script>
+<script src="calc.js?v=88"></script>
+<script src="vistas.js?v=88"></script>
+<script src="drive.js?v=88"></script>
+<script src="pdf.js?v=88"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.87 · abertura: versão rápida, P e J em arco, telhado e régua desenhados, voo até a barra · 24/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.88 · abertura sempre rápida e ícone novo ProJete MOB · 24/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'); let ctx = cv.getContext('2d');   // let (v1.80): plantaLimpa desenha a mesma planta em outro canvas (planta pequena dos Cortes)
 
@@ -1506,7 +1506,7 @@ $('#cfgAtualizar').addEventListener('click', async () => {
 if (typeof G.faceSeg !== 'function' && !sessionStorage.getItem('recarregou')) { sessionStorage.setItem('recarregou', '1'); $('#cfgAtualizar').click(); }   // geom.js antigo guardado no tablet: baixa tudo de novo sozinho
 $('#main').appendChild($('#toast'));   /* v1.72: o aviso fica no #main (antes ficava dentro da área da planta e sumia na Prévia 3D, Cortes e Vista de parede) */
 /* v1.76: o endereço do ícone da aba muda a cada versão (logo-192.png?v=v1.76): o navegador que guardou o ícone antigo para o endereço do app busca o novo */
-{ const l = document.querySelector('link[rel="icon"]'); if (l && !/^data:/.test(l.getAttribute('href') || '')) l.href = 'logo-192.png?v=' + VERSAO_APP.split(' ')[0]; }
+{ const l = document.querySelector('link[rel="icon"]'); if (l && !/^data:/.test(l.getAttribute('href') || '')) l.href = 'projete-192.png?v=' + VERSAO_APP.split(' ')[0];   /* v1.88: ícone novo da logo ProJete MOB (nome de arquivo novo) */ }
 /* v1.85: quadriculado da Planta na tela (para a abertura começar alinhada com ele): passo, origem (eixos) em px da janela */
 function gradeTela() { const r = cv.getBoundingClientRect(), m = [50, 100, 250, 500, 1000, 2500, 5000, 10000].find(p => p * V.s >= 12) || 10000; return { passo: m * V.s, x0: r.left + V.ox, y0: r.top + V.oy }; }
 $('#ver').textContent = VERSAO_APP; atualizarPavs(); atualizarDedo(); dim(); renderBar(); setTimeout(() => { if (pav().chains.length || pav().pilares.length) ajustar(); else redesenhar(); if (typeof Abertura !== 'undefined' && Abertura) Abertura.comecar(gradeTela(), { alvo: () => { const b = document.querySelector('.top button'); return b ? b.getBoundingClientRect() : null; } });   /* v1.87: no fim o cartão voa para o 1º botão da barra */ }, 0);

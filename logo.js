@@ -146,7 +146,7 @@ const Abertura = (() => {
   function passo(agora) {
     if (acabou) return; const t = (agora - t0) / 1000, D = d();
     const x = cl.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0);
-    Logo.desenhar(x, Math.min(t, Logo.FIM), cl.width, cl.height, { fundo: null, ocupa: 0.6 });
+    Logo.desenhar(x, Math.min(t, Logo.FIM), cl.width, cl.height, { fundo: null, ocupa: 0.42 });   /* v1.86: 30% menor (era 0.6) */
     if (t > 1.2) pular.classList.add('on');
     if (t >= Logo.FIM + 0.9) fechar(); else quadro = requestAnimationFrame(passo);
   }

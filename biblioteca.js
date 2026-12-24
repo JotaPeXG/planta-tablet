@@ -42,7 +42,8 @@ const Biblioteca = (() => {
   const porId = (id) => BIB && BIB.modulos.find(m => m.id === id);
   // malha de um módulo posto na planta, no espaço da planta (x, y no chão, z para cima), para a Prévia 3D
   function malhaMundo(inst, z0) {
-    const m = porId(inst.ref), mh = m && malha(m); if (!mh) return null;
+    // v1.98: módulo do construtor (inst.cm = parâmetros no formato do suplemento): a malha sai do gerador de peças (construtor.js), nas mesmas coordenadas
+    const m = inst.cm ? null : porId(inst.ref), mh = inst.cm ? (window.Construtor && Construtor.malha ? Construtor.malha(inst.cm) : null) : m && malha(m); if (!mh) return null;
     const a = (inst.ang || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), cx = (mh.bb[0] + mh.bb[3]) / 2, cz = (mh.bb[2] + mh.bb[5]) / 2, y0 = mh.bb[1];
     const P = mh.pos, out = new Float32Array(P.length), bb = [1e12, 1e12, 1e12, -1e12, -1e12, -1e12], zb = z0 + (inst.z || 0);
     for (let i = 0; i < P.length; i += 3) {
@@ -250,6 +251,11 @@ const Biblioteca = (() => {
     colocando = { ref: m.id, nome: m.nome, arquivo: m.arquivo, W: Math.round(md.W), D: Math.round(md.D), H: Math.round(md.H), ang: 0, z: 0, x: null, y: null, face: null };
     fechar(); if (typeof window.colocarModuloBiblioteca === 'function') window.colocarModuloBiblioteca(m);
   }
+  // v1.98: módulo feito no construtor (o = { cm, nome, W, D, H }): entra na planta pelo mesmo caminho (encosta na parede, arrasta, gira, Prévia 3D)
+  function colocarConstruido(o) {
+    colocando = { ref: null, cm: o.cm, nome: o.nome, arquivo: '', W: Math.round(o.W), D: Math.round(o.D), H: Math.round(o.H), ang: 0, z: 0, x: null, y: null, face: null };
+    if (typeof window.colocarModuloBiblioteca === 'function') window.colocarModuloBiblioteca({ nome: o.nome });
+  }
   // faces onde o módulo pode encostar: [a, b, centro do corpo dono da face] (parede, pilar ou outro módulo). O centro diz de que lado fica o corpo:
   // o módulo só encosta pelo lado de FORA dele (a face de fora da parede não puxa um módulo que está dentro da sala)
   const centroDe = (pg) => [pg.reduce((s, p) => s + p[0], 0) / pg.length, pg.reduce((s, p) => s + p[1], 0) / pg.length];
@@ -324,7 +330,7 @@ const Biblioteca = (() => {
   function hit(pv, q) { const l = pv.modBib || []; for (let i = l.length - 1; i >= 0; i--) if (dentroPg(q, pegada(l[i]))) return { kind: 'modbib', id: l[i].id }; return null; }
   return {
     pronto: pronto, abrir: abrir, fechar: fechar, malhaMundo: malhaMundo, pegada: pegada, hit: hit, desenharPlanta: desenharPlanta, desenharPrevia: desenharPrevia, posicionar: posicionar,
-    get colocando() { return colocando; }, cancelar: () => { colocando = null; }, get dados() { return BIB; }, medidas: medidas, porId: porId,
+    get colocando() { return colocando; }, cancelar: () => { colocando = null; }, get dados() { return BIB; }, medidas: medidas, porId: porId, colocarConstruido: colocarConstruido,
     _t: { carregar: (o) => { BIB = o; malhas.clear(); }, inserir: inserir, encostar: encostar, abrirAgora: () => { criar(); abertas = new Set((BIB && BIB.abertas) || []); montar(); fundo.classList.add('on'); } },
   };
 })();

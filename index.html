@@ -155,7 +155,7 @@
 </head>
 <body>
 <div id="abertura"><canvas class="abGrade"></canvas><canvas class="abLogo"></canvas><div class="abPular">toque para pular</div></div>
-<script src="logo.js?v=97"></script>
+<script src="logo.js?v=98"></script>
 <div id="app" class="pos-e">
   <div id="barra">
   <div id="barGrip">✥</div>
@@ -166,6 +166,7 @@
     <button id="vistaParede" class="tab2 c4">Vista de parede</button>
     <button data-tela="previa" class="tab c5">Prévia 3D</button>
     <button id="bibAbrir" class="bib" title="Biblioteca de módulos (a mesma do SolidWorks)">Módulos</button>
+    <button id="cmAbrir" class="bib" title="Criação de módulo (a mesma do SolidWorks)">Criar módulo</button>
     <span class="sep"></span>
     <button data-modo="mover" class="on pl">Mover</button>
     <button data-modo="parede" class="pl">Parede</button>
@@ -232,18 +233,19 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=97"></script>
-<script src="three.min.js?v=97"></script>
-<script src="calc.js?v=97"></script>
-<script src="cor.js?v=97"></script>
-<script src="vistas.js?v=97"></script>
-<script src="drive.js?v=97"></script>
-<script src="pdf.js?v=97"></script>
-<script src="biblioteca.js?v=97"></script>
+<script src="geom.js?v=98"></script>
+<script src="three.min.js?v=98"></script>
+<script src="calc.js?v=98"></script>
+<script src="cor.js?v=98"></script>
+<script src="vistas.js?v=98"></script>
+<script src="drive.js?v=98"></script>
+<script src="pdf.js?v=98"></script>
+<script src="biblioteca.js?v=98"></script>
+<script src="construtor.js?v=98"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.97 · 3D: contorno com metade da espessura; Módulos mostra quantas texturas vieram · 24/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.98 · Criar módulo: o construtor de módulo do SolidWorks no tablet · 24/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'); let ctx = cv.getContext('2d');   // let (v1.80): plantaLimpa desenha a mesma planta em outro canvas (planta pequena dos Cortes)
 
@@ -862,6 +864,7 @@ function soltar(x, y) {
     const c = window.Biblioteca && Biblioteca.colocando;
     if (c && c.x != null) {
       antes(); const pv = pav(), m = { id: S.nextId++, ref: c.ref, nome: c.nome, arquivo: c.arquivo, x: Math.round(c.x), y: Math.round(c.y), ang: c.ang || 0, z: c.z || 0, W: c.W, D: c.D, H: c.H };
+      if (c.cm) m.cm = c.cm;   /* v1.98: módulo do construtor guarda os parâmetros (formato do suplemento, para o SolidWorks montar) */
       (pv.modBib || (pv.modBib = [])).push(m); sel = { kind: 'modbib', id: m.id }; sairModulo(); mudou(); toast(m.nome + ' na planta: arraste para mudar de lugar'); return;
     }
   } else if (modo === 'pilar') {
@@ -972,7 +975,7 @@ function renderSel() {
     const m = (pv.modBib || []).find(x => x.id === sel.id); if (!m) return '';
     h += '<span class="msg"><b>' + String(m.nome).replace(/</g, '&lt;') + '</b> · ' + Math.round(m.W) + ' × ' + Math.round(m.D) + ' × ' + Math.round(m.H) + ' mm</span>';
     h += '<label>Ângulo (°)<input id="mA" type="number" value="' + Math.round((m.ang || 0) * 10) / 10 + '"></label><label>Altura do piso<input id="mZ" type="number" value="' + Math.round(m.z || 0) + '"></label>';
-    h += '<button id="mGirarS">Girar 90°</button><button id="mVer" class="pri">Ver no 3D</button><button id="mDel" class="bad">Tirar da planta</button>';
+    h += (m.cm ? '<button id="mEditCm">Editar módulo</button>' : '') + '<button id="mGirarS">Girar 90°</button><button id="mVer" class="pri">Ver no 3D</button><button id="mDel" class="bad">Tirar da planta</button>';   /* v1.98: Editar módulo = construtor */
   } else if (sel.kind === 'porta') {
     const p = pv.portas.find(x => x.id === sel.id); if (!p) return '';
     h += '<label>Largura<input id="dL" type="number" value="' + p.larg + '"></label><label>Distância do início da parede<input id="dT" type="number" value="' + Math.round(p.t - p.larg / 2 - offDe(p)) + '"></label>';
@@ -1008,6 +1011,7 @@ bar.addEventListener('click', (e) => {
   else if (id === 'mCancel') { sairModulo(); renderBar(); redesenhar(); }
   else if (id === 'mGirarS' && sel && sel.kind === 'modbib') { const m = (pav().modBib || []).find(x => x.id === sel.id); if (m) { antes(); m.ang = ((m.ang || 0) + 90) % 360; mudou(); } }
   else if (id === 'mVer') setTela('previa');
+  else if (id === 'mEditCm' && sel && sel.kind === 'modbib') editarModuloConstrutor((pav().modBib || []).find(x => x.id === sel.id));   /* v1.98 */
   else if (id === 'mDel' && sel && sel.kind === 'modbib') apagar({ kind: 'modbib', id: sel.id });
 });
 bar.addEventListener('change', (e) => {
@@ -1614,6 +1618,16 @@ largBotoes(+localStorage.getItem('largBotoes') || 124, false);
 altBotoes(+localStorage.getItem('altBotoes') || 58, false);
 posBotoes(localStorage.getItem('posBotoes') || 'e', false);
 $('#bibAbrir').addEventListener('click', () => { if (window.Biblioteca) Biblioteca.abrir(); else toast('Biblioteca não carregou'); });   /* v1.90 */
+// v1.98: CONSTRUTOR DE MÓDULO (Criação de módulo do suplemento no tablet, construtor.js): Criar módulo -> pôr na planta como o módulo da biblioteca; Editar módulo -> refaz
+const nomesModulos = () => S.pavs.reduce((l, pv) => l.concat((pv.modBib || []).map(m => m.nome)), []);
+$('#cmAbrir').addEventListener('click', () => {
+  if (!window.Construtor || !Construtor.abrir) { toast('O construtor de módulo não carregou'); return; }
+  setTela('planta'); Construtor.abrir({ nomes: nomesModulos(), aoCriar: (o) => { if (window.Biblioteca) Biblioteca.colocarConstruido(o); else toast('Biblioteca não carregou'); } });
+});
+function editarModuloConstrutor(m) {
+  if (!window.Construtor || !Construtor.abrir || !m || !m.cm) return;
+  Construtor.abrir({ serial: m.cm, editar: true, nomes: nomesModulos(), aoCriar: (o) => { antes(); m.cm = o.cm; m.nome = o.nome; m.W = Math.round(o.W); m.D = Math.round(o.D); m.H = Math.round(o.H); mudou(); toast(m.nome + ': módulo alterado'); } });
+}
 $('#config').addEventListener('click', () => { const b = $('#cfgBox'); const abre = b.style.display !== 'flex'; b.style.display = abre ? 'flex' : 'none'; if (abre) { renderFundo(); verificarVersao(); } });
 // v1.93: fundo da planta (Configurações): branco ou cor sólida; a cor se escolhe na janela parecida com a do PowerToys (cor.js), com prévia ao vivo e Cancelar desfazendo
 function renderFundo() { $('#cfgFundo').value = fundo.tipo; $('#cfgFundoCor').style.display = fundo.tipo === 'cor' ? 'flex' : 'none'; $('#cfgCorAm').style.background = fundo.cor; $('#cfgCorTx').textContent = fundo.cor + ' · trocar cor'; $('#cfgGrade').value = fundo.grade ? '1' : '0'; }
@@ -1632,7 +1646,7 @@ $('#cfgAtualizar').addEventListener('click', async () => {
     if ('serviceWorker' in navigator) (await navigator.serviceWorker.getRegistrations()).forEach(r => r.unregister());
     if (window.caches) (await caches.keys()).forEach(k => caches.delete(k));
   } catch (e) {}
-  try { await Promise.all(['index.html', 'logo.js', 'geom.js', 'three.min.js', 'calc.js', 'cor.js', 'vistas.js', 'drive.js', 'pdf.js', 'biblioteca.js'].map(f => fetch(f + '?v=' + Date.now(), { cache: 'reload' }).then(() => fetch(f, { cache: 'reload' })))); } catch (e) {}   // renova também a cópia guardada pelo navegador (vale ~10 min no GitHub Pages)
+  try { await Promise.all(['index.html', 'logo.js', 'geom.js', 'three.min.js', 'calc.js', 'cor.js', 'vistas.js', 'drive.js', 'pdf.js', 'biblioteca.js', 'construtor.js'].map(f => fetch(f + '?v=' + Date.now(), { cache: 'reload' }).then(() => fetch(f, { cache: 'reload' })))); } catch (e) {}   // renova também a cópia guardada pelo navegador (vale ~10 min no GitHub Pages)
   location.href = location.pathname + '?atualizado=' + Date.now();
 });
 if (typeof G.faceSeg !== 'function' && !sessionStorage.getItem('recarregou')) { sessionStorage.setItem('recarregou', '1'); $('#cfgAtualizar').click(); }   // geom.js antigo guardado no tablet: baixa tudo de novo sozinho

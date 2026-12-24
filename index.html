@@ -70,28 +70,23 @@
   #app.horiz .top { flex-direction:row; align-items:stretch; width:auto; height:var(--ab,58px); flex:0 0 var(--ab,58px); gap:5px; overflow-x:auto; overflow-y:hidden; touch-action:pan-x; }
   #app.horiz .top button, #app.horiz .top select { min-height:0; min-width:40px; padding:0 12px; font-size:clamp(12.5px, calc((var(--ab,58px) - 12px) * 0.35), 17px); line-height:1.1; white-space:nowrap; }
   #app.horiz .top .sep { width:1px; height:auto; flex:0 0 1px; align-self:stretch; margin:0 3px; }
-  /* v1.83: barra solta (flutuante): sai do lugar, fica por cima do desenho e anda pela alça ✥ (em cima dela na vertical, à esquerda na horizontal) */
+  /* v1.83/v1.84: barra solta (levando para outra borda): sai do lugar, fica por cima do desenho e anda presa ao ponteiro pela alça ✥ (em cima dela na vertical, à esquerda na horizontal) */
   #app.flut #barra { position:fixed; z-index:45; box-shadow:0 10px 30px #0008; }
   #app.flut:not(.horiz) #barra { max-height:75vh; }
   #app.flut.horiz #barra { max-width:75vw; }
   #app.flut .divBotoes { display:none; }
-  #barGrip { display:none; position:absolute; background:#3e5f8a; color:#fff; font-size:22px; line-height:1; align-items:center; justify-content:center; touch-action:none; cursor:grab; box-shadow:0 -4px 12px #0004; }
+  #barGrip { display:none; position:absolute; background:#3e5f8a; color:#fff; font-size:22px; line-height:1; align-items:center; justify-content:center; touch-action:none; box-shadow:0 -4px 12px #0004; }
   #app.flut #barGrip { display:flex; }
   #app.flut:not(.horiz) #barGrip { left:0; right:0; bottom:100%; height:36px; border-radius:10px 10px 0 0; }
   #app.flut.horiz #barGrip { top:0; bottom:0; right:100%; width:36px; border-radius:10px 0 0 10px; }
-  #barGrip:active { cursor:grabbing; background:#5783bc; }
-  /* v1.83: as 4 bordas onde a barra gruda (cores do desenho do usuário): em cima azul, à esquerda vermelho, embaixo laranja, à direita verde */
-  #imaZonas { position:fixed; inset:0; z-index:44; pointer-events:none; display:none; }
-  #imaZonas.on { display:block; }
-  #imaZonas > div { position:absolute; border:3px dashed; opacity:.5; display:flex; align-items:center; justify-content:center; }
-  #imaZonas > div > span { background:#fff; border-radius:6px; padding:3px 8px; font-size:12px; font-weight:700; white-space:nowrap; }
-  #imaZonas .ze > span, #imaZonas .zd > span { writing-mode:vertical-rl; transform:rotate(180deg); padding:8px 3px; }
-  #imaZonas .zc { left:0; right:0; top:0; height:var(--zh,80px); border-color:#0ea5e9; background:#0ea5e922; color:#0369a1; }
-  #imaZonas .zb { left:0; right:0; bottom:0; height:var(--zh,80px); border-color:#f97316; background:#f9731622; color:#c2410c; }
-  #imaZonas .ze { left:0; top:0; bottom:0; width:var(--zw,146px); border-color:#ef4444; background:#ef444422; color:#b91c1c; }
-  #imaZonas .zd { right:0; top:0; bottom:0; width:var(--zw,146px); border-color:#16a34a; background:#16a34a22; color:#15803d; }
-  #imaZonas > div.alvo { opacity:1; border-style:solid; }
-  #imaZonas .zc.alvo { background:#0ea5e955; } #imaZonas .zb.alvo { background:#f9731655; } #imaZonas .ze.alvo { background:#ef444455; } #imaZonas .zd.alvo { background:#16a34a55; }
+  /* v1.84: levando a barra (depois de "Mover barra de tarefas"): camada transparente por cima de tudo pega mouse/caneta/dedo; perto de uma borda
+     aparece só o contorno tracejado cinza, fino e vazado, de onde a barra vai ficar (pedido: sem as cores) */
+  #movBarra { position:fixed; inset:0; z-index:46; display:none; cursor:grabbing; touch-action:none; }
+  #movBarra.on { display:block; }
+  #movPrev { position:absolute; display:none; border:1.5px dashed #6b7280; border-radius:6px; pointer-events:none; }
+  #movPrev.on { display:block; }
+  #app.flut.perto #barra { background:transparent; box-shadow:none; }   /* perto da borda só a alça ✥ fica embaixo do ponteiro: o contorno aparece por inteiro */
+  #app.flut.perto #barra > :not(#barGrip) { visibility:hidden; }
   .top select { padding:0 8px; }
   .bot .spin { position:relative; display:flex; }
   .bot .spin input[type=number] { width:118px; padding-right:38px; -moz-appearance:textfield; }
@@ -146,7 +141,7 @@
 <body>
 <div id="app" class="pos-e">
   <div id="barra">
-  <div id="barGrip" title="Arraste a barra até uma borda da tela: ela gruda sozinha">✥</div>
+  <div id="barGrip">✥</div>
   <div class="top">
     <button id="novo" class="c1">Novo</button>
     <button data-tela="planta" class="on tab c2">Planta</button>
@@ -179,12 +174,12 @@
   <div id="topDiv" class="divBotoes" title="Arraste para aumentar ou diminuir a barra de botões (dois toques: volta ao normal)"></div>
   </div>
   <div id="main">
-  <div id="cfgBox"><b>Configurações</b><button id="cfgMover" class="sec">Mover barra de tarefas</button><small>A barra fica solta: arraste pela alça ✥ até uma borda da tela (em cima, embaixo, à esquerda ou à direita) e ela gruda sozinha.</small><button id="cfgAtualizar" class="pri">Atualizar app</button><div id="cfgVer"></div><div id="cfgSt"></div></div>
+  <div id="cfgBox"><b>Configurações</b><button id="cfgMover" class="sec">Mover barra de tarefas</button><small>A barra vem presa ao dedo/mouse: leve até uma borda da tela (em cima, embaixo, à esquerda ou à direita) e toque para fixar.</small><button id="cfgAtualizar" class="pri">Atualizar app</button><div id="cfgVer"></div><div id="cfgSt"></div></div>
   <div id="wrap"><canvas id="cv"></canvas><div id="zoom"><button id="zmais" aria-label="Aproximar">+</button><button id="zmenos" aria-label="Afastar">−</button></div><div id="ver"></div><div id="cotaEd"><small id="cotaTit">Medida da parede (mm)</small><input id="cotaIn" type="number" inputmode="decimal"><div class="l"><button id="cotaIni">MOVER DO INÍCIO</button><button id="cotaFim" class="pri">MOVER DO FIM</button></div><button id="cotaX">Cancelar</button></div><div id="toast"></div></div>
   <div class="bot" id="bar"></div>
   </div>
 </div>
-<div id="imaZonas"><div class="zc"><span>EM CIMA</span></div><div class="zb"><span>EMBAIXO</span></div><div class="ze"><span>À ESQUERDA</span></div><div class="zd"><span>À DIREITA</span></div></div>
+<div id="movBarra"><div id="movPrev"></div></div>
 
 <dialog id="dlgProjeto">
   <h3 style="margin:0 0 6px">Projeto</h3>
@@ -219,16 +214,16 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=83"></script>
-<script src="three.min.js?v=83"></script>
-<script src="calc.js?v=83"></script>
-<script src="vistas.js?v=83"></script>
-<script src="drive.js?v=83"></script>
-<script src="pdf.js?v=83"></script>
+<script src="geom.js?v=84"></script>
+<script src="three.min.js?v=84"></script>
+<script src="calc.js?v=84"></script>
+<script src="vistas.js?v=84"></script>
+<script src="drive.js?v=84"></script>
+<script src="pdf.js?v=84"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.83 · barra de tarefas solta com ímã nas 4 bordas · 24/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.84 · Mover barra: presa ao ponteiro, contorno cinza na borda · 24/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'); let ctx = cv.getContext('2d');   // let (v1.80): plantaLimpa desenha a mesma planta em outro canvas (planta pequena dos Cortes)
 
@@ -650,6 +645,7 @@ let penBt = 0;
 // Na Planta, já em Mover e sem nada aberto, tira a seleção (como na v1.68).
 function sairComandos() {
   let fez = false;
+  if (typeof fimMoverBarra === 'function' && fimMoverBarra(null)) return;   /* v1.84: levando a barra de tarefas: desiste e ela volta para onde estava */
   if (window.Calc) Calc.fechar(); fecharCota();
   const cfg = $('#cfgBox'); if (cfg && cfg.style.display === 'flex') { cfg.style.display = 'none'; fez = true; }
   if (modo !== 'mover' || drawing) {
@@ -1362,7 +1358,7 @@ async function verificarVersao() {
 // v1.67: posição dos botões. v1.83 (pedido): Configurações > "Mover barra de tarefas" solta a barra (flutuante, arrastada pela alça ✥) e ela gruda
 // como um ímã na borda da tela de que se aproxima: 'e' esquerda (padrão), 'd' direita, 'c' em cima, 'b' embaixo (guardado no aparelho; 'v'/'h' antigos
 // viram 'e'/'c'). Em qualquer borda vale a lógica da coluna da esquerda: alça do lado de dentro muda a espessura e a rolagem é própria.
-const BARRA = { pos: 'e', flut: false, hov: false };
+const BARRA = { pos: 'e', flut: false, hov: false, levando: false, ant: 'e', alvo: null };
 const NOME_POS = { e: 'à esquerda', d: 'à direita', c: 'em cima', b: 'embaixo' };
 function vertBarra() { return BARRA.pos === 'e' || BARRA.pos === 'd'; }
 // v1.70: largura da barra em pé (alça; guardada no aparelho); abaixo de 84 px o texto dos botões fica em pé
@@ -1375,7 +1371,6 @@ function altBotoes(h, salvar) {
   h = Math.max(36, Math.min(120, Math.round(h))); $('#app').style.setProperty('--ab', h + 'px');
   if (salvar) { try { localStorage.setItem('altBotoes', h); } catch (e) {} } window.dispatchEvent(new Event('resize')); return h;
 }
-function espBarra() { const ap = $('#app'), v = vertBarra(); return (parseFloat(ap.style.getPropertyValue(v ? '--lb' : '--ab')) || (v ? 124 : 58)) + 22; }   /* grudada: botões + rolagem (12) + alça (10) */
 (() => {
   const d = $('#topDiv'); let arr = null, ult = 0;
   d.addEventListener('pointerdown', (e) => {
@@ -1440,44 +1435,49 @@ function posFlut(x, y) {
   x = Math.max(v ? 0 : g, Math.min(innerWidth - r.width, x)); y = Math.max(v ? g : 0, Math.min(innerHeight - r.height, y));
   br.style.left = x + 'px'; br.style.top = y + 'px'; return [x, y];
 }
-// as 4 bordas marcadas (azul em cima, vermelho à esquerda, laranja embaixo, verde à direita) com a espessura que a barra vai ter; alvo = onde ela está grudando
-function zonasIma(on, alvo) {
-  const z = $('#imaZonas'), ap = $('#app'); z.classList.toggle('on', !!on); if (!on) return;
-  z.style.setProperty('--zw', ((parseFloat(ap.style.getPropertyValue('--lb')) || 124) + 22) + 'px'); z.style.setProperty('--zh', ((parseFloat(ap.style.getPropertyValue('--ab')) || 58) + 22) + 'px');
-  ['c', 'b', 'e', 'd'].forEach(k => z.querySelector('.z' + k).classList.toggle('alvo', k === alvo));
+// v1.84: LEVANDO A BARRA (pedido): ao tocar em "Mover barra de tarefas" a barra já vem presa ao ponteiro, como se a alça ✥ estivesse apertada:
+// anda com o mouse/caneta (sem apertar) ou com o dedo; perto de uma borda aparece o contorno tracejado cinza de onde ela vai ficar e
+// clicar/tocar/soltar ali fixa a barra. Sem as bordas coloridas da v1.83. Esc, botão da caneta ou dois toques no meio desistem (volta para onde estava).
+function previaBarra(k) {
+  const pv = $('#movPrev'), ap = $('#app'); BARRA.alvo = k || null; pv.classList.toggle('on', !!k); ap.classList.toggle('perto', !!k); if (!k) return;
+  const v = k === 'e' || k === 'd', t = (parseFloat(ap.style.getPropertyValue(v ? '--lb' : '--ab')) || (v ? 124 : 58)) + 22, m = 3;   /* t = espessura que a barra vai ter ali */
+  pv.style.left = ((k === 'd' ? innerWidth - t : 0) + m) + 'px'; pv.style.top = ((k === 'b' ? innerHeight - t : 0) + m) + 'px';
+  pv.style.width = ((v ? t : innerWidth) - 2 * m) + 'px'; pv.style.height = ((v ? innerHeight : t) - 2 * m) + 'px';
+}
+function levarBarra(x, y) {   /* a alça ✥ fica embaixo do ponteiro (em cima da barra em pé, à esquerda da deitada) */
+  const r = $('#barra').getBoundingClientRect();
+  if (vertBarra()) posFlut(x - r.width / 2, y + 18); else posFlut(x + 18, y - r.height / 2);
+}
+function moverBarra(x, y) {
+  if (BARRA.levando) return; BARRA.levando = true; BARRA.ant = BARRA.pos;
+  soltarBarra(); $('#movBarra').classList.add('on'); previaBarra(null); if (x !== undefined) levarBarra(x, y);
+  toast('Leve a barra até uma borda da tela e toque para fixar (Esc desiste)', 3500);
+}
+function fimMoverBarra(k) {   /* k = borda escolhida; sem k = desistiu e a barra volta para onde estava */
+  if (!BARRA.levando) return false; BARRA.levando = false; $('#movBarra').classList.remove('on'); previaBarra(null);
+  posBotoes(k || BARRA.ant, !!k); toast(k ? 'Barra de tarefas fixada ' + NOME_POS[k] : 'Barra de tarefas: ficou onde estava'); return true;
 }
 (() => {
-  const gr = $('#barGrip'); let arr = null;
-  const dist = (x, y) => ({ e: x, d: innerWidth - x, c: y, b: innerHeight - y });
-  const perto = (ds, tol) => { let k = null; for (const q in ds) if (ds[q] < tol && (!k || ds[q] < ds[k])) k = q; return k; };
-  gr.addEventListener('pointerdown', (e) => {
-    e.preventDefault(); e.stopPropagation(); try { document.documentElement.setPointerCapture(e.pointerId); } catch (_) {}   /* captura na página: a alça some quando a barra gruda */
-    const r = $('#barra').getBoundingClientRect(); arr = { id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top, tol: e.pointerType === 'touch' ? 60 : 44 };
-    zonasIma(true, null);
-  });
-  window.addEventListener('pointermove', (e) => {
-    if (!arr || e.pointerId !== arr.id) return; e.preventDefault();
-    const x = e.clientX, y = e.clientY, ds = dist(x, y);
-    if (!BARRA.flut) {   /* grudada: fica grudada até ser puxada para longe da borda (ou chegar mais perto de outra borda, no canto) */
-      const k = perto(ds, arr.tol);
-      if (k && k !== BARRA.pos && ds[k] + 10 < ds[BARRA.pos]) { posBotoes(k, false); zonasIma(true, k); return; }
-      if (ds[BARRA.pos] <= espBarra() + 40) return;
-      soltarBarra(); const r = $('#barra').getBoundingClientRect();
-      if (vertBarra()) { arr.dx = r.width / 2; arr.dy = -18; } else { arr.dx = -18; arr.dy = r.height / 2; }   /* a alça fica embaixo do dedo */
-    }
-    const k = perto(ds, arr.tol);
-    if (k) { posBotoes(k, false); zonasIma(true, k); return; }   /* ímã: chegou perto da borda, gruda */
-    posFlut(x - arr.dx, y - arr.dy); zonasIma(true, null);
-  }, { passive: false });
-  const fim = (e) => {
-    if (!arr || e.pointerId !== arr.id) return; arr = null;
-    if (BARRA.flut) { zonasIma(true, null); return; }   /* largada no meio: continua solta e as bordas continuam marcadas */
-    zonasIma(false); posBotoes(BARRA.pos, true); toast('Barra de tarefas fixada ' + NOME_POS[BARRA.pos]);
+  const mv = $('#movBarra'), duplo = criarDuplo();
+  const perto = (x, y, dedo) => {   /* a borda mais perto, se o ponteiro está dentro da faixa que a barra ocuparia ali (no mínimo 70 px dedo / 50 px mouse e caneta) */
+    const ap = $('#app'), lb = (parseFloat(ap.style.getPropertyValue('--lb')) || 124) + 22, ab = (parseFloat(ap.style.getPropertyValue('--ab')) || 58) + 22, base = dedo ? 70 : 50;
+    const ds = { e: [x, lb], d: [innerWidth - x, lb], c: [y, ab], b: [innerHeight - y, ab] }; let k = null;
+    for (const q in ds) if (ds[q][0] < Math.max(base, ds[q][1]) && (!k || ds[q][0] < ds[k][0])) k = q;
+    return k;
   };
-  window.addEventListener('pointerup', fim); window.addEventListener('pointercancel', fim);
-  window.addEventListener('resize', () => { if (BARRA.flut) { const br = $('#barra'); posFlut(parseFloat(br.style.left) || 0, parseFloat(br.style.top) || 0); } });   /* girou o tablet: a barra solta não sai da tela */
+  const anda = (e) => { e.preventDefault(); levarBarra(e.clientX, e.clientY); previaBarra(perto(e.clientX, e.clientY, e.pointerType === 'touch')); };
+  mv.addEventListener('pointerdown', (e) => { if (e.pointerType === 'pen' && (e.button === 2 || e.button === 5)) return; try { mv.setPointerCapture(e.pointerId); } catch (_) {} anda(e); });
+  mv.addEventListener('pointermove', anda);
+  mv.addEventListener('pointerup', (e) => {
+    anda(e); if (BARRA.alvo) { fimMoverBarra(BARRA.alvo); return; }
+    if (duplo(e.clientX, e.clientY, true, e.pointerType === 'pen')) fimMoverBarra(null);   /* dois toques no meio: desiste */
+  });
+  mv.addEventListener('pointercancel', () => previaBarra(null));
+  mv.addEventListener('contextmenu', (e) => e.preventDefault());
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && BARRA.levando) { e.stopImmediatePropagation(); e.preventDefault(); fimMoverBarra(null); } }, true);
+  window.addEventListener('resize', () => { if (BARRA.flut) { const br = $('#barra'); posFlut(parseFloat(br.style.left) || 0, parseFloat(br.style.top) || 0); } if (BARRA.alvo) previaBarra(BARRA.alvo); });   /* girou o tablet */
 })();
-$('#cfgMover').addEventListener('click', () => { $('#cfgBox').style.display = 'none'; soltarBarra(); zonasIma(true, null); toast('Arraste a barra pela alça ✥ até uma borda da tela', 3000); });
+$('#cfgMover').addEventListener('click', (e) => { $('#cfgBox').style.display = 'none'; if (e.detail) moverBarra(e.clientX, e.clientY); else moverBarra(); });   /* pelo teclado (sem ponteiro): começa no meio da tela */
 largBotoes(+localStorage.getItem('largBotoes') || 124, false);
 altBotoes(+localStorage.getItem('altBotoes') || 58, false);
 posBotoes(localStorage.getItem('posBotoes') || 'e', false);

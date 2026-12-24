@@ -19,8 +19,8 @@ v1.3 - novas telas (botões no topo):
   Gerar PDF: detalhamento em folhas A3 com carimbo (planta baixa com cotas e quadro de esquadrias, planta de pontos com legenda,
     cortes A–A e B–B), escala automática. Os dados do escritório (logo, contatos, responsáveis, observações) ficam só no aparelho:
     na primeira vez toque em "Importar carimbo (arquivo)" e escolha CARIMBO\carimbo-JP.json (nesta pasta do Drive).
-  Barra de tarefas (v1.83): Configurações (⚙) > "Mover barra de tarefas" solta a barra; arraste pela alça ✥ até uma borda
-    (em cima, embaixo, à esquerda ou à direita) e ela gruda sozinha. A alça do lado de dentro muda a largura/altura (dois toques: volta ao normal).
+  Barra de tarefas (v1.84): Configurações (⚙) > "Mover barra de tarefas": a barra vem presa ao dedo/mouse; leve até uma borda
+    (em cima, embaixo, à esquerda ou à direita), aparece o contorno tracejado de onde ela vai ficar, toque para fixar (Esc ou dois toques desistem). A alça do lado de dentro muda a largura/altura (dois toques: volta ao normal).
   Os módulos e pontos vão no .json (campo "modulos" de cada pavimento, com polígono em planta, altura e portas). O suplemento ainda NÃO lê esse campo (só paredes, pilares e portas).
 Janelas ainda não existem (só portas).
 

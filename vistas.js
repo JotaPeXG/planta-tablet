@@ -159,7 +159,7 @@ function lin(buf, zb, W, H, x0, y0, w0, x1, y1, w1, col, grosso) {
     }
   }
 }
-const BG = (255 << 24) | (251 << 16) | (247 << 8) | 246, BORDA = (255 << 24) | (128 << 16) | (114 << 8) | 107;
+const BG = (255 << 24) | (251 << 16) | (247 << 8) | 246, BORDA = (255 << 24) | (66 << 16) | (53 << 8) | 47;   // v1.96: borda mais escura (#2f3542, como no WebGL)
 const NEAR = 60;
 function clipNear(P) {   // P: vértices [xc,yc,zc] da câmera; recorta em zc >= NEAR
   const out = [];
@@ -279,10 +279,74 @@ function glPronto() {
   if (GL !== null) return GL;
   try {
     if (!window.THREE) return (GL = false);
-    const r = new THREE.WebGLRenderer({ canvas: document.createElement('canvas'), antialias: true, preserveDrawingBuffer: true, logarithmicDepthBuffer: true });
+    const r = new THREE.WebGLRenderer({ canvas: document.createElement('canvas'), antialias: true, preserveDrawingBuffer: true });   // v1.96: sem logarithmicDepthBuffer (ele grava a profundidade no shader e anula o polygonOffset das faces: as linhas sumiam dentro delas)
     r.setClearColor(0xf6f7fb, 1); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; GL = r;
   } catch (e) { GL = false; }
   return GL;
+}
+// ---- v1.96 (pedido do usuário: motor gráfico melhor, texturas, linhas de contorno mais vivas)
+// LUZ AMBIENTE: uma "sala de estúdio" clara com painéis de luz vira mapa de ambiente (PMREM): as faces pegam a luz da sala inteira, não só do sol
+let AMB = null;
+function ambiente(r) {
+  if (AMB !== null) return AMB;
+  try {
+    const th = THREE, sc = new th.Scene(), cx = new th.BoxGeometry(1, 1, 1);
+    const sala = new th.Mesh(cx, new th.MeshBasicMaterial({ color: 0x4a4f58, side: th.BackSide })); sala.scale.set(20, 20, 20); sc.add(sala);
+    const painel = (x, y, z, sx, sy, sz, k) => { const m = new th.Mesh(cx, new th.MeshBasicMaterial({ color: new th.Color(k, k, k) })); m.position.set(x, y, z); m.scale.set(sx, sy, sz); sc.add(m); };
+    painel(0, 0, 9.6, 14, 14, 0.2, 0.85);                                                 // teto claro (Z para cima, como a planta)
+    painel(-9.6, -2, 3, 0.2, 8, 5, 0.8); painel(9.6, 3, 3, 0.2, 7, 5, 0.6); painel(2, -9.6, 3, 7, 0.2, 5, 0.7); painel(-3, 9.6, 3, 7, 0.2, 5, 0.5);
+    const pm = new th.PMREMGenerator(r); AMB = pm.fromScene(sc, 0.04).texture; pm.dispose(); cx.dispose();
+  } catch (e) { console.warn('ambiente', e); AMB = false; }
+  return AMB;
+}
+// TEXTURAS DOS MÓDULOS (suplemento 2.259+): a imagem vem no arquivo da biblioteca (data URL) e fica guardada aqui; ao terminar de carregar, as cenas redesenham
+const TEXMOD = new Map();
+function texModulo(T, cena) {
+  let t = TEXMOD.get(T.img);
+  if (!t) {
+    t = new THREE.TextureLoader().load(T.img, () => { t.userData.cenas.forEach(c => c.pedir()); });
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace || t.colorSpace; t.anisotropy = 8; t.userData.cenas = new Set(); TEXMOD.set(T.img, t);
+  }
+  if (cena) t.userData.cenas.add(cena);
+  return t;
+}
+// UV de "caixa" nas coordenadas do módulo (SolidWorks: X largura, Y altura, Z profundidade): face em pé = imagem em pé (veio vertical, regra do usuário);
+// tampo/base = veio ao longo da largura. T.w x T.h = quanto a imagem cobre em mm (o mesmo tamanho da aparência no SolidWorks).
+function uvCaixa(a, b, c, T, uv) {
+  const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+  const nx = Math.abs(uy * vz - uz * vy), ny = Math.abs(uz * vx - ux * vz), nz = Math.abs(ux * vy - uy * vx);
+  [a, b, c].forEach(p => {
+    if (ny >= nx && ny >= nz) uv.push(p[2] / T.w, p[0] / T.h);        // tampo / base
+    else if (nx >= nz) uv.push(p[2] / T.w, p[1] / T.h);               // lateral (olha para X)
+    else uv.push(p[0] / T.w, p[1] / T.h);                             // frente / fundo (olha para Z)
+  });
+}
+// LINHAS DE CONTORNO GROSSAS: o WebGL só desenha linha de 1 px; aqui cada linha vira uma faixa de LARG px (2 triângulos virados para a tela),
+// cortada no plano da câmera e um tiquinho à frente da face (log depth) para não sumir dentro dela
+const LARG_LINHA = 1.7, COR_LINHA = '#2f3542';
+function linhasGrossas(seg, cor) {   // seg = [ax, ay, az, bx, by, bz, ...]
+  const th = THREE, n = seg.length / 6, P = new Float32Array(n * 12), O = new Float32Array(n * 12), L = new Float32Array(n * 4), idx = new Uint32Array(n * 6);
+  for (let s = 0; s < n; s++) {
+    const a = s * 6, ord = [[0, 3, 1], [0, 3, -1], [3, 0, -1], [3, 0, 1]];   // [este ponto, o outro, lado]
+    ord.forEach((q, k) => { for (let i = 0; i < 3; i++) { P[(s * 4 + k) * 3 + i] = seg[a + q[0] + i]; O[(s * 4 + k) * 3 + i] = seg[a + q[1] + i]; } L[s * 4 + k] = q[2]; });
+    idx.set([s * 4, s * 4 + 1, s * 4 + 2, s * 4 + 2, s * 4 + 1, s * 4 + 3], s * 6);
+  }
+  const g = new th.BufferGeometry(); g.setAttribute('position', new th.BufferAttribute(P, 3)); g.setAttribute('outro', new th.BufferAttribute(O, 3)); g.setAttribute('lado', new th.BufferAttribute(L, 1)); g.setIndex(new th.BufferAttribute(idx, 1));
+  const m = new th.ShaderMaterial({
+    uniforms: { res: { value: new th.Vector2(1000, 1000) }, larg: { value: LARG_LINHA }, perto: { value: 10 }, cor: { value: new th.Vector3(...hexRgb(cor || COR_LINHA).map(v => v / 255)) } },   // cor já em sRGB (o shader escreve direto)
+    extensions: { fragDepth: true },
+    vertexShader: 'uniform vec2 res; uniform float larg; uniform float perto; attribute vec3 outro; attribute float lado;\n#include <common>\n#include <logdepthbuf_pars_vertex>\n'
+      + 'void main() { vec4 a = modelViewMatrix * vec4(position, 1.0); vec4 b = modelViewMatrix * vec4(outro, 1.0);\n'
+      + ' if (a.z > -perto && b.z > -perto) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }\n'
+      + ' if (a.z > -perto) a.xyz = mix(a.xyz, b.xyz, (-perto - a.z) / (b.z - a.z)); else if (b.z > -perto) b.xyz = mix(b.xyz, a.xyz, (-perto - b.z) / (a.z - b.z));\n'
+      + ' vec4 ca = projectionMatrix * a, cb = projectionMatrix * b; vec2 sa = ca.xy / ca.w * res * 0.5, sb = cb.xy / cb.w * res * 0.5, d = sb - sa; float l = length(d); d = l > 1e-5 ? d / l : vec2(1.0, 0.0);\n'
+      + ' vec2 off = (vec2(-d.y, d.x) * lado - d) * larg * 0.5; ca.xy += off / (res * 0.5) * ca.w; gl_Position = ca;\n'
+      + '#include <logdepthbuf_vertex>\n#if defined( USE_LOGDEPTHBUF ) && !defined( USE_LOGDEPTHBUF_EXT )\n gl_Position.z -= 0.0004 * gl_Position.w;\n#endif\n}',
+    fragmentShader: 'uniform vec3 cor;\n#include <common>\n#include <logdepthbuf_pars_fragment>\n'
+      + 'void main() {\n#if defined( USE_LOGDEPTHBUF ) && defined( USE_LOGDEPTHBUF_EXT )\n gl_FragDepthEXT = (vIsPerspective == 0.0 ? gl_FragCoord.z : log2(vFragDepth) * logDepthBufFC * 0.5) - 0.00006;\n#endif\n gl_FragColor = vec4(cor, 1.0); }',
+    side: th.DoubleSide
+  });
+  const me = new th.Mesh(g, m); me.frustumCulled = false; me.userData.linha = true; return me;
 }
 Cena.prototype.montarGL = function () {
   const th = THREE, pos = [], nor = [], col = [], lin = [], TX = {}, mn = [1e12, 1e12, 1e12], mx = [-1e12, -1e12, -1e12], cc = {};
@@ -368,7 +432,7 @@ Cena.prototype.montarGL = function () {
     const r = ns.filter(Boolean); let vis = r.length === 1; for (let i = 0; !vis && i < r.length; i++) for (let j = i + 1; j < r.length; j++) if (dot(r[i], r[j]) < 0.97) { vis = true; break; }
     if (vis) lin.push(e.a[0], e.a[1], e.a[2], e.b[0], e.b[1], e.b[2]);
   });
-  if (this._cena3) { this._cena3.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+  if (this._cena3) { this._cena3.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.isShaderMaterial) o.material.dispose(); }); }
   const sc = new th.Scene(), g = new th.BufferGeometry();
   g.setAttribute('position', new th.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new th.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new th.Float32BufferAttribute(col, 3));
   const mesh = new th.Mesh(g, new th.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
@@ -378,28 +442,43 @@ Cena.prototype.montarGL = function () {
     const tx = new th.CanvasTexture(texPedra(k)); tx.wrapS = tx.wrapT = th.RepeatWrapping; tx.colorSpace = th.SRGBColorSpace || tx.colorSpace; tx.anisotropy = 4;
     const m = new th.Mesh(tg, new th.MeshStandardMaterial({ map: tx, roughness: 0.4, metalness: 0.05, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })); m.castShadow = true; m.receiveShadow = true; sc.add(m); malhas.push(m);
   });
-  const lg = new th.BufferGeometry(); lg.setAttribute('position', new th.Float32BufferAttribute(lin, 3)); sc.add(new th.LineSegments(lg, new th.LineBasicMaterial({ color: 0x6b7280 })));
+  if (lin.length) sc.add(linhasGrossas(lin));   // v1.96: linhas de contorno grossas e escuras (antes 1 px cinza-claro, LineBasicMaterial 0x6b7280)
   (this.malhas || []).forEach(mb => {   /* v1.90: módulos da biblioteca: uma malha com um material por cor, linhas só nas quinas (> 28°) */
     for (let i = 0; i < 3; i++) { mn[i] = Math.min(mn[i], mb.bb[i]); mx[i] = Math.max(mx[i], mb.bb[3 + i]); }
     const gg = new th.BufferGeometry(); gg.setAttribute('position', new th.BufferAttribute(mb.pos, 3)); gg.setIndex(new th.BufferAttribute(mb.idx, 1));
-    const mats = mb.grupos.map((g, k) => { gg.addGroup(g[1] * 3, g[2] * 3, k); return new th.MeshStandardMaterial({ color: g[0], roughness: 0.85, metalness: 0.05, flatShading: true, side: th.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }); });
-    const mm = new th.Mesh(gg, mats); mm.castShadow = true; mm.receiveShadow = true; sc.add(mm); malhas.push(mm);
-    if (mb.idx.length / 3 < 120000) sc.add(new th.LineSegments(new th.EdgesGeometry(gg, 28), new th.LineBasicMaterial({ color: 0x6b7280 })));
+    // v1.96: grupo com textura (4º número, suplemento 2.259+) sai daqui e vira triângulos soltos com UV de caixa nas coordenadas do módulo
+    const texs = mb.texturas || [], comTex = mb.loc ? mb.grupos.filter(g => g[3] != null && texs[g[3]] && texs[g[3]].img) : [];
+    const mats = []; mb.grupos.forEach(g => { if (comTex.indexOf(g) >= 0) return; gg.addGroup(g[1] * 3, g[2] * 3, mats.length); mats.push(new th.MeshStandardMaterial({ color: g[0], roughness: 0.8, metalness: 0.02, flatShading: true, side: th.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })); });
+    if (mats.length) { const mm = new th.Mesh(gg, mats); mm.castShadow = true; mm.receiveShadow = true; sc.add(mm); malhas.push(mm); }
+    comTex.forEach(g => {
+      const T = texs[g[3]], P = mb.pos, Lc = mb.loc, I = mb.idx, pos = [], uv = [];
+      for (let t = g[1]; t < g[1] + g[2]; t++) {
+        const q = [I[t * 3] * 3, I[t * 3 + 1] * 3, I[t * 3 + 2] * 3];
+        q.forEach(k => pos.push(P[k], P[k + 1], P[k + 2])); uvCaixa(...q.map(k => [Lc[k], Lc[k + 1], Lc[k + 2]]), T, uv);
+      }
+      const tg = new th.BufferGeometry(); tg.setAttribute('position', new th.Float32BufferAttribute(pos, 3)); tg.setAttribute('uv', new th.Float32BufferAttribute(uv, 2));
+      const m = new th.Mesh(tg, new th.MeshStandardMaterial({ map: texModulo(T, this), roughness: 0.72, metalness: 0.02, flatShading: true, side: th.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+      m.castShadow = true; m.receiveShadow = true; sc.add(m); malhas.push(m);
+    });
+    if (mb.idx.length / 3 < 120000) { const eg = new th.EdgesGeometry(gg, 28); sc.add(linhasGrossas(eg.attributes.position.array)); eg.dispose(); }
   });
   const ctr = mn[0] < 1e11 ? [(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2] : [0, 0, 0], R = mn[0] < 1e11 ? Math.hypot(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]) / 2 : 1000;
-  sc.add(new th.HemisphereLight(0xffffff, 0xcfd3dc, 2.3));
-  const sol = new th.DirectionalLight(0xffffff, 1.0); sol.position.set(ctr[0] + LUZ[0] * R * 2, ctr[1] + LUZ[1] * R * 2, ctr[2] + LUZ[2] * R * 2); sol.target.position.set(ctr[0], ctr[1], ctr[2]); sc.add(sol, sol.target);
+  const amb = GL ? ambiente(GL) : null; if (amb) sc.environment = amb;   // v1.96: luz da sala inteira (mapa de ambiente); com ele a luz de céu/chão fica mais fraca
+  sc.add(new th.HemisphereLight(0xffffff, 0xcfd3dc, amb ? 1.3 : 2.3));
+  const sol = new th.DirectionalLight(0xffffff, amb ? 1.0 : 1.0); sol.position.set(ctr[0] + LUZ[0] * R * 2, ctr[1] + LUZ[1] * R * 2, ctr[2] + LUZ[2] * R * 2); sol.target.position.set(ctr[0], ctr[1], ctr[2]); sc.add(sol, sol.target);
   sol.castShadow = true; sol.shadow.mapSize.set(2048, 2048); Object.assign(sol.shadow.camera, { left: -R * 1.1, right: R * 1.1, top: R * 1.1, bottom: -R * 1.1, near: 1, far: R * 4.5 }); sol.shadow.bias = -0.0004; sol.shadow.normalBias = 3; sol.shadow.radius = 3;
+  this._linhas = []; sc.traverse(o => { if (o.userData && o.userData.linha) this._linhas.push(o); });
   this._cena3 = sc; this._malha = mesh; this._malhas = malhas; this._geo = true; this._cam3 = this._cam3 || new th.PerspectiveCamera(45.24, 1, 10, 1e6);
 };
 Cena.prototype.desenharGL = function (gl) {
   this.rot.forEach(rt => { rt._s = null; });
   const th = THREE, cv = this.cv, r = cv.getBoundingClientRect(), cw = r.width, chh = r.height; if (cw < 4 || chh < 4) return true;
-  const rs = this.ptrs.size > 0 ? 1 : Math.min(window.devicePixelRatio || 1, 1.5), W = Math.max(2, Math.round(cw * rs)), H = Math.max(2, Math.round(chh * rs));
+  const rs = this.ptrs.size > 0 ? 1 : Math.min(window.devicePixelRatio || 1, 2), W = Math.max(2, Math.round(cw * rs)), H = Math.max(2, Math.round(chh * rs));   // v1.96: parada = até 2x (antes 1,5x); mexendo = 1x (rápido)
   if (!this._geo) this.montarGL();
   gl.setPixelRatio(1); gl.setSize(W, H, false);
   const cam = this.cam(cw, chh), pc = this._cam3; pc.aspect = cw / chh; pc.near = Math.max(10, Math.min(2000, this.dist / 100)); pc.far = this.dist * 60 + 200000; pc.up.set(0, 0, 1);
   pc.position.set(cam.eye[0], cam.eye[1], cam.eye[2]); pc.lookAt(this.tgt[0], this.tgt[1], this.tgt[2]); pc.updateProjectionMatrix(); pc.updateMatrixWorld();
+  (this._linhas || []).forEach(l => { const u = l.material.uniforms; u.res.value.set(W, H); u.perto.value = pc.near; u.larg.value = LARG_LINHA * rs; });   // v1.96: linhas grossas na escala da tela
   gl.render(this._cena3, pc);
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
   const c = cv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(gl.domElement, 0, 0, W, H); c.setTransform(rs, 0, 0, rs, 0, 0);

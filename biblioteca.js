@@ -50,7 +50,8 @@ const Biblioteca = (() => {
       out[i] = x; out[i + 1] = y; out[i + 2] = z;
       if (x < bb[0]) bb[0] = x; if (y < bb[1]) bb[1] = y; if (z < bb[2]) bb[2] = z; if (x > bb[3]) bb[3] = x; if (y > bb[4]) bb[4] = y; if (z > bb[5]) bb[5] = z;
     }
-    return { pos: out, idx: mh.idx, grupos: mh.grupos, bb: bb };
+    // v1.96: loc = coordenadas do próprio módulo (SolidWorks, Y para cima) para a textura acompanhar o módulo; grupo com 4º número = textura (suplemento 2.259+)
+    return { pos: out, idx: mh.idx, grupos: mh.grupos, bb: bb, loc: mh.pos, texturas: (BIB && BIB.texturas) || [] };
   }
   const pegada = (m) => { const a = (m.ang || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [m.x + u * m.W / 2 * c - v * m.D / 2 * s, m.y + u * m.W / 2 * s + v * m.D / 2 * c]); };
 

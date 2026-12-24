@@ -50,6 +50,7 @@
   #app.pos-c #cfgBox { left:auto; right:8px; top:calc(var(--ab,58px) + 30px); bottom:auto; }
   #app.pos-b #cfgBox { left:auto; right:8px; bottom:calc(var(--ab,58px) + 30px); }
   #app.flut #cfgBox { left:50%; right:auto; top:50%; bottom:auto; transform:translate(-50%, -50%); }
+  #cfgGpu { font-size:12px; color:#6b7280; line-height:1.35; }   /* v1.99: motor 3D do aparelho (WebGL / WebGPU) */
   #cfgVer { font-size:13px; color:#374151; } #cfgSt { font-size:14px; font-weight:700; }
   #cfgFundoCor { display:none; flex-direction:column; gap:8px; }   /* v1.93: fundo da planta em cor sólida: escolher a cor e com/sem grade */
   #cfgBox #cfgCor { display:flex; align-items:center; gap:10px; padding:0 12px; text-align:left; }
@@ -155,7 +156,7 @@
 </head>
 <body>
 <div id="abertura"><canvas class="abGrade"></canvas><canvas class="abLogo"></canvas><div class="abPular">toque para pular</div></div>
-<script src="logo.js?v=98"></script>
+<script src="logo.js?v=99"></script>
 <div id="app" class="pos-e">
   <div id="barra">
   <div id="barGrip">✥</div>
@@ -193,7 +194,7 @@
   <div id="topDiv" class="divBotoes" title="Arraste para aumentar ou diminuir a barra de botões (dois toques: volta ao normal)"></div>
   </div>
   <div id="main">
-  <div id="cfgBox"><b>Configurações</b><button id="cfgMover" class="sec">Mover barra de tarefas</button><small>A barra vem presa ao dedo/mouse: leve até uma borda da tela (em cima, embaixo, à esquerda ou à direita) e toque para fixar.</small><label>Fundo da planta<select id="cfgFundo"><option value="branco">Branco (como antes)</option><option value="cor">Cor sólida</option></select></label><div id="cfgFundoCor"><button id="cfgCor" class="sec"><i id="cfgCorAm"></i><span id="cfgCorTx"></span></button><label>Grade de desenho<select id="cfgGrade"><option value="1">Com grade</option><option value="0">Sem grade</option></select></label></div><button id="cfgAtualizar" class="pri">Atualizar app</button><div id="cfgVer"></div><div id="cfgSt"></div></div>
+  <div id="cfgBox"><b>Configurações</b><button id="cfgMover" class="sec">Mover barra de tarefas</button><small>A barra vem presa ao dedo/mouse: leve até uma borda da tela (em cima, embaixo, à esquerda ou à direita) e toque para fixar.</small><label>Fundo da planta<select id="cfgFundo"><option value="branco">Branco (como antes)</option><option value="cor">Cor sólida</option></select></label><div id="cfgFundoCor"><button id="cfgCor" class="sec"><i id="cfgCorAm"></i><span id="cfgCorTx"></span></button><label>Grade de desenho<select id="cfgGrade"><option value="1">Com grade</option><option value="0">Sem grade</option></select></label></div><button id="cfgAtualizar" class="pri">Atualizar app</button><div id="cfgVer"></div><div id="cfgSt"></div><div id="cfgGpu"></div></div>
   <div id="wrap"><canvas id="cv"></canvas><div id="zoom"><button id="zmais" aria-label="Aproximar">+</button><button id="zmenos" aria-label="Afastar">−</button></div><div id="ver"></div><div id="cotaEd"><small id="cotaTit">Medida da parede (mm)</small><input id="cotaIn" type="number" inputmode="decimal"><div class="l"><button id="cotaIni">MOVER DO INÍCIO</button><button id="cotaFim" class="pri">MOVER DO FIM</button></div><button id="cotaX">Cancelar</button></div><div id="toast"></div></div>
   <div class="bot" id="bar"></div>
   </div>
@@ -233,19 +234,19 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=98"></script>
-<script src="three.min.js?v=98"></script>
-<script src="calc.js?v=98"></script>
-<script src="cor.js?v=98"></script>
-<script src="vistas.js?v=98"></script>
-<script src="drive.js?v=98"></script>
-<script src="pdf.js?v=98"></script>
-<script src="biblioteca.js?v=98"></script>
-<script src="construtor.js?v=98"></script>
+<script src="geom.js?v=99"></script>
+<script src="three.min.js?v=99"></script>
+<script src="calc.js?v=99"></script>
+<script src="cor.js?v=99"></script>
+<script src="vistas.js?v=99"></script>
+<script src="drive.js?v=99"></script>
+<script src="pdf.js?v=99"></script>
+<script src="biblioteca.js?v=99"></script>
+<script src="construtor.js?v=99"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.98 · Criar módulo: o construtor de módulo do SolidWorks no tablet · 24/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.99 · Criar módulo (construtor do SolidWorks); Configurações mostra o motor 3D do aparelho (WebGL/WebGPU) · 24/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'); let ctx = cv.getContext('2d');   // let (v1.80): plantaLimpa desenha a mesma planta em outro canvas (planta pequena dos Cortes)
 
@@ -1628,7 +1629,15 @@ function editarModuloConstrutor(m) {
   if (!window.Construtor || !Construtor.abrir || !m || !m.cm) return;
   Construtor.abrir({ serial: m.cm, editar: true, nomes: nomesModulos(), aoCriar: (o) => { antes(); m.cm = o.cm; m.nome = o.nome; m.W = Math.round(o.W); m.D = Math.round(o.D); m.H = Math.round(o.H); mudou(); toast(m.nome + ': módulo alterado'); } });
 }
-$('#config').addEventListener('click', () => { const b = $('#cfgBox'); const abre = b.style.display !== 'flex'; b.style.display = abre ? 'flex' : 'none'; if (abre) { renderFundo(); verificarVersao(); } });
+$('#config').addEventListener('click', () => { const b = $('#cfgBox'); const abre = b.style.display !== 'flex'; b.style.display = abre ? 'flex' : 'none'; if (abre) { renderFundo(); verificarVersao(); infoGpu(); } });
+// v1.99 (pergunta do usuário: dá para usar o OpenGL em vez do WebGL?): no navegador só existem WebGL e WebGPU; esta linha mostra o que ESTE aparelho tem
+function infoGpu() {
+  const el = $('#cfgGpu'); if (!el) return; let t = 'Motor 3D: ';
+  try { const c = document.createElement('canvas'), gl = c.getContext('webgl2') || c.getContext('webgl'); if (!gl) t += 'sem WebGL (desenho por software)'; else { const ex = gl.getExtension('WEBGL_debug_renderer_info'); t += (typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext ? 'WebGL 2' : 'WebGL 1') + (ex ? ' · ' + gl.getParameter(ex.UNMASKED_RENDERER_WEBGL) : ''); } } catch (e) { t += '?'; }
+  el.textContent = t + ' · WebGPU: verificando…';
+  if (!navigator.gpu) { el.textContent = t + ' · WebGPU: não disponível'; return; }
+  navigator.gpu.requestAdapter().then(a => { el.textContent = t + ' · WebGPU: ' + (a ? 'disponível' + (a.info && a.info.vendor ? ' (' + a.info.vendor + (a.info.architecture ? ' ' + a.info.architecture : '') + ')' : '') : 'não disponível'); }).catch(() => { el.textContent = t + ' · WebGPU: não disponível'; });
+}
 // v1.93: fundo da planta (Configurações): branco ou cor sólida; a cor se escolhe na janela parecida com a do PowerToys (cor.js), com prévia ao vivo e Cancelar desfazendo
 function renderFundo() { $('#cfgFundo').value = fundo.tipo; $('#cfgFundoCor').style.display = fundo.tipo === 'cor' ? 'flex' : 'none'; $('#cfgCorAm').style.background = fundo.cor; $('#cfgCorTx').textContent = fundo.cor + ' · trocar cor'; $('#cfgGrade').value = fundo.grade ? '1' : '0'; }
 function escolherCorFundo() {

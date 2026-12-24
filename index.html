@@ -37,6 +37,7 @@
   #app.horiz .rolBotoes::before { left:4px; right:4px; top:5px; bottom:auto; width:auto; height:2px; }
   #app.horiz .rolBotoes > div { left:4px; right:auto; top:2px; bottom:2px; }
   .bot { background:#fff; border-top:1px solid #d1d5db; padding:6px 8px; display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap; min-height:56px; }   /* botões sempre alinhados com as caixas (não com o título delas) */
+  .bot #bDesf { margin-left:auto; white-space:nowrap; }   /* v1.92: Desfazer sempre no fim da barra, encostado à direita */
   button, select, input { font:inherit; }
   .top button, .top select { min-height:32px; flex:0 0 auto; border:0; border-radius:8px; background:#374151; color:#fff; padding:3px 6px; font-weight:600; font-size:12.5px; line-height:1.12; white-space:normal; }
   #cfgBox { position:fixed; left:calc(var(--lb,124px) + 34px); bottom:8px; z-index:40; display:none; flex-direction:column; gap:8px; width:290px; background:#fff; border:1px solid #d1d5db; border-radius:12px; padding:12px; box-shadow:0 8px 26px #0005; }
@@ -151,7 +152,7 @@
 </head>
 <body>
 <div id="abertura"><canvas class="abGrade"></canvas><canvas class="abLogo"></canvas><div class="abPular">toque para pular</div></div>
-<script src="logo.js?v=91"></script>
+<script src="logo.js?v=92"></script>
 <div id="app" class="pos-e">
   <div id="barra">
   <div id="barGrip">✥</div>
@@ -228,17 +229,17 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=91"></script>
-<script src="three.min.js?v=91"></script>
-<script src="calc.js?v=91"></script>
-<script src="vistas.js?v=91"></script>
-<script src="drive.js?v=91"></script>
-<script src="pdf.js?v=91"></script>
-<script src="biblioteca.js?v=91"></script>
+<script src="geom.js?v=92"></script>
+<script src="three.min.js?v=92"></script>
+<script src="calc.js?v=92"></script>
+<script src="vistas.js?v=92"></script>
+<script src="drive.js?v=92"></script>
+<script src="pdf.js?v=92"></script>
+<script src="biblioteca.js?v=92"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.91 · setas: toque soma ao lado (+/−), cota do meio centralizada · 24/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.92 · botão Desfazer no fim da barra de baixo · 24/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'); let ctx = cv.getContext('2d');   // let (v1.80): plantaLimpa desenha a mesma planta em outro canvas (planta pequena dos Cortes)
 
@@ -925,6 +926,7 @@ function renderBar() {
   } else if (modo === 'apagar') {
     h += '<span class="msg">Toque no que quer apagar: parede (só o trecho tocado), pilar, porta ou módulo.</span>';
   } else h += renderSel();
+  h += '<button id="bDesf" title="Desfazer a última ação (Ctrl+Z)">↶ Desfazer</button>';   /* v1.92: pedido do usuário, sempre no fim da barra */
   b.innerHTML = h;
 }
 function renderSel() {
@@ -965,6 +967,7 @@ function renderSel() {
 const bar = $('#bar');
 bar.addEventListener('click', (e) => {
   const id = e.target.id; if (!id) return;
+  if (id === 'bDesf') { desfazer(); return; }   /* v1.92: igual ao Ctrl+Z */
   if (id === 'wLado') { S.lado = -S.lado; mudou(); }
   else if (/^(jL|oL)[pm]$/.test(id)) {   // setas da largura: 800 -> 900 / 700; valor quebrado encaixa na centena (850 -> 900 / 800)
     const inp = $('#' + id.slice(0, 2)), k = id[0] === 'j' ? 'jl' : 'pl', v = parseFloat(inp.value) || opc[k];

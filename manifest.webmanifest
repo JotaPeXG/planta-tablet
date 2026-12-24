@@ -1,7 +1,7 @@
 {
-  "name": "Planta Tablet",
-  "short_name": "Planta",
-  "description": "Desenha a planta no tablet e abre no SolidWorks",
+  "name": "ProJete MOB",
+  "short_name": "ProJete MOB",
+  "description": "ProJete MOB — desenha a planta no tablet e abre no SolidWorks",
   "start_url": "index.html",
   "display": "standalone",
   "orientation": "landscape",

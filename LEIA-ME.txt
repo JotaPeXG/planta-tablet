@@ -1,4 +1,5 @@
-PLANTA TABLET (app para Android) - desenha a planta no tablet e abre no SolidWorks
+PROJETE MOB (app para Android; até a v1.88 chamava Planta Tablet) - desenha a planta no tablet e abre no SolidWorks
+  O nome do app instalado vem do manifest.webmanifest (v1.89). A pasta do Drive continua PLANTA TABLET > PROJETOS SALVOS.
 
 No tablet:
   Opção 1 (sem hospedar): copie planta-tablet.html para o tablet (Drive) e abra no Chrome.

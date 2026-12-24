@@ -118,9 +118,13 @@
   #toast { position:absolute; left:50%; top:12px; transform:translateX(-50%); background:#111827e6; color:#fff; padding:8px 14px; border-radius:8px; font-size:14px; opacity:0; transition:opacity .25s; pointer-events:none; z-index:60; }
   #toast.on { opacity:1; }
   /* v1.85: ABERTURA do app = logo ProJete MOB animada (logo.js) no centro, sobre o mesmo quadriculado da Planta; toque pula */
-  #abertura { position:fixed; inset:0; z-index:9999; background:#fff; transition:opacity .65s ease; touch-action:none; cursor:pointer; }
+  #abertura { position:fixed; inset:0; z-index:9999; background:#fff; transition:background-color .6s ease; touch-action:none; cursor:pointer; }
   #abertura canvas { position:absolute; inset:0; width:100%; height:100%; background:transparent; }
-  #abertura.sai { opacity:0; pointer-events:none; }
+  /* v1.87: na saída o fundo (branco + quadriculado) some e o cartão voa para a barra de botões (desenhado no logo.js) */
+  #abertura .abGrade { transition:opacity .6s ease; }
+  #abertura.sai { background:transparent; pointer-events:none; }
+  #abertura.sai .abGrade, #abertura.sai .abPular { opacity:0; }
+  #abertura.sai .abPular { transition:opacity .2s; }
   #abertura .abPular { position:absolute; left:0; right:0; bottom:22px; text-align:center; color:#9ca3af; font-size:13px; opacity:0; transition:opacity .8s; pointer-events:none; }
   #abertura .abPular.on { opacity:1; }
   dialog { border:0; border-radius:12px; padding:18px; width:min(420px,92vw); touch-action:auto; user-select:auto; }
@@ -146,7 +150,7 @@
 </head>
 <body>
 <div id="abertura"><canvas class="abGrade"></canvas><canvas class="abLogo"></canvas><div class="abPular">toque para pular</div></div>
-<script src="logo.js?v=86"></script>
+<script src="logo.js?v=87"></script>
 <div id="app" class="pos-e">
   <div id="barra">
   <div id="barGrip">✥</div>
@@ -222,16 +226,16 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=86"></script>
-<script src="three.min.js?v=86"></script>
-<script src="calc.js?v=86"></script>
-<script src="vistas.js?v=86"></script>
-<script src="drive.js?v=86"></script>
-<script src="pdf.js?v=86"></script>
+<script src="geom.js?v=87"></script>
+<script src="three.min.js?v=87"></script>
+<script src="calc.js?v=87"></script>
+<script src="vistas.js?v=87"></script>
+<script src="drive.js?v=87"></script>
+<script src="pdf.js?v=87"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.86 · abertura: logo 30% menor · 24/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.87 · abertura: versão rápida, P e J em arco, telhado e régua desenhados, voo até a barra · 24/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'); let ctx = cv.getContext('2d');   // let (v1.80): plantaLimpa desenha a mesma planta em outro canvas (planta pequena dos Cortes)
 
@@ -1505,7 +1509,7 @@ $('#main').appendChild($('#toast'));   /* v1.72: o aviso fica no #main (antes fi
 { const l = document.querySelector('link[rel="icon"]'); if (l && !/^data:/.test(l.getAttribute('href') || '')) l.href = 'logo-192.png?v=' + VERSAO_APP.split(' ')[0]; }
 /* v1.85: quadriculado da Planta na tela (para a abertura começar alinhada com ele): passo, origem (eixos) em px da janela */
 function gradeTela() { const r = cv.getBoundingClientRect(), m = [50, 100, 250, 500, 1000, 2500, 5000, 10000].find(p => p * V.s >= 12) || 10000; return { passo: m * V.s, x0: r.left + V.ox, y0: r.top + V.oy }; }
-$('#ver').textContent = VERSAO_APP; atualizarPavs(); atualizarDedo(); dim(); renderBar(); setTimeout(() => { if (pav().chains.length || pav().pilares.length) ajustar(); else redesenhar(); if (typeof Abertura !== 'undefined' && Abertura) Abertura.comecar(gradeTela()); }, 0);
+$('#ver').textContent = VERSAO_APP; atualizarPavs(); atualizarDedo(); dim(); renderBar(); setTimeout(() => { if (pav().chains.length || pav().pilares.length) ajustar(); else redesenhar(); if (typeof Abertura !== 'undefined' && Abertura) Abertura.comecar(gradeTela(), { alvo: () => { const b = document.querySelector('.top button'); return b ? b.getBoundingClientRect() : null; } });   /* v1.87: no fim o cartão voa para o 1º botão da barra */ }, 0);
 </script>
 </body>
 </html>

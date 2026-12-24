@@ -211,9 +211,9 @@ Cena.prototype.pan = function (dx, dy) {
   for (let i = 0; i < 3; i++) this.tgt[i] += -c.r[i] * dx * k + c.u[i] * dy * k;
 };
 Cena.prototype.dimen = function () { const r = this.cv.getBoundingClientRect(); return { w: r.width, h: r.height }; };
-Cena.prototype.set = function (lista, rot) { this.orig = lista; this.rot = rot || []; this._geo = null; };
+Cena.prototype.set = function (lista, rot, malhas) { this.orig = lista; this.rot = rot || []; this.malhas = malhas || []; this._geo = null; };   /* v1.90: malhas = módulos da biblioteca ({ pos, idx, grupos, bb }) */
 Cena.prototype.ajustar = function () {
-  const pts = []; this.orig.forEach(f => f.p.forEach(p => pts.push(p)));
+  const pts = []; this.orig.forEach(f => f.p.forEach(p => pts.push(p))); (this.malhas || []).forEach(m => { pts.push(m.bb.slice(0, 3), m.bb.slice(3, 6)); });
   if (!pts.length) { this.tgt = [0, 0, 0]; this.dist = 6000; this.pedir(); return; }
   const mn = [1e12, 1e12, 1e12], mx = [-1e12, -1e12, -1e12]; pts.forEach(p => { for (let i = 0; i < 3; i++) { mn[i] = Math.min(mn[i], p[i]); mx[i] = Math.max(mx[i], p[i]); } });
   this.tgt = [(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2];
@@ -241,6 +241,19 @@ Cena.prototype.desenharSoft = function () {
     const C = clipNear(P); if (C.length < 3) return; const Q = C.map(pj);
     for (let i = 1; i + 1 < Q.length; i++) tri(buf, zb, W, H, Q[0][0], Q[0][1], Q[0][2], Q[i][0], Q[i][1], Q[i][2], Q[i + 1][0], Q[i + 1][1], Q[i + 1][2], col);
     f._P = P;
+  });
+  (this.malhas || []).forEach(m => {   /* v1.90: módulos da biblioteca (triângulos com cor por grupo, dos dois lados) */
+    const P = m.pos;
+    m.grupos.forEach(g => {
+      const rgb = hexRgb(g[0]);
+      for (let t = g[1]; t < g[1] + g[2]; t++) {
+        const ia = m.idx[t * 3] * 3, ib = m.idx[t * 3 + 1] * 3, ic = m.idx[t * 3 + 2] * 3, a = [P[ia], P[ia + 1], P[ia + 2]], b = [P[ib], P[ib + 1], P[ib + 2]], d = [P[ic], P[ic + 1], P[ic + 2]];
+        let n = nrm(cr(sub(b, a), sub(d, a))); const c = [(a[0] + b[0] + d[0]) / 3, (a[1] + b[1] + d[1]) / 3, (a[2] + b[2] + d[2]) / 3]; if (dot(n, sub(cam.eye, c)) < 0) n = [-n[0], -n[1], -n[2]];
+        const sh = 0.6 + 0.4 * Math.max(0, dot(n, LUZ)), col = (255 << 24) | (Math.round(rgb[2] * sh) << 16) | (Math.round(rgb[1] * sh) << 8) | Math.round(rgb[0] * sh);
+        const C = clipNear([a, b, d].map(p => { const v = sub(p, cam.eye); return [dot(v, cam.r), dot(v, cam.u), dot(v, cam.f)]; })); if (C.length < 3) continue; const Q = C.map(pj);
+        for (let i = 1; i + 1 < Q.length; i++) tri(buf, zb, W, H, Q[0][0], Q[0][1], Q[0][2], Q[i][0], Q[i][1], Q[i][2], Q[i + 1][0], Q[i + 1][1], Q[i + 1][2], col);
+      }
+    });
   });
   this.orig.forEach(f => {
     if (!f._P || dot(f.n, sub(cam.eye, f.c)) <= 0) return;
@@ -366,6 +379,13 @@ Cena.prototype.montarGL = function () {
     const m = new th.Mesh(tg, new th.MeshStandardMaterial({ map: tx, roughness: 0.4, metalness: 0.05, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })); m.castShadow = true; m.receiveShadow = true; sc.add(m); malhas.push(m);
   });
   const lg = new th.BufferGeometry(); lg.setAttribute('position', new th.Float32BufferAttribute(lin, 3)); sc.add(new th.LineSegments(lg, new th.LineBasicMaterial({ color: 0x6b7280 })));
+  (this.malhas || []).forEach(mb => {   /* v1.90: módulos da biblioteca: uma malha com um material por cor, linhas só nas quinas (> 28°) */
+    for (let i = 0; i < 3; i++) { mn[i] = Math.min(mn[i], mb.bb[i]); mx[i] = Math.max(mx[i], mb.bb[3 + i]); }
+    const gg = new th.BufferGeometry(); gg.setAttribute('position', new th.BufferAttribute(mb.pos, 3)); gg.setIndex(new th.BufferAttribute(mb.idx, 1));
+    const mats = mb.grupos.map((g, k) => { gg.addGroup(g[1] * 3, g[2] * 3, k); return new th.MeshStandardMaterial({ color: g[0], roughness: 0.85, metalness: 0.05, flatShading: true, side: th.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }); });
+    const mm = new th.Mesh(gg, mats); mm.castShadow = true; mm.receiveShadow = true; sc.add(mm); malhas.push(mm);
+    if (mb.idx.length / 3 < 120000) sc.add(new th.LineSegments(new th.EdgesGeometry(gg, 28), new th.LineBasicMaterial({ color: 0x6b7280 })));
+  });
   const ctr = mn[0] < 1e11 ? [(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2] : [0, 0, 0], R = mn[0] < 1e11 ? Math.hypot(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]) / 2 : 1000;
   sc.add(new th.HemisphereLight(0xffffff, 0xcfd3dc, 2.3));
   const sol = new th.DirectionalLight(0xffffff, 1.0); sol.position.set(ctr[0] + LUZ[0] * R * 2, ctr[1] + LUZ[1] * R * 2, ctr[2] + LUZ[2] * R * 2); sol.target.position.set(ctr[0], ctr[1], ctr[2]); sc.add(sol, sol.target);
@@ -480,8 +500,10 @@ function alturaPilar(p, pgs) {
   pgs.forEach(w => { if (polisTocam(pp, w.pts, 5)) h = Math.max(h, w.hp); });
   return h || S.pe;
 }
+// v1.90: módulo da biblioteca na planta: x, y = centro da pegada; ang = giro (°); W largura, D profundidade (a frente fica no lado -D/2)
+const pegadaMod = (m) => { const a = (m.ang || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [m.x + u * m.W / 2 * c - v * m.D / 2 * s, m.y + u * m.W / 2 * s + v * m.D / 2 * c]); };
 function construirPlanta(o) {
-  const lista = [], rots = [], cont = { n: 0, w: 0 };
+  const lista = [], rots = [], cont = { n: 0, w: 0 }, malhas = [];
   o.pavs.forEach(pi => {
     const pv = S.pavs[pi], z0 = pavZ(pi), laje = LAJE(), hw = S.pe, xs = [], ys = [], pgs = [];
     pv.chains.forEach(ch => G.chainPolys(ch).forEach(pg => {
@@ -494,8 +516,12 @@ function construirPlanta(o) {
     pv.pilares.forEach(p => { const pg = G.pilarPoly(p); pg.forEach(q => { xs.push(q[0]); ys.push(q[1]); }); addBox(lista, prisma(pg, z0, z0 + Math.min(hw, alturaPilar(p, pgs))), p.tipo === 'DIVISORIA' ? COR_DIV : COR_ALV, { pil: true }); });   // mesma cor da parede; baixa junto com a parede em que encosta
     if (xs.length) addPiso(lista, pv, z0, laje, xs, ys);
     if (o.modulos) itensDe(pv, z0, lista, o.numeros ? rots : null, cont);
+    if (o.bib !== false) (pv.modBib || []).forEach(inst => {   /* v1.90: módulos da biblioteca (forma 3D do SolidWorks; sem ela, um bloco do tamanho) */
+      const m = window.Biblioteca && Biblioteca.malhaMundo(inst, z0);
+      if (m) malhas.push(m); else addBox(lista, prisma(pegadaMod(inst), z0 + (inst.z || 0), z0 + (inst.z || 0) + (inst.H || 700)), '#c7d2fe');
+    });
   });
-  return { lista: lista, rots: rots };
+  return { lista: lista, rots: rots, malhas: malhas };
 }
 function construirParede(id, seg) {
   const lista = [], rots = [], cont = { n: 0 }, pv = pav(), ch = pv.chains.find(c => c.id === id);
@@ -967,7 +993,7 @@ function montarCenaPrevia(enquadrar) {
   q('#p3Pavs').innerHTML = S.pavs.length > 1 ? S.pavs.map((p, i) => '<label class="ck"><input type="checkbox" data-p="' + i + '"' + (P3.pavs[i] ? ' checked' : '') + '> ' + p.nome + '</label>').join('') : '';
   montarPainelBaixas();
   const sc = construirPlanta({ pavs: S.pavs.map((p, i) => i).filter(i => P3.pavs[i]), rotParedes: P3.painel, modulos: P3.modulos, numeros: P3.numeros, sel: P3.painel ? P3.selB : null });
-  P3.cena.set(sc.lista, sc.rots); if (enquadrar) P3.cena.vista('padrao'); else P3.cena.pedir();
+  P3.cena.set(sc.lista, sc.rots, sc.malhas); if (enquadrar) P3.cena.vista('padrao'); else P3.cena.pedir();
 }
 
 // ============================================================ cortes da planta (longitudinal A-A / transversal B-B)
@@ -1603,5 +1629,5 @@ function sairComandosVistas(t) {
   if (VE.sel != null) { VE.sel = null; if (t === 'vista') { fez = true; renderLista(); renderForm(); desenharVista(); mini3D(false); } }
   return fez;
 }
-window.Vistas = { mostrar: mostrar, atualizar: atualizar, abrirParede: abrirParede, bancadasPlanta: bancadasPlanta, mudarBancada: mudarBancadaPlanta, mudarCuba: mudarCuba, pontosPlanta: pontosPlanta, texPedra: texPedra, sairComandos: sairComandosVistas, pdfAux: { fatias: fatias, uvDe: uvDe, posCorte: posCorte, pavZ: pavZ, LAJE: LAJE, bboxPv: bboxPv, pontoNome: pontoNome, pontoGrupo: pontoGrupo, tamPonto: tamPonto }, _t: { P3, construirPlanta: construirPlanta, fatias: fatias, Cena: Cena, VE: VE, CT: CT } };
+window.Vistas = { mostrar: mostrar, atualizar: atualizar, abrirParede: abrirParede, bancadasPlanta: bancadasPlanta, mudarBancada: mudarBancadaPlanta, mudarCuba: mudarCuba, pontosPlanta: pontosPlanta, texPedra: texPedra, sairComandos: sairComandosVistas, pdfAux: { fatias: fatias, uvDe: uvDe, posCorte: posCorte, pavZ: pavZ, LAJE: LAJE, bboxPv: bboxPv, pontoNome: pontoNome, pontoGrupo: pontoGrupo, tamPonto: tamPonto }, _t: { P3, construirPlanta: construirPlanta, fatias: fatias, Cena: Cena, VE: VE, CT: CT }, pegadaMod: pegadaMod };
 })();

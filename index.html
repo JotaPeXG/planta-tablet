@@ -55,6 +55,7 @@
   /* v1.64: paleta do usuário na ordem Novo, Planta, Cortes, Vista de parede, Prévia 3D (do escuro ao claro); a tela aberta ganha um anel branco */
   .top button.c1 { background:#3e5f8a; } .top button.c2 { background:#5783bc; } .top button.c3 { background:#6a9cde; } .top button.c4 { background:#a0c5f7; color:#3e5f8a; } .top button.c5 { background:#cadffb; color:#3e5f8a; }
   .top button.tab.on, .top button.tab2.on { box-shadow:0 0 0 3px #fff; }
+  .top button.bib { background:#3b70a2; }   /* v1.90: Biblioteca de módulos (azul da logo) */
   .top .sep { height:1px; flex:0 0 1px; background:#4b5563; margin:2px 0; }
   /* v1.70: alça para arrastar a largura da coluna de botões; estreita (< 84 px) = texto dos botões em pé (de baixo para cima) */
   .divBotoes { flex:0 0 10px; background:var(--bar); cursor:col-resize; touch-action:none; position:relative; border-left:1px solid #374151; }
@@ -150,7 +151,7 @@
 </head>
 <body>
 <div id="abertura"><canvas class="abGrade"></canvas><canvas class="abLogo"></canvas><div class="abPular">toque para pular</div></div>
-<script src="logo.js?v=89"></script>
+<script src="logo.js?v=90"></script>
 <div id="app" class="pos-e">
   <div id="barra">
   <div id="barGrip">✥</div>
@@ -160,6 +161,7 @@
     <button data-tela="cortes" class="tab c3">Cortes</button>
     <button id="vistaParede" class="tab2 c4">Vista de parede</button>
     <button data-tela="previa" class="tab c5">Prévia 3D</button>
+    <button id="bibAbrir" class="bib" title="Biblioteca de módulos (a mesma do SolidWorks)">Módulos</button>
     <span class="sep"></span>
     <button data-modo="mover" class="on pl">Mover</button>
     <button data-modo="parede" class="pl">Parede</button>
@@ -226,16 +228,17 @@
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=89"></script>
-<script src="three.min.js?v=89"></script>
-<script src="calc.js?v=89"></script>
-<script src="vistas.js?v=89"></script>
-<script src="drive.js?v=89"></script>
-<script src="pdf.js?v=89"></script>
+<script src="geom.js?v=90"></script>
+<script src="three.min.js?v=90"></script>
+<script src="calc.js?v=90"></script>
+<script src="vistas.js?v=90"></script>
+<script src="drive.js?v=90"></script>
+<script src="pdf.js?v=90"></script>
+<script src="biblioteca.js?v=90"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v1.89 · app com o nome ProJete MOB · 24/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v1.90 · biblioteca de módulos (a mesma do SolidWorks) e inserir na planta · 24/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'); let ctx = cv.getContext('2d');   // let (v1.80): plantaLimpa desenha a mesma planta em outro canvas (planta pequena dos Cortes)
 
@@ -316,6 +319,7 @@ function hit(q, tolPx) {
   if (window.Vistas && Vistas.bancadasPlanta) for (const b of Vistas.bancadasPlanta(pv)) if (b.cuba && noPoligono(q, b.cuba)) return { kind: 'cuba', key: b.key, id: b.id };
   for (const po of pv.portas) { const ch = chainById(po.chain); if (!ch) continue; const pg = G.portaPoly(ch, po); if (pg && noPoligono(q, pg)) return { kind: 'porta', id: po.id }; }
   for (const p of pv.pilares) if (noPoligono(q, G.pilarPoly(p))) return { kind: 'pilar', id: p.id };
+  if (window.Biblioteca) { const hm = Biblioteca.hit(pv, q); if (hm) return hm; }   /* v1.90 */
   let melhor = null;
   for (const ch of pv.chains) for (let k = 0; k < G.nseg(ch); k++) {
     const a = G.segA(ch, k), b = G.segB(ch, k); if (G.len(a, b) <= 1) continue;
@@ -357,6 +361,7 @@ function desenhar() {
   cotasTela = [];
   camada(pav(), false);
   if (hoverHit && modo === 'mover') realce(hoverHit);
+  if (modo === 'modulo' && window.Biblioteca) Biblioteca.desenharPrevia(ctx, w2s);   /* v1.90: módulo da biblioteca sendo posto */
   // pré-visualizações
   if (drawing) {
     const ps = drawing.pts;
@@ -521,6 +526,7 @@ function camada(pv, fantasma, opaco) {   // fantasma: pavimento de baixo, sem te
     if (b.cuba) desenharCuba(b, !fantasma && sel && sel.kind === 'cuba' && sel.key === b.key && sel.id === b.id);
   });
   if (!fantasma) desenharPontosPlanta(pv);
+  if (window.Biblioteca) Biblioteca.desenharPlanta(ctx, w2s, pv, fantasma, sel);   /* v1.90: módulos da biblioteca */
   pv.pilares.forEach(p => {   // v1.65: posto = cinza mais escuro que a parede com hachura; selecionado (editando medidas) = amarelo com hachura + contorno laranja grosso
     const pg = G.pilarPoly(p), ed = !fantasma && sel && sel.kind === 'pilar' && sel.id === p.id; poli(pg, ed ? hachVao() : hachPilar(), '#374151');
     if (sel && sel.kind === 'pilar' && sel.id === p.id && !fantasma) { ctx.save(); ctx.lineWidth = 3; ctx.strokeStyle = '#ea580c'; ctx.beginPath(); pg.forEach((q, i) => { const s = w2s(q); i ? ctx.lineTo(s[0], s[1]) : ctx.moveTo(s[0], s[1]); }); ctx.closePath(); ctx.stroke(); ctx.restore(); }
@@ -660,6 +666,7 @@ function sairComandos() {
   if (typeof fimMoverBarra === 'function' && fimMoverBarra(null)) return;   /* v1.84: levando a barra de tarefas: desiste e ela volta para onde estava */
   if (window.Calc) Calc.fechar(); fecharCota();
   const cfg = $('#cfgBox'); if (cfg && cfg.style.display === 'flex') { cfg.style.display = 'none'; fez = true; }
+  if (window.Biblioteca) Biblioteca.cancelar();   /* v1.90 */
   if (modo !== 'mover' || drawing) {
     if (drawing && drawing.pts.length >= 2) concluir(false); drawing = null; modo = 'mover'; acao = null; hoverPilar = hoverPorta = hoverHit = null;
     document.querySelectorAll('[data-modo]').forEach(x => x.classList.toggle('on', x.dataset.modo === 'mover')); fez = true;
@@ -746,8 +753,10 @@ function inicio(x, y, e) {
     if (sel && sel.kind === 'cuba') { const b = cubaSel(); if (b && noPoligono(q, b.cuba)) { antes(); acao.tipo = 'cuba'; acao.b = b; acao.q0 = q; acao.x0 = b.it.cubaX; acao.y0 = b.it.cubaY; return; } }
     if (sel && sel.kind === 'pilar') { const p = pav().pilares.find(p => p.id === sel.id); if (p && noPoligono(q, G.pilarPoly(p))) { antes(); acao.tipo = 'pilar'; acao.p = p; acao.dx = q[0] - p.c[0]; acao.dy = q[1] - p.c[1]; return; } }
     { const m = portaEm(q, penAtual ? 6 : 14); if (m) { pegarPorta(m, q); return; } }
+    if (sel && sel.kind === 'modbib' && window.Biblioteca) { const m = (pav().modBib || []).find(z => z.id === sel.id); if (m && noPoligono(q, Biblioteca.pegada(m))) { antes(); acao.tipo = 'modbib'; acao.m = m; acao.dx = q[0] - m.x; acao.dy = q[1] - m.y; return; } }   /* v1.90 */
     acao.tipo = 'pan'; acao.ox = V.ox; acao.oy = V.oy;
-  } else if (modo === 'parede') { if (!(drawing && drawing.pts.length)) { const m = portaEm(q, penAtual ? 6 : 14); if (m) { pegarPorta(m, q); return; } } if (!drawing) drawing = { pts: [], hover: null }; acao.tipo = 'prever'; movimento(x, y, true); }
+  } else if (modo === 'modulo') { acao.tipo = 'prever'; movimento(x, y, true); }   /* v1.90: módulo da biblioteca acompanha o dedo */
+  else if (modo === 'parede') { if (!(drawing && drawing.pts.length)) { const m = portaEm(q, penAtual ? 6 : 14); if (m) { pegarPorta(m, q); return; } } if (!drawing) drawing = { pts: [], hover: null }; acao.tipo = 'prever'; movimento(x, y, true); }
   else if (modo === 'pilar') { acao.tipo = 'prever'; movimento(x, y, true); }
   else if (modo === 'porta' || modo === 'janela') { const h = alcaPortaEm(x, y); if (h) { antes(); acao.tipo = 'portaLado'; acao.po = h.po; acao.ch = h.ch; acao.sg = h.sg; return; } const m = portaEm(q, penAtual ? 6 : 14); if (m) { pegarPorta(m, q); return; } acao.tipo = 'prever'; movimento(x, y, true); }
   else if (modo === 'apagar') { acao.tipo = 'tocar'; }
@@ -774,6 +783,7 @@ function movimento(x, y, apertado) {
   }
   if (!acao || !apertado) {
     if (modo === 'pilar') { prevPilar(q); redesenhar(); }
+    if (modo === 'modulo') { prevModulo(q); redesenhar(); }
     if (modo === 'porta' || modo === 'janela') { propPorta(q); }
     if (modo === 'mover') { hoverHit = hit(q, 12); redesenhar(); }
     if (modo === 'apagar') { hoverHit = hit(q, 14); redesenhar(); }
@@ -789,8 +799,18 @@ function movimento(x, y, apertado) {
     if (acao.lim != null) nt = Math.min(nt, acao.lim);   // não entra na parede da frente desse lado
     nt = Math.max(20, Math.round(nt * 10) / 10); const dl = nt - ext; if (k[0] === 'x') p.w = nt; else p.d = nt; p.c[0] += dir[0] * dl / 2; p.c[1] += dir[1] * dl / 2; renderBar(); redesenhar();
   }
-  else if (acao.tipo === 'prever') { if (modo === 'pilar') prevPilar(q); if (modo === 'porta' || modo === 'janela') propPorta(q); redesenhar(); }
+  else if (acao.tipo === 'prever') { if (modo === 'pilar') prevPilar(q); if (modo === 'modulo') prevModulo(q); if (modo === 'porta' || modo === 'janela') propPorta(q); redesenhar(); }
+  else if (acao.tipo === 'modbib') { Biblioteca.posicionar(acao.m, [q[0] - acao.dx, q[1] - acao.dy], tolModulo(), pav(), acao.m); acao.m.x = Math.round(acao.m.x); acao.m.y = Math.round(acao.m.y); redesenhar(); }
 }
+// v1.90: módulo da biblioteca: a pegada anda com o dedo/caneta; perto de parede, pilar ou outro módulo encosta as costas (ímã)
+const tolModulo = () => (penAtual ? 26 : 40) / V.s;
+function prevModulo(q) { const c = window.Biblioteca && Biblioteca.colocando; if (c) Biblioteca.posicionar(c, q, tolModulo(), pav(), null); }
+window.colocarModuloBiblioteca = (m) => {
+  setTela('planta'); if (drawing && drawing.pts.length >= 2) concluir(false); drawing = null; modo = 'modulo'; sel = null; hoverPilar = hoverPorta = hoverHit = null;
+  document.querySelectorAll('[data-modo]').forEach(x => x.classList.remove('on')); renderBar(); redesenhar();
+  toast('Toque na planta onde fica ' + m.nome + ' (perto de uma parede ele encosta nela)', 3500);
+};
+function sairModulo() { if (window.Biblioteca) Biblioteca.cancelar(); if (modo === 'modulo') { modo = 'mover'; document.querySelectorAll('[data-modo]').forEach(x => x.classList.toggle('on', x.dataset.modo === 'mover')); } }
 function propPorta(q) {
   if (portaEm(q, penAtual ? 6 : 14)) { hoverPorta = null; redesenhar(); return; }
   const h = hit(q, penAtual ? 16 : 30); hoverPorta = null;
@@ -812,8 +832,15 @@ function soltar(x, y) {
     if (a.tipo === 'cuba') { if (!a.mov) { undo.pop(); const c = cotaEm(x, y); if (c) { abrirCota(c); return; } } mudou(); return; }
     if ((a.tipo === 'pilar' || a.tipo === 'pilarLado') && !a.mov) { undo.pop(); imaLinhas = null; const c = cotaEm(x, y); if (c) { abrirCota(c); return; } mudou(); return; }   // toque sem arrastar no L / P (ou numa distância) abre a calculadora
     if (a.tipo === 'vertice' || a.tipo === 'pilar' || a.tipo === 'pilarLado' || a.tipo === 'porta') { if (!a.mov) undo.pop(); imaLinhas = null; mudou(); return; }
+    if (a.tipo === 'modbib') { if (!a.mov) undo.pop(); delete a.m.face; mudou(); return; }   /* v1.90 */
   } else if (modo === 'parede') {
     if (drawing && drawing.hover) { const base = drawing.pts.length ? drawing.pts[drawing.pts.length - 1] : null; confirmarPonto(drawing.hover, base); }
+  } else if (modo === 'modulo') {   /* v1.90: põe o módulo da biblioteca onde a prévia está */
+    const c = window.Biblioteca && Biblioteca.colocando;
+    if (c && c.x != null) {
+      antes(); const pv = pav(), m = { id: S.nextId++, ref: c.ref, nome: c.nome, arquivo: c.arquivo, x: Math.round(c.x), y: Math.round(c.y), ang: c.ang || 0, z: c.z || 0, W: c.W, D: c.D, H: c.H };
+      (pv.modBib || (pv.modBib = [])).push(m); sel = { kind: 'modbib', id: m.id }; sairModulo(); mudou(); toast(m.nome + ' na planta: arraste para mudar de lugar'); return;
+    }
   } else if (modo === 'pilar') {
     if (!a.mov) { const c = cotaEm(x, y); if (c && c.kind === 'pilar') { hoverPilar = null; imaLinhas = null; abrirCota(c); return; } }   // toque no L / P do pilar recém-posto: calculadora, não outro pilar
     if (hoverPilar) { antes(); const p = { id: S.nextId++, c: hoverPilar, w: opc.pw, d: opc.pd, ang: 0, tipo: 'ALVENARIA' }; pav().pilares.push(p); sel = { kind: 'pilar', id: p.id }; hoverPilar = null; imaLinhas = null; mudou(); }
@@ -846,6 +873,7 @@ function apagar(h) {
   if (h.kind === 'cuba') { const v = pv.vistas && pv.vistas[h.key], it = v && (v.itens || []).find(o => o.id === h.id); if (it) it.cuba = 'NENHUMA'; }
   else if (h.kind === 'porta') pv.portas = pv.portas.filter(p => p.id !== h.id);
   else if (h.kind === 'pilar') pv.pilares = pv.pilares.filter(p => p.id !== h.id);
+  else if (h.kind === 'modbib') pv.modBib = (pv.modBib || []).filter(m => m.id !== h.id);
   else removerSeg(pv, chainById(h.id), h.seg);
   if (sel && sel.id === h.id) sel = null; mudou();
 }
@@ -887,8 +915,11 @@ function renderBar() {
     h += '<label>Largura da janela' + spin100('jL', opc.jl) + '</label><label>Altura da janela<input id="jA" type="number" inputmode="numeric" value="' + opc.ja + '"></label><label>Peitoril (piso até o vão)<input id="jP" type="number" inputmode="numeric" value="' + opc.jp + '"></label><span class="msg">Toque sobre a parede.</span>';
   } else if (modo === 'porta') {
     h += '<label>Largura do vão' + spin100('oL', opc.pl) + '</label><label>Altura da porta<input id="oH" type="number" inputmode="numeric" value="' + (S.ph || 2100) + '"></label><label>Tipo<select id="oTipo">' + opts([['CORTE', 'Recorta a parede'], ['VERGA', 'Parede sobre o vão']], opc.ptipo) + '</select></label><span class="msg">Toque sobre a parede.</span>';
+  } else if (modo === 'modulo') {   /* v1.90 */
+    const c = window.Biblioteca && Biblioteca.colocando;
+    h += '<span class="msg">Toque onde fica <b>' + (c ? c.nome.replace(/</g, '&lt;') : 'o módulo') + '</b>: perto de uma parede, pilar ou outro módulo ele encosta as costas nela (a frente, linha grossa, fica para a sala).</span><button id="mGirar">Girar 90°</button><button id="mCancel">Cancelar</button>';
   } else if (modo === 'apagar') {
-    h += '<span class="msg">Toque no que quer apagar: parede (só o trecho tocado), pilar ou porta.</span>';
+    h += '<span class="msg">Toque no que quer apagar: parede (só o trecho tocado), pilar, porta ou módulo.</span>';
   } else h += renderSel();
   b.innerHTML = h;
 }
@@ -913,6 +944,11 @@ function renderSel() {
     h += '<label>Da esquerda<input id="uE" type="number" value="' + n(it.cubaX) + '"></label><label>Da frente<input id="uF" type="number" value="' + n(it.cubaY) + '"></label>';
     h += '<label>Tipo<select id="uTipo">' + opts([['EMBUTIDA', 'Embutida por baixo'], ['SOBREPOR', 'De sobrepor']], it.cuba) + '</select></label>';
     h += '<button id="uCentro">Centralizar cuba</button><button id="uVista" class="pri">Vista da parede</button><button id="uDel" class="bad">Tirar cuba</button>';
+  } else if (sel.kind === 'modbib') {   /* v1.90: módulo da biblioteca */
+    const m = (pv.modBib || []).find(x => x.id === sel.id); if (!m) return '';
+    h += '<span class="msg"><b>' + String(m.nome).replace(/</g, '&lt;') + '</b> · ' + Math.round(m.W) + ' × ' + Math.round(m.D) + ' × ' + Math.round(m.H) + ' mm</span>';
+    h += '<label>Ângulo (°)<input id="mA" type="number" value="' + Math.round((m.ang || 0) * 10) / 10 + '"></label><label>Altura do piso<input id="mZ" type="number" value="' + Math.round(m.z || 0) + '"></label>';
+    h += '<button id="mGirarS">Girar 90°</button><button id="mVer" class="pri">Ver no 3D</button><button id="mDel" class="bad">Tirar da planta</button>';
   } else if (sel.kind === 'porta') {
     const p = pv.portas.find(x => x.id === sel.id); if (!p) return '';
     h += '<label>Largura<input id="dL" type="number" value="' + p.larg + '"></label><label>Distância do início da parede<input id="dT" type="number" value="' + Math.round(p.t - p.larg / 2 - offDe(p)) + '"></label>';
@@ -943,6 +979,11 @@ bar.addEventListener('click', (e) => {
   else if (id === 'uDel' && sel && sel.kind === 'cuba') { apagar(sel); }
   else if (id === 'uCentro' && sel && sel.kind === 'cuba') { antes(); Vistas.mudarCuba(pav(), sel.key, sel.id, 'centro', 0); mudou(); }
   else if (id === 'uVista' && sel && sel.kind === 'cuba') vistaDaSelecao();
+  else if (id === 'mGirar') { const c = window.Biblioteca && Biblioteca.colocando; if (c) { c.ang = ((c.ang || 0) + 90) % 360; redesenhar(); } }   /* v1.90 */
+  else if (id === 'mCancel') { sairModulo(); renderBar(); redesenhar(); }
+  else if (id === 'mGirarS' && sel && sel.kind === 'modbib') { const m = (pav().modBib || []).find(x => x.id === sel.id); if (m) { antes(); m.ang = ((m.ang || 0) + 90) % 360; mudou(); } }
+  else if (id === 'mVer') setTela('previa');
+  else if (id === 'mDel' && sel && sel.kind === 'modbib') apagar({ kind: 'modbib', id: sel.id });
 });
 bar.addEventListener('change', (e) => {
   const id = e.target.id, v = e.target.value, n = parseFloat(v), pv = pav();
@@ -974,6 +1015,11 @@ bar.addEventListener('change', (e) => {
   if (id[0] === 'u' && sel && sel.kind === 'cuba') {
     const vv = pv.vistas && pv.vistas[sel.key], it = vv && (vv.itens || []).find(o => o.id === sel.id); if (!it) return; antes();
     if (id === 'uTipo') it.cuba = v === 'SOBREPOR' ? 'SOBREPOR' : 'EMBUTIDA'; else Vistas.mudarCuba(pv, sel.key, sel.id, { uL: 'L', uP: 'P', uE: 'esq', uF: 'frente' }[id], n);
+    mudou(); return;
+  }
+  if ((id === 'mA' || id === 'mZ') && sel && sel.kind === 'modbib') {   /* v1.90 */
+    const m = (pv.modBib || []).find(x => x.id === sel.id); if (!m || isNaN(n)) return; antes();
+    if (id === 'mA') m.ang = ((n % 360) + 360) % 360; else m.z = Math.max(0, n);
     mudou(); return;
   }
   if (id[0] === 'd' && sel && sel.kind === 'porta') {
@@ -1228,7 +1274,7 @@ function aplicarCmp() {
 document.querySelectorAll('[data-modo]').forEach(b => b.addEventListener('click', () => {
   const alvo = (b.dataset.modo === modo && modo !== 'mover') ? 'mover' : b.dataset.modo;   // tocar de novo na ferramenta ativa volta para o modo seleção (Mover)
   if (drawing && drawing.pts.length >= 2 && alvo !== 'parede') concluir(false); else if (alvo !== 'parede') drawing = null;
-  modo = alvo; hoverPilar = hoverPorta = hoverHit = null;
+  if (window.Biblioteca) Biblioteca.cancelar(); modo = alvo; hoverPilar = hoverPorta = hoverHit = null;
   document.querySelectorAll('[data-modo]').forEach(x => x.classList.toggle('on', x.dataset.modo === alvo)); if (modo !== 'mover') sel = sel; renderBar(); redesenhar();
 }));
 $('#desfazer').addEventListener('click', desfazer);
@@ -1493,6 +1539,7 @@ $('#cfgMover').addEventListener('click', (e) => { $('#cfgBox').style.display = '
 largBotoes(+localStorage.getItem('largBotoes') || 124, false);
 altBotoes(+localStorage.getItem('altBotoes') || 58, false);
 posBotoes(localStorage.getItem('posBotoes') || 'e', false);
+$('#bibAbrir').addEventListener('click', () => { if (window.Biblioteca) Biblioteca.abrir(); else toast('Biblioteca não carregou'); });   /* v1.90 */
 $('#config').addEventListener('click', () => { const b = $('#cfgBox'); const abre = b.style.display !== 'flex'; b.style.display = abre ? 'flex' : 'none'; if (abre) verificarVersao(); });
 $('#cfgAtualizar').addEventListener('click', async () => {
   const st = $('#cfgSt'); st.style.color = '#6b7280'; st.textContent = 'Baixando a versão nova…'; guardar();
@@ -1500,7 +1547,7 @@ $('#cfgAtualizar').addEventListener('click', async () => {
     if ('serviceWorker' in navigator) (await navigator.serviceWorker.getRegistrations()).forEach(r => r.unregister());
     if (window.caches) (await caches.keys()).forEach(k => caches.delete(k));
   } catch (e) {}
-  try { await Promise.all(['index.html', 'logo.js', 'geom.js', 'three.min.js', 'calc.js', 'vistas.js', 'drive.js', 'pdf.js'].map(f => fetch(f + '?v=' + Date.now(), { cache: 'reload' }).then(() => fetch(f, { cache: 'reload' })))); } catch (e) {}   // renova também a cópia guardada pelo navegador (vale ~10 min no GitHub Pages)
+  try { await Promise.all(['index.html', 'logo.js', 'geom.js', 'three.min.js', 'calc.js', 'vistas.js', 'drive.js', 'pdf.js', 'biblioteca.js'].map(f => fetch(f + '?v=' + Date.now(), { cache: 'reload' }).then(() => fetch(f, { cache: 'reload' })))); } catch (e) {}   // renova também a cópia guardada pelo navegador (vale ~10 min no GitHub Pages)
   location.href = location.pathname + '?atualizado=' + Date.now();
 });
 if (typeof G.faceSeg !== 'function' && !sessionStorage.getItem('recarregou')) { sessionStorage.setItem('recarregou', '1'); $('#cfgAtualizar').click(); }   // geom.js antigo guardado no tablet: baixa tudo de novo sozinho

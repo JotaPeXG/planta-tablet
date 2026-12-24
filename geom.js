@@ -180,7 +180,9 @@
             modulos.push({ tipo: it.tipo, sub: it.sub || null, nome: it.nome, larg: it.w, alt: it.h, prof: it.tipo === 'PTO' ? 0 : it.p, z: it.z, portas: it.np || 0, bancada: it.tipo === 'BANCADA' ? { esp: it.esp || 20, borda: it.borda, espelho: it.espelho, bordaTipo: it.bordaTipo, pedra: it.pedra, sobF: it.sobF, sobE: it.sobE, sobD: it.sobD, cuba: it.cuba, cubaX: it.cubaX, cubaY: it.cubaY, cubaL: it.cubaL, cubaP: it.cubaP, cubaH: it.cubaH } : undefined, parede: { cad: 1000 + ch.id, trecho: +pr[1], x: it.x }, pts: G.itemPoly(F, it).map(r1) });
           });
         });
-        return { nome: pv.nome, ambientes: pv.amb, paredes: paredes, portas: portas, modulos: modulos };
+        // v1.90: módulos da biblioteca postos na planta (o arquivo é o caminho dentro de BIBLIOTECA SOLIDWORKS\MODULOS)
+        var biblioteca = (pv.modBib || []).map(function (m) { return { ref: m.ref, nome: m.nome, arquivo: m.arquivo, x: m.x, y: m.y, angulo: m.ang || 0, z: m.z || 0, larg: m.W, prof: m.D, alt: m.H }; });
+        return { nome: pv.nome, ambientes: pv.amb, paredes: paredes, portas: portas, modulos: modulos, biblioteca: biblioteca };
       }),
       app: { versao: 1, estado: S }
     };

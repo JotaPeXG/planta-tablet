@@ -22,6 +22,10 @@ v1.3 - novas telas (botões no topo):
     na primeira vez toque em "Importar carimbo (arquivo)" e escolha CARIMBO\carimbo-JP.json (nesta pasta do Drive).
   Barra de tarefas (v1.84): Configurações (⚙) > "Mover barra de tarefas": a barra vem presa ao dedo/mouse; leve até uma borda
     (em cima, embaixo, à esquerda ou à direita), aparece o contorno tracejado de onde ela vai ficar, toque para fixar (Esc ou dois toques desistem). A alça do lado de dentro muda a largura/altura (dois toques: volta ao normal).
+  MÓDULOS (v1.90): a mesma biblioteca do SolidWorks. No SolidWorks (suplemento 2.258+): Marcenaria > Biblioteca de módulos > Enviar biblioteca ao tablet
+    grava BIBLIOTECAiblioteca-tablet.json nesta pasta do Drive. No tablet: Módulos > Atualizar biblioteca e escolha esse arquivo (fica guardado no aparelho).
+    Escolha o módulo (o detalhe mostra a forma 3D) > Inserir no projeto > toque na planta: perto de parede, pilar ou outro módulo ele encosta as costas nela.
+    Selecionado: arraste, Girar 90°, Ângulo, Altura do piso, Ver no 3D, Tirar da planta. A forma é só representação; o .json salvo leva a lista (campo biblioteca).
   Abertura (v1.87): ao abrir, a logo ProJete MOB animada aparece no centro sobre o quadriculado da Planta e no fim voa para a barra de botões.
     Sempre a versão rápida (~4 s, v1.88). Toque para pular.
   Ícone (v1.88): projete-*.png = a casa da logo ProJete MOB; para refazer: node icones/gerar-icones-logo.mjs (nome de arquivo novo se trocar de novo).

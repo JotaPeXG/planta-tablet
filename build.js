@@ -9,6 +9,7 @@ h = h.replace(/<script src="logo\.js[^"]*"><\/script>/, () => inline('logo.js'))
      .replace(/<script src="vistas\.js[^"]*"><\/script>/, () => inline('vistas.js'))
      .replace(/<script src="drive\.js[^"]*"><\/script>/, () => inline('drive.js'))
      .replace(/<script src="pdf\.js[^"]*"><\/script>/, () => inline('pdf.js'))
+     .replace(/<script src="biblioteca\.js[^"]*"><\/script>/, () => inline('biblioteca.js'))   // v1.90
      .replace('<link rel="manifest" href="manifest.webmanifest">\n', '')
      .replace(/<link rel="icon" href="[^"]*">/, () => '<link rel="icon" href="data:image/png;base64,' + fs.readFileSync('projete-192.png').toString('base64') + '">');   // v1.75: a logo vai dentro do arquivo único
 fs.writeFileSync('planta-tablet.html', h);

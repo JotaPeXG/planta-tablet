@@ -6,6 +6,7 @@ h = h.replace(/<script src="logo\.js[^"]*"><\/script>/, () => inline('logo.js'))
      .replace(/<script src="geom\.js[^"]*"><\/script>/, () => inline('geom.js'))
      .replace(/<script src="three\.min.js[^"]*"><\/script>/, () => inline('three.min.js'))
      .replace(/<script src="calc\.js[^"]*"><\/script>/, () => inline('calc.js'))
+     .replace(/<script src="cor\.js[^"]*"><\/script>/, () => inline('cor.js'))   // v1.93: janela de escolher cor
      .replace(/<script src="vistas\.js[^"]*"><\/script>/, () => inline('vistas.js'))
      .replace(/<script src="drive\.js[^"]*"><\/script>/, () => inline('drive.js'))
      .replace(/<script src="pdf\.js[^"]*"><\/script>/, () => inline('pdf.js'))

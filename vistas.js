@@ -585,9 +585,32 @@ function ladosLivres(v, F, b) {
 function larguraLivre(v, F, it, n) {
   const L = F.L, ini = Math.max(0, it.x), fim = Math.min(L, it.x + it.w), lv = ladosLivres(v, F, Object.assign({}, it, { x: ini, w: Math.max(0, fim - ini) }));
   n = Math.max(20, Math.min(n, L));
-  it.x = (lv[0] && !lv[1]) ? Math.max(0, fim - n) : ini;   // encostada só à direita: cresce para a esquerda
+  it.x = (lv[0] && lv[1]) ? Math.max(0, ini - (n - (fim - ini)) / 2) : (lv[0] && !lv[1]) ? Math.max(0, fim - n) : ini;   // v1.91: as duas pontas livres = centralizado (pedido); encostada só à direita: cresce para a esquerda
   it.w = n; if (it.x + it.w > L) it.x = Math.max(0, L - it.w);   // passou da ponta: o que sobra vai para o outro lado
   it.w = Math.round(Math.min(it.w, L - it.x) * 10) / 10; it.x = Math.round(it.x * 10) / 10; ajustarCuba(it);
+}
+// v1.91: largura pela COTA DO MEIO = centralizada (pedido do usuário); ponta encostada (na ponta da parede ou num armário vizinho) fica parada e aí cresce pelo lado livre;
+// as duas encostadas = cresce para a direita, como antes. Bancada segue a larguraLivre (mesma ideia, com a regra da v1.44).
+function larguraCentro(v, F, it, n) {
+  if (it.tipo === 'BANCADA') { larguraLivre(v, F, it, n); return; }
+  const z0 = it.z, z1 = it.z + it.h, viz = v.itens.filter(o => o !== it && o.tipo !== 'PTO' && o.z < z1 && o.z + o.h > z0), dentro = it.x >= -0.5 && it.x + it.w <= F.L + 0.5;
+  const le = !(it.x <= 1 || viz.some(o => Math.abs(o.x + o.w - it.x) < 2)), ld = !(it.x + it.w >= F.L - 1 || viz.some(o => Math.abs(o.x - it.x - it.w) < 2)), dl = n - it.w;
+  if (le && ld) it.x -= dl / 2; else if (le) it.x -= dl;
+  it.w = n; if (dentro) { if (it.x < 0) it.x = 0; if (it.x + it.w > F.L) it.x = Math.max(0, F.L - it.w); }   // não passa da ponta da parede: o que sobra vai para o outro lado
+  it.x = Math.round(it.x * 10) / 10;
+}
+// v1.91: toque numa seta azul (sem arrastar) = calculadora vazia para SOMAR àquele lado: + cresce para o lado da seta, − diminui; o outro lado fica parado
+function deltaItem(x, y, it, lado) {
+  const F = F_(), z = { wl: ['Largura', 'para a esquerda', 'w'], w: ['Largura', 'para a direita', 'w'], h: ['Altura', 'para cima', 'h'], p: ['Profundidade', 'para a frente', 'p'] }[lado]; if (!F || !z) return;
+  const cur = it[z[2]];
+  Calc.abrir(x, y, z[0] + ' ' + Math.round(cur * 10) / 10 + ' mm · + cresce ' + z[1] + ', − diminui', '', [{ txt: 'OK', cor: '#2563eb', cb: (n) => {
+    if (!n) return; let alvo = cur + n; const min = lado === 'h' ? 10 : 20; if (alvo < min) { toast('Medida mínima: ' + min + ' mm'); return; } antes();
+    if (lado === 'wl') { const dir = it.x + it.w; if (it.tipo === 'BANCADA') alvo = Math.min(alvo, dir); it.x = Math.round((dir - alvo) * 10) / 10; it.w = Math.round(alvo * 10) / 10; }   // a pedra não passa da ponta da parede
+    else if (lado === 'w') { if (it.tipo === 'BANCADA') alvo = Math.min(alvo, F.L - it.x); it.w = Math.round(alvo * 10) / 10; }
+    else it[z[2]] = Math.round(alvo * 10) / 10;
+    if (it.tipo === 'BANCADA') ajustarCuba(it); salvarV();
+    toast(z[0] + ' com ' + Math.round(it[z[2]] * 10) / 10 + ' mm' + (Math.abs(it[z[2]] - cur - n) > 0.5 ? ' (chegou na ponta da parede)' : ''), 2600);
+  } }]);
 }
 // bancada que ficou passando da ponta da parede (feita antes desta regra) volta para dentro, com a mesma largura, pelo lado livre
 function arrumarBancadas() {
@@ -1387,7 +1410,7 @@ function desFrontal(A, F, ch) {
     if (F.L > cur + 1) seg.push({ a: cur, b: F.L, gap: true, depois: null });
     seg.forEach(sg => cotaH(c, X(sg.a), X(sg.b), y, Math.round((sg.b - sg.a) * 10) / 10, sg.gap ? '#b91c1c' : '#1d4ed8', VE.cotas, (n) => {
       if (n < 0) return; antes();
-      if (sg.it) sg.it.w = Math.max(20, n); else if (sg.depois) { const dl = n - (sg.b - sg.a); lista.forEach(o => { if (o.x >= sg.b - 1) o.x += dl; }); } else { toast('O vão final muda sozinho quando você move os módulos'); undo.pop(); return; }
+      if (sg.it) larguraCentro(v, F, sg.it, Math.max(20, n)); else if (sg.depois) { const dl = n - (sg.b - sg.a); lista.forEach(o => { if (o.x >= sg.b - 1) o.x += dl; }); } else { toast('O vão final muda sozinho quando você move os módulos'); undo.pop(); return; }
       salvarV();
     }, sg.it ? 'Largura (mm)' : 'Vão (mm)'));
   };
@@ -1423,7 +1446,7 @@ function desSuperior(A, F, ch) {
   const it = itemSel();
   if (it && it.tipo !== 'PTO') {
     alca(c, X(it.x), Y(it.p / 2)); alca(c, X(it.x + it.w), Y(it.p / 2)); alca(c, X(it.x + it.w / 2), Y(it.p), true);
-    cotaH(c, X(it.x), X(it.x + it.w), Y(it.p) + 36, Math.round(it.w), '#1d4ed8', VE.cotas, (n) => { if (n >= 20) { antes(); it.w = n; salvarV(); } }, 'Largura (mm)');
+    cotaH(c, X(it.x), X(it.x + it.w), Y(it.p) + 36, Math.round(it.w), '#1d4ed8', VE.cotas, (n) => { if (n >= 20) { antes(); larguraCentro(v, F, it, n); if (it.tipo === 'BANCADA') ajustarCuba(it); salvarV(); } }, 'Largura (mm)');
     cotaV(c, X(it.x + it.w) + 40, Y(0), Y(it.p), Math.round(it.p), null, '#1d4ed8', VE.cotas, (n) => { if (n >= 5) { antes(); it.p = n; salvarV(); } }, 'Profundidade (mm)');
   }
   if (it && it.tipo === 'BANCADA' && it.cuba && it.cuba !== 'NENHUMA') {
@@ -1564,6 +1587,7 @@ function vUp(e) {
   }
   const d = VE.drag; VE.drag = null; if (!d) return;
   if (d.cota) { if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 10) pedir(e.clientX, e.clientY, d.cota.tit, d.cota.val, d.cota.cb); return; }
+  if (!d.mov && d.it && (d.tipo === 'wl' || d.tipo === 'w' || d.tipo === 'h' || d.tipo === 'p')) { deltaItem(e.clientX, e.clientY, d.it, d.tipo); return; }   // v1.91: toque na seta = somar àquele lado
   if (d.mov) { guardar(); renderLista(); renderForm(); desenharVista(); mini3D(false); }
 }
 

@@ -55,7 +55,8 @@
   window.Calc = {
     abrir: function (x, y, titulo, valor, acoes) {
       if (!el) monta(); acoes = acoes && acoes.length ? acoes : [{ txt: 'OK' }]; cbs = acoes.map(a => a.cb);
-      el.querySelector('small').textContent = titulo || 'Medida (mm)'; expr = String(Math.round(valor * 10) / 10); fresh = true; pinta();
+      const vazio = valor === '' || valor == null;   /* v1.91: valor '' = abre vazia (seta: digitar +100 ou −100 para somar àquele lado) */
+      el.querySelector('small').textContent = titulo || 'Medida (mm)'; expr = vazio ? '' : String(Math.round(valor * 10) / 10); fresh = !vazio; pinta();
       el.querySelector('.ac').innerHTML = '<button type="button" data-a="x">Cancelar</button>' + acoes.map((a, i) => { const cl = [!a.cor && (i === acoes.length - 1 || a.pri) ? 'pri' : '', a.lg || a.txt.length > 10 ? 'lg' : ''].filter(Boolean).join(' '); return '<button type="button" data-a="' + i + '"' + (cl ? ' class="' + cl + '"' : '') + (a.cor ? ' style="background:' + a.cor + ';border-color:' + a.cor + ';color:#fff"' : '') + '>' + a.txt + '</button>'; }).join('');   // cor = a da seta (alça) que esse botão mexe; texto comprido ou lg (PARA CIMA / PARA A DIREITA…) = meia linha em cima, Cancelar/Centro embaixo
       const dlg = document.querySelector('dialog[open]'); (dlg || document.body).appendChild(el); el.style.display = 'flex'; vivo = true; const w = 300, h = Math.max(470, el.offsetHeight || 0); /* altura de verdade: com 2 linhas de botões passa de 470 e saía da tela */ const k = Math.min(1, (innerHeight - 16) / h); el.style.transformOrigin = 'top left'; el.style.transform = 'scale(' + k + ')';
       let sp = null; try { sp = JSON.parse(localStorage.getItem('calcPos')); } catch (e) {}

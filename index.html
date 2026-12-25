@@ -61,12 +61,26 @@
   .top button.c1 { background:#3e5f8a; } .top button.c2 { background:#5783bc; } .top button.c3 { background:#6a9cde; } .top button.c4 { background:#a0c5f7; color:#3e5f8a; } .top button.c5 { background:#cadffb; color:#3e5f8a; }
   .top button.tab.on, .top button.tab2.on { box-shadow:0 0 0 3px #fff; }
   .top button.bib { background:#3b70a2; }   /* v1.90: Biblioteca de módulos (azul da logo) */
+  /* v2.01: botão com a LOGO do app no lugar do Novo (pedido): abre o menu de arquivo ao lado da barra, com os textos deitados */
+  .top button.logoBt { background:transparent; padding:3px; min-height:46px; display:flex; align-items:center; justify-content:center; }
+  .top button.logoBt img { width:40px; height:40px; max-width:100%; object-fit:contain; display:block; pointer-events:none; }
+  .top button.logoBt:hover { background:#374151; }
+  .top button.logoBt.on { background:#374151; box-shadow:0 0 0 2px #a0c5f7; }
+  #app.horiz .top button.logoBt { min-width:0; padding:0 4px; }
+  #app.horiz .top button.logoBt img { width:auto; height:min(40px, calc(var(--ab,58px) - 16px)); aspect-ratio:1; }
+  #menuFundo { position:fixed; inset:0; z-index:47; display:none; touch-action:none; }
+  #menuFundo.on { display:block; }
+  #menuArq { position:fixed; z-index:48; display:none; flex-direction:column; gap:2px; min-width:230px; padding:6px; background:#fff; border:1px solid #d1d5db; border-radius:12px; box-shadow:0 10px 30px #0006; }
+  #menuArq.on { display:flex; }
+  #menuArq button { min-height:50px; border:0; border-radius:8px; background:transparent; color:#1f2937; font-weight:700; font-size:15px; letter-spacing:.04em; text-align:left; padding:0 18px; white-space:nowrap; }
+  #menuArq button:hover, #menuArq button:focus-visible { background:#cadffb; color:#3e5f8a; outline:0; }
+  #menuArq button:active { background:#a0c5f7; color:#3e5f8a; }
   .top .sep { height:1px; flex:0 0 1px; background:#4b5563; margin:2px 0; }
   /* v1.70: alça para arrastar a largura da coluna de botões; estreita (< 84 px) = texto dos botões em pé (de baixo para cima) */
   .divBotoes { flex:0 0 10px; background:var(--bar); cursor:col-resize; touch-action:none; position:relative; border-left:1px solid #374151; }
   .divBotoes::after { content:''; position:absolute; left:3px; top:50%; width:4px; height:48px; margin-top:-24px; border-radius:2px; background:#6b7280; }
   .divBotoes:active::after { background:#a0c5f7; }
-  #app.estreita:not(.horiz) .top button, #app.estreita:not(.horiz) .top select { writing-mode:vertical-rl; transform:rotate(180deg); white-space:nowrap; padding:9px 2px; min-height:0; }
+  #app.estreita:not(.horiz) .top button:not(.logoBt), #app.estreita:not(.horiz) .top select { writing-mode:vertical-rl; transform:rotate(180deg); white-space:nowrap; padding:9px 2px; min-height:0; }
   /* v1.83: a alça fica sempre do lado de dentro (virado para o desenho); em cima/embaixo ela muda a ALTURA da barra (--ab) */
   #app.pos-d .divBotoes { border-left:0; border-right:1px solid #374151; }
   #app.horiz .divBotoes { cursor:row-resize; border-left:0; border-top:1px solid #374151; }
@@ -124,7 +138,7 @@
   #toast { position:absolute; left:50%; top:12px; transform:translateX(-50%); background:#111827e6; color:#fff; padding:8px 14px; border-radius:8px; font-size:14px; opacity:0; transition:opacity .25s; pointer-events:none; z-index:60; }
   #toast.on { opacity:1; }
   /* v1.85: ABERTURA do app = logo ProJete MOB animada (logo.js) no centro, sobre o mesmo quadriculado da Planta; toque pula */
-  #abertura { position:fixed; inset:0; z-index:9999; background:#fff; transition:background-color .6s ease; touch-action:none; cursor:pointer; }
+  #abertura { position:fixed; inset:0; z-index:9999; background:var(--abFundo, #fff); transition:background-color .6s ease; touch-action:none; cursor:pointer; }   /* v2.01: --abFundo = último fundo da planta */
   #abertura canvas { position:absolute; inset:0; width:100%; height:100%; background:transparent; }
   /* v1.87: na saída o fundo (branco + quadriculado) some e o cartão voa para a barra de botões (desenhado no logo.js) */
   #abertura .abGrade { transition:opacity .6s ease; }
@@ -152,16 +166,36 @@
   #dlgPdf .logo { display:flex; align-items:center; gap:10px; margin-top:4px; }
   #dlgPdf .logo img { width:64px; height:64px; object-fit:contain; border:1px solid #e5e7eb; border-radius:6px; background:#fff; }
   #dlgPdf small { color:#6b7280; }
+  /* v2.01: SALVAR COMO (menu da logo): nome do arquivo e onde salvar */
+  #dlgSalvarComo small { display:block; margin-top:4px; color:#6b7280; font-size:12px; word-break:break-all; }
+  #dlgSalvarComo .onde label { display:flex; align-items:center; gap:10px; margin:8px 0; font-size:15px; color:#111827; }
+  #dlgSalvarComo .onde input { width:22px; height:22px; flex:none; margin:0; }
+  #dlgSalvarComo .onde input:disabled + span { color:#9ca3af; }
 </style>
 </head>
 <body>
 <div id="abertura"><canvas class="abGrade"></canvas><canvas class="abLogo"></canvas><div class="abPular">toque para pular</div></div>
-<script src="logo.js?v=100"></script>
+<script>
+/* v2.01: o fundo da planta é lido ANTES de tudo, para a abertura (logo animada) já nascer com o último fundo escolhido em Configurações:
+   branco ou cor sólida, com ou sem grade (pedido do usuário). O app usa as mesmas duas funções. */
+function lerFundo() {
+  var f = { tipo: 'branco', cor: '#EEF2F7', grade: true };
+  try { var g = JSON.parse(localStorage.getItem('fundoPlanta')) || {}; if (/^#[0-9a-f]{6}$/i.test(g.cor)) f.cor = g.cor.toUpperCase(); if (g.tipo === 'cor') f.tipo = 'cor'; if (g.grade === false) f.grade = false; } catch (e) {}
+  return f;
+}
+function coresGradeDe(f) {   /* [linha fina, linha a cada 5, eixos]: no fundo colorido, preto ou branco transparente conforme a cor é clara ou escura */
+  if (f.tipo !== 'cor') return ['#eceef1', '#d1d5db', '#9ca3af'];
+  var c = [1, 3, 5].map(function (i) { return parseInt(f.cor.slice(i, i + 2), 16); }), k = (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255 > 0.5 ? '0,0,0' : '255,255,255';
+  return ['rgba(' + k + ',.08)', 'rgba(' + k + ',.18)', 'rgba(' + k + ',.4)'];
+}
+(function () { var f = lerFundo(), cor = f.tipo === 'cor' ? f.cor : '#ffffff'; window.FUNDO_ABERTURA = { fundo: cor, cores: f.grade ? coresGradeDe(f) : null }; document.getElementById('abertura').style.setProperty('--abFundo', cor); })();
+</script>
+<script src="logo.js?v=101"></script>
 <div id="app" class="pos-e">
   <div id="barra">
   <div id="barGrip">✥</div>
   <div class="top">
-    <button id="novo" class="c1">Novo</button>
+    <button id="menuApp" class="logoBt" aria-label="Menu do app (arquivo novo, salvar como)" title="ProJete MOB · arquivo"><img src="projete-192.png" alt="" draggable="false"></button>
     <button data-tela="planta" class="on tab c2">Planta</button>
     <button data-tela="cortes" class="tab c3">Cortes</button>
     <button id="vistaParede" class="tab2 c4">Vista de parede</button>
@@ -194,12 +228,14 @@
   <div id="topDiv" class="divBotoes" title="Arraste para aumentar ou diminuir a barra de botões (dois toques: volta ao normal)"></div>
   </div>
   <div id="main">
-  <div id="cfgBox"><b>Configurações</b><button id="cfgMover" class="sec">Mover barra de tarefas</button><small>A barra vem presa ao dedo/mouse: leve até uma borda da tela (em cima, embaixo, à esquerda ou à direita) e toque para fixar.</small><label>Fundo da planta<select id="cfgFundo"><option value="branco">Branco (como antes)</option><option value="cor">Cor sólida</option></select></label><div id="cfgFundoCor"><button id="cfgCor" class="sec"><i id="cfgCorAm"></i><span id="cfgCorTx"></span></button><label>Grade de desenho<select id="cfgGrade"><option value="1">Com grade</option><option value="0">Sem grade</option></select></label></div><button id="cfgAtualizar" class="pri">Atualizar app</button><div id="cfgVer"></div><div id="cfgSt"></div><div id="cfgGpu"></div></div>
+  <div id="cfgBox"><b>Configurações</b><button id="cfgMover" class="sec">Mover barra de tarefas</button><small>A barra vem presa ao dedo/mouse: leve até uma borda da tela (em cima, embaixo, à esquerda ou à direita) e toque para fixar.</small><label>Fundo da planta<select id="cfgFundo"><option value="branco">Branco</option><option value="cor">Cor sólida</option></select></label><div id="cfgFundoCor"><button id="cfgCor" class="sec"><i id="cfgCorAm"></i><span id="cfgCorTx"></span></button></div><label>Grade de desenho<select id="cfgGrade"><option value="1">Com grade</option><option value="0">Sem grade</option></select></label><button id="cfgAtualizar" class="pri">Atualizar app</button><div id="cfgVer"></div><div id="cfgSt"></div><div id="cfgGpu"></div></div>
   <div id="wrap"><canvas id="cv"></canvas><div id="zoom"><button id="zmais" aria-label="Aproximar">+</button><button id="zmenos" aria-label="Afastar">−</button></div><div id="ver"></div><div id="cotaEd"><small id="cotaTit">Medida da parede (mm)</small><input id="cotaIn" type="number" inputmode="decimal"><div class="l"><button id="cotaIni">MOVER DO INÍCIO</button><button id="cotaFim" class="pri">MOVER DO FIM</button></div><button id="cotaX">Cancelar</button></div><div id="toast"></div></div>
   <div class="bot" id="bar"></div>
   </div>
 </div>
 <div id="movBarra"><div id="movPrev"></div></div>
+<div id="menuFundo"></div>
+<div id="menuArq" role="menu"><button type="button" role="menuitem" data-m="novo">ARQUIVO NOVO</button><button type="button" role="menuitem" data-m="salvarComo">SALVAR COMO</button></div>
 
 <dialog id="dlgProjeto">
   <h3 style="margin:0 0 6px">Projeto</h3>
@@ -231,22 +267,29 @@
   <label>Observações especiais (uma por linha)</label><textarea id="cObs" rows="4"></textarea>
   <div class="acoes" style="flex-wrap:wrap"><button type="button" id="cImport" style="margin-right:auto">Importar carimbo (arquivo)</button><input type="file" id="cImportArq" accept=".json,application/json" hidden><button type="button" id="pdfX">Cancelar</button><button type="button" class="pri" id="pdfOk">Gerar PDF</button></div>
 </dialog>
+<dialog id="dlgSalvarComo">
+  <h3 style="margin:0 0 6px">Salvar como</h3>
+  <label>Nome do arquivo</label><input id="scNome" autocomplete="off" spellcheck="false"><small id="scArq"></small>
+  <label>Onde salvar</label>
+  <div class="onde"><label><input type="radio" name="scOnde" id="scDrive"><span>Google Drive (PLANTA TABLET › PROJETOS SALVOS)<i id="scDriveObs"></i></span></label><label><input type="radio" name="scOnde" id="scAparelho"><span>Neste aparelho (Compartilhar ou pasta Downloads)</span></label></div>
+  <div class="acoes"><button type="button" id="scX">Cancelar</button><button type="button" class="pri" id="scOk">Salvar</button></div>
+</dialog>
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=100"></script>
-<script src="three.min.js?v=100"></script>
-<script src="calc.js?v=100"></script>
-<script src="cor.js?v=100"></script>
-<script src="vistas.js?v=100"></script>
-<script src="drive.js?v=100"></script>
-<script src="pdf.js?v=100"></script>
-<script src="biblioteca.js?v=100"></script>
-<script src="construtor.js?v=100"></script>
+<script src="geom.js?v=101"></script>
+<script src="three.min.js?v=101"></script>
+<script src="calc.js?v=101"></script>
+<script src="cor.js?v=101"></script>
+<script src="vistas.js?v=101"></script>
+<script src="drive.js?v=101"></script>
+<script src="pdf.js?v=101"></script>
+<script src="biblioteca.js?v=101"></script>
+<script src="construtor.js?v=101"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v2.00 · 3D: sem listras em peça fina (só a frente das faces, faces coladas fora, profundidade mais precisa) · 24/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v2.01 · botão da logo com ARQUIVO NOVO e SALVAR COMO; fundo branco ou cor sólida, com ou sem grade, também na abertura · 25/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'); let ctx = cv.getContext('2d');   // let (v1.80): plantaLimpa desenha a mesma planta em outro canvas (planta pequena dos Cortes)
 
@@ -261,17 +304,13 @@ let cotasTela = [];   // caixas das medidas desenhadas (para tocar e editar)
 let penAtual = false, penDown = false, penFim = 0;   // S Pen: ponta fina, passar sem encostar mostra a prévia, palma ignorada
 let V = { s: 0.12, ox: 60, oy: 0, pronto: false };
 let opc = { dedoMove: false, dedoManual: false, ortho: true, grade: 50, pw: 300, pd: 300, pl: 800, jl: 1200, ja: 1200, jp: 1000, ptipo: 'VERGA' };
-// v1.93: fundo da planta (pedido do usuário, em Configurações): branco como antes (com a grade) ou cor sólida escolhida na janela de cor (cor.js), com ou sem a grade.
+// v1.93: fundo da planta (pedido do usuário, em Configurações): branco ou cor sólida escolhida na janela de cor (cor.js).
+// v2.01: com ou sem a grade nos DOIS (antes o branco tinha sempre a grade); lerFundo/coresGradeDe ficam no script do começo da página (a abertura usa também).
 // A cor fica guardada mesmo voltando para o branco. fundoAtual = cor que "apaga" (o vão tira a parede pintando com ela); a planta pequena dos Cortes usa branco.
-let fundo = (() => { const f = { tipo: 'branco', cor: '#EEF2F7', grade: true }; try { const g = JSON.parse(localStorage.getItem('fundoPlanta')) || {}; if (/^#[0-9a-f]{6}$/i.test(g.cor)) f.cor = g.cor.toUpperCase(); if (g.tipo === 'cor') f.tipo = 'cor'; if (g.grade === false) f.grade = false; } catch (e) {} return f; })();
+let fundo = lerFundo();
 let fundoAtual = '#fff';
 function guardarFundo() { try { localStorage.setItem('fundoPlanta', JSON.stringify(fundo)); } catch (e) {} }
-const hexRGB = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-function coresGrade() {   // [linha fina, linha a cada 5, eixos]: no fundo colorido, preto ou branco transparente conforme a cor é clara ou escura
-  if (fundo.tipo !== 'cor') return ['#eceef1', '#d1d5db', '#9ca3af'];
-  const c = hexRGB(fundo.cor), k = (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255 > 0.5 ? '0,0,0' : '255,255,255';
-  return ['rgba(' + k + ',.08)', 'rgba(' + k + ',.18)', 'rgba(' + k + ',.4)'];
-}
+function coresGrade() { return coresGradeDe(fundo); }
 
 const pav = () => S.pavs[S.pav];
 function guardar() { try { localStorage.setItem(CHAVE, JSON.stringify(S)); } catch (e) {} }
@@ -377,7 +416,7 @@ function desenhar() {
   const { w, h, d } = dim(); ctx.setTransform(d, 0, 0, d, 0, 0); ctx.clearRect(0, 0, w, h);
   fundoAtual = fundo.tipo === 'cor' ? fundo.cor : '#fff';   // v1.93: fundo da planta
   if (fundo.tipo === 'cor') { ctx.fillStyle = fundo.cor; ctx.fillRect(0, 0, w, h); }
-  if (fundo.tipo !== 'cor' || fundo.grade) grade(w, h);
+  if (fundo.grade) grade(w, h);   /* v2.01: a grade vale também no branco */
   S.pavs.forEach((pv, i) => { if (i !== S.pav) camada(pv, true); });
   cotasTela = [];
   camada(pav(), false);
@@ -688,6 +727,7 @@ function sairComandos() {
   if (window.CorPicker && CorPicker.aberto()) { const cal = $('#calc'); if (cal && cal.style.display === 'flex') Calc.fechar(); else CorPicker.fechar(); return; }   /* v1.93: janela de cor aberta: fecha a calculadora dela ou cancela só a janela (volta a cor de antes) */
   if (window.Calc) Calc.fechar(); fecharCota();
   const cfg = $('#cfgBox'); if (cfg && cfg.style.display === 'flex') { cfg.style.display = 'none'; fez = true; }
+  if (fecharMenuApp()) fez = true;   /* v2.01: menu da logo */
   if (window.Biblioteca) Biblioteca.cancelar();   /* v1.90 */
   if (modo !== 'mover' || drawing) {
     if (drawing && drawing.pts.length >= 2) concluir(false); drawing = null; modo = 'mover'; acao = null; hoverPilar = hoverPorta = hoverHit = null;
@@ -1380,20 +1420,46 @@ $('#pOk').addEventListener('click', () => {
   dlg.close(); atualizarPavs(); mudou();
 });
 $('#pExcluirPav').addEventListener('click', () => { if (!confirm('Excluir o pavimento ' + pav().nome + ' com tudo o que tem nele?')) return; antes(); S.pavs.splice(S.pav, 1); S.pav = Math.max(0, S.pav - 1); sel = null; dlg.close(); atualizarPavs(); mudou(); });
-$('#novo').addEventListener('click', () => {
-  if (!confirm('Começar um desenho novo do zero? Tudo o que está na tela será apagado (use Salvar / Enviar antes se quiser guardar). O botão Desfazer ainda recupera.')) return;
+// v2.01: o botão Novo da barra virou o BOTÃO DA LOGO do app (pedido): ele abre o menu de arquivo AO LADO da barra, do lado do desenho
+// (barra à esquerda = menu à direita dela; à direita = à esquerda; em cima = embaixo; embaixo = em cima), com os textos deitados.
+// Por enquanto: ARQUIVO NOVO (o antigo Novo) e SALVAR COMO. Toque fora, Esc, botão da caneta ou dois toques no vazio fecham.
+function menuAberto() { return $('#menuArq').classList.contains('on'); }
+function fecharMenuApp() { if (!menuAberto()) return false; ['#menuArq', '#menuFundo', '#menuApp'].forEach(s => $(s).classList.remove('on')); return true; }
+function abrirMenuApp() {
+  $('#cfgBox').style.display = 'none'; if (window.Calc) Calc.fechar(); fecharCota();
+  ['#menuArq', '#menuFundo', '#menuApp'].forEach(s => $(s).classList.add('on')); posMenuApp();
+}
+function posMenuApp() {   /* ao lado da barra, do lado do desenho, alinhado com o botão da logo; nunca sai da tela */
+  const m = $('#menuArq'), b = $('#menuApp').getBoundingClientRect(), br = $('#barra').getBoundingClientRect(), F = 8;
+  const w = m.offsetWidth, h = m.offsetHeight; let x, y;
+  if (BARRA.pos === 'd') { x = br.left - F - w; y = b.top; }
+  else if (BARRA.pos === 'c') { x = b.left; y = br.bottom + F; }
+  else if (BARRA.pos === 'b') { x = b.left; y = br.top - F - h; }
+  else { x = br.right + F; y = b.top; }
+  m.style.left = Math.round(Math.max(F, Math.min(innerWidth - w - F, x))) + 'px'; m.style.top = Math.round(Math.max(F, Math.min(innerHeight - h - F, y))) + 'px';
+}
+$('#menuApp').addEventListener('click', () => { if (menuAberto()) fecharMenuApp(); else abrirMenuApp(); });
+/* toque fora do menu: a camada transparente pega o toque inteiro (nada embaixo dela recebe: não põe ponto de parede sem querer) e fecha ao soltar */
+['pointerdown', 'pointermove', 'click'].forEach(t => $('#menuFundo').addEventListener(t, (e) => { e.preventDefault(); e.stopPropagation(); }));
+$('#menuFundo').addEventListener('pointerup', (e) => { e.preventDefault(); e.stopPropagation(); fecharMenuApp(); });
+$('#menuArq').addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (!b) return; fecharMenuApp(); if (b.dataset.m === 'novo') arquivoNovo(); else if (b.dataset.m === 'salvarComo') abrirSalvarComo(); });
+window.addEventListener('resize', () => { if (menuAberto()) posMenuApp(); });   /* tela girou/mudou: o menu acompanha a barra (não fecha sozinho) */
+function arquivoNovo() {
+  if (!confirm('Começar um desenho novo do zero? Tudo o que está na tela será apagado (use Salvar / Enviar ou SALVAR COMO antes se quiser guardar). O botão Desfazer ainda recupera.')) return;
   antes(); S = novoEstado(); sel = null; drawing = null; hoverPorta = hoverPilar = hoverHit = null; if (typeof Calc !== 'undefined') Calc.fechar(); setTela('planta'); atualizarPavs(); mudou(); ajustar(); toast('Desenho novo');
-});
+}
 $('#pNovo').addEventListener('click', () => { if (!confirm('Começar uma planta nova? A atual será apagada daqui (salve antes se quiser guardar).')) return; antes(); S = novoEstado(); sel = null; drawing = null; dlg.close(); atualizarPavs(); mudou(); ajustar(); });
 
 // ---------------------------------------------------------------- arquivos
-function nomeArq() { return (S.nome || 'planta').trim().replace(/[^\p{L}\p{N}\-]+/gu, '_') + '.planta-tablet.json'; }
-async function salvar() {
+function nomeArq(n) { return ((n == null ? S.nome : n) || 'planta').trim().replace(/[^\p{L}\p{N}\-]+/gu, '_') + '.planta-tablet.json'; }
+// op.destino (v2.01, SALVAR COMO): 'drive' | 'aparelho' (Compartilhar/Downloads, sem passar pelo Drive); sem op = como sempre (Drive se configurado)
+async function salvar(op) {
+  op = op || {};
   if (drawing && drawing.pts.length >= 2) concluir(false);
   const vazio = S.pavs.every(p => !p.chains.length && !p.pilares.length);
   if (vazio) { toast('A planta está vazia'); return; }
   const txt = JSON.stringify(G.exportar(S)), nome = nomeArq();
-  if (Drive.ativo()) { try { toast('Salvando no Drive…', 4000); const r = await Drive.salvar(nome, txt); toast('Drive ' + r + ': PROJETOS SALVOS / ' + nome, 3500); return; } catch (e) { toast('Drive falhou (' + e.message + '). Usando o menu Compartilhar.', 5000); } }
+  if (op.destino !== 'aparelho' && Drive.ativo()) { try { toast('Salvando no Drive…', 4000); const r = await Drive.salvar(nome, txt); toast('Drive ' + r + ': PROJETOS SALVOS / ' + nome, 3500); return; } catch (e) { toast('Drive falhou (' + e.message + '). Usando o menu Compartilhar.', 5000); } }
   for (const tipo of ['application/json', 'text/plain']) {
     try {
       const f = new File([txt], nome, { type: tipo });
@@ -1403,7 +1469,30 @@ async function salvar() {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = nome; document.body.appendChild(a); a.click(); a.remove();
   toast('Baixado: ' + nome + ' (pasta Downloads)', 3500);
 }
-$('#salvar').addEventListener('click', salvar);
+$('#salvar').addEventListener('click', () => salvar());
+// v2.01: SALVAR COMO (menu da logo): escolhe o nome (vira o nome da planta, como em Projeto) e onde salvar (Drive ou o próprio aparelho)
+function planVazia() { return S.pavs.every(p => !p.chains.length && !p.pilares.length); }
+function abrirSalvarComo() {
+  if (drawing && drawing.pts.length >= 2) concluir(false);
+  if (planVazia()) { toast('A planta está vazia'); return; }
+  const drv = Drive.ativo(), rd = $('#scDrive'); $('#scNome').value = S.nome || '';
+  rd.disabled = !drv; $('#scDriveObs').textContent = drv ? '' : ' — configure o Drive em Projeto'; (drv ? rd : $('#scAparelho')).checked = true;
+  mostrarArqSc(); $('#dlgSalvarComo').showModal(); setTimeout(() => { const i = $('#scNome'); i.focus(); i.select(); }, 60);
+}
+function mostrarArqSc() { $('#scArq').textContent = 'Arquivo: ' + nomeArq($('#scNome').value); }
+$('#scNome').addEventListener('input', mostrarArqSc);
+$('#scNome').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#scOk').click(); } });
+$('#scX').addEventListener('click', () => $('#dlgSalvarComo').close());
+$('#scOk').addEventListener('click', async () => {
+  const n = $('#scNome').value.trim(); if (!n) { toast('Escreva o nome do arquivo'); $('#scNome').focus(); return; }
+  const destino = $('#scDrive').checked && !$('#scDrive').disabled ? 'drive' : 'aparelho', novoNome = n !== (S.nome || '');
+  $('#dlgSalvarComo').close();
+  if (destino === 'drive' && novoNome) {   /* nome trocado e já existe no Drive: o Drive substitui o arquivo, então pergunta antes */
+    try { const arq = nomeArq(n); toast('Conferindo o Drive…', 3000); if ((await Drive.listar()).some(f => f.name === arq) && !confirm('Já existe ' + arq + ' no Drive (PROJETOS SALVOS). Substituir?')) return; } catch (e) {}
+  }
+  if (novoNome) { antes(); S.nome = n; guardar(); }
+  salvar({ destino });
+});
 // v1.82: PDF do DETALHAMENTO (pdf.js): folhas A3 no modelo do usuário. Carimbo do projeto fica no projeto (S.carimbo); o do escritório (logo, contatos,
 // responsáveis, observações) fica só no aparelho (localStorage carimboEscritorio), nunca no código publicado. Importar = arquivo .json (formato planta-tablet-carimbo).
 const hojeBr = () => { const d = new Date(); return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear(); };
@@ -1471,6 +1560,7 @@ $('#arq').addEventListener('change', async (e) => {
 
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.key === 'Escape' && fecharMenuApp()) return;   /* v2.01: Esc fecha o menu da logo */
   if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); desfazer(); }
   else if (e.key === 'Escape') { drawing = null; hoverPilar = hoverPorta = null; renderBar(); redesenhar(); }
   else if (e.key === 'Enter' && drawing) concluir(false);
@@ -1664,7 +1754,7 @@ $('#main').appendChild($('#toast'));   /* v1.72: o aviso fica no #main (antes fi
 { const l = document.querySelector('link[rel="icon"]'); if (l && !/^data:/.test(l.getAttribute('href') || '')) l.href = 'projete-192.png?v=' + VERSAO_APP.split(' ')[0];   /* v1.88: ícone novo da logo ProJete MOB (nome de arquivo novo) */ }
 /* v1.85: quadriculado da Planta na tela (para a abertura começar alinhada com ele): passo, origem (eixos) em px da janela */
 function gradeTela() { const r = cv.getBoundingClientRect(), m = [50, 100, 250, 500, 1000, 2500, 5000, 10000].find(p => p * V.s >= 12) || 10000; return { passo: m * V.s, x0: r.left + V.ox, y0: r.top + V.oy }; }
-$('#ver').textContent = VERSAO_APP; atualizarPavs(); atualizarDedo(); dim(); renderBar(); setTimeout(() => { if (pav().chains.length || pav().pilares.length) ajustar(); else redesenhar(); if (typeof Abertura !== 'undefined' && Abertura) Abertura.comecar(gradeTela(), { alvo: () => { const b = document.querySelector('.top button'); return b ? b.getBoundingClientRect() : null; } });   /* v1.87: no fim o cartão voa para o 1º botão da barra */ }, 0);
+$('#ver').textContent = VERSAO_APP; atualizarPavs(); atualizarDedo(); dim(); renderBar(); setTimeout(() => { if (pav().chains.length || pav().pilares.length) ajustar(); else redesenhar(); if (typeof Abertura !== 'undefined' && Abertura) Abertura.comecar(gradeTela(), { fator: 0.86, alvo: () => { const b = document.querySelector('#menuApp img') || document.querySelector('.top button'); return b ? b.getBoundingClientRect() : null; } });   /* v1.87: no fim o cartão voa para o 1º botão da barra; v2.01: pousa em cima da logo do botão (cartão do ícone = 86% da imagem) */ }, 0);
 </script>
 </body>
 </html>

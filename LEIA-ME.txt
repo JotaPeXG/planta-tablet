@@ -28,6 +28,10 @@ v1.3 - novas telas (botões no topo):
     Selecionado: arraste, Girar 90°, Ângulo, Altura do piso, Ver no 3D, Tirar da planta. A forma é só representação; o .json salvo leva a lista (campo biblioteca).
   Abertura (v1.87): ao abrir, a logo ProJete MOB animada aparece no centro sobre o quadriculado da Planta e no fim voa para a barra de botões.
     Sempre a versão rápida (~4 s, v1.88). Toque para pular.
+    v2.01: o fundo da abertura é o último fundo escolhido em Configurações (Branco ou Cor sólida, com ou sem grade), e o cartão pousa no botão da logo.
+  Botão da LOGO (v2.01, 1º da barra, no lugar do Novo): abre ao lado da barra ARQUIVO NOVO (começa do zero, pergunta antes) e
+    SALVAR COMO (nome do arquivo + onde salvar: Google Drive ou neste aparelho). Toque fora, Esc ou dois toques no vazio fecham.
+  Fundo da planta (Configurações): Branco ou Cor sólida (escolha a cor), e embaixo Grade de desenho: com ou sem grade (vale para os dois).
   Ícone (v1.88): projete-*.png = a casa da logo ProJete MOB; para refazer: node icones/gerar-icones-logo.mjs (nome de arquivo novo se trocar de novo).
     FONTE DO NOME NA LOGO: abra logo.js e mude só o bloco LOGO_FONTE no topo (familia, arquivo da fonte, peso, altura, espaço, cor).
     Fonte que não vem no aparelho: ponha o arquivo .ttf/.otf/.woff2 na pasta do app e escreva o nome dele em "arquivo".

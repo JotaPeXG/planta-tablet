@@ -76,12 +76,13 @@ const Logo = (() => {
   }
 
   // ---------- quadriculado igual ao da Planta (função grade do index.html): linha a cada "passo" px, a cada 5 mais escura, eixos na origem ----------
+  // v2.01: g.fundo = cor do fundo (padrão branco); g.cores = [linha fina, linha a cada 5, eixos] ou null = sem grade (fundo liso)
   function grade(ctx, W, H, g) {
-    g = Object.assign({ passo: 12, x0: 60, y0: H - 70 }, g || {});
-    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); ctx.lineWidth = 1; const p = g.passo;
-    for (let k = Math.ceil(-g.x0 / p); g.x0 + k * p <= W; k++) { const x = g.x0 + k * p; ctx.strokeStyle = k % 5 === 0 ? '#d1d5db' : '#eceef1'; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
-    for (let k = Math.ceil((g.y0 - H) / p); g.y0 - k * p >= 0; k++) { const y = g.y0 - k * p; ctx.strokeStyle = k % 5 === 0 ? '#d1d5db' : '#eceef1'; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
-    ctx.strokeStyle = '#9ca3af'; ctx.beginPath(); ctx.moveTo(g.x0, 0); ctx.lineTo(g.x0, H); ctx.moveTo(0, g.y0); ctx.lineTo(W, g.y0); ctx.stroke();
+    g = Object.assign({ passo: 12, x0: 60, y0: H - 70, fundo: '#fff', cores: ['#eceef1', '#d1d5db', '#9ca3af'] }, g || {});
+    ctx.fillStyle = g.fundo; ctx.fillRect(0, 0, W, H); const c = g.cores; if (!c) return; ctx.lineWidth = 1; const p = g.passo;
+    for (let k = Math.ceil(-g.x0 / p); g.x0 + k * p <= W; k++) { const x = g.x0 + k * p; ctx.strokeStyle = k % 5 === 0 ? c[1] : c[0]; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+    for (let k = Math.ceil((g.y0 - H) / p); g.y0 - k * p >= 0; k++) { const y = g.y0 - k * p; ctx.strokeStyle = k % 5 === 0 ? c[1] : c[0]; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+    ctx.strokeStyle = c[2]; ctx.beginPath(); ctx.moveTo(g.x0, 0); ctx.lineTo(g.x0, H); ctx.moveTo(0, g.y0); ctx.lineTo(W, g.y0); ctx.stroke();
   }
 
   // escala da logo quando ela ocupa "ocupa" da tela W × H (o mesmo tamanho de antes da v1.87: conta a caixa da LOGO.png com a sombra)
@@ -190,17 +191,19 @@ const Logo = (() => {
 // O index.html chama Abertura.comecar(gradeTela(), { alvo }) quando a Planta já está desenhada (o quadriculado fica alinhado com o do app).
 // v1.88: sempre a versão rápida (~4 s). No fim o cartão encolhe e voa para a barra de botões (alvo),
 // enquanto o fundo some. Toque, clique ou tecla pula (vai direto para o voo).
+// v2.01: o fundo da abertura é o último fundo escolhido para a planta (window.FUNDO_ABERTURA = { fundo, cores }, posto pelo index.html
+// antes deste arquivo, lido do aparelho): branco ou cor sólida, com ou sem grade. opcoes.fator = altura do cartão no fim / altura do alvo.
 const Abertura = (() => {
   const el = document.getElementById('abertura'); if (!el) return null;
   const cg = el.querySelector('.abGrade'), cl = el.querySelector('.abLogo'), pular = el.querySelector('.abPular');
   const OCUPA = 0.42, PARADA = 0.35, VOO = 0.75;   // tamanho na tela; tempo parado no fim; duração do voo até a barra
-  let g = null, alvo = null, t0 = 0, rodando = false, saida = 0, acabou = false, quadro = 0;
+  let g = null, alvo = null, fator = 1.6, t0 = 0, rodando = false, saida = 0, acabou = false, quadro = 0;
   const versao = 'rapida';   /* v1.88: sempre a versão rápida (pedido; a completa fica para os vídeos da LOGO ANIMADA.html) */
   const T = Logo.TEMPOS[versao], d = () => window.devicePixelRatio || 1;
   function tamanho() {
     const D = d(), W = innerWidth, H = innerHeight;
     [cg, cl].forEach(c => { c.width = Math.round(W * D); c.height = Math.round(H * D); });
-    const x = cg.getContext('2d'); x.setTransform(D, 0, 0, D, 0, 0); Logo.grade(x, W, H, g);
+    const x = cg.getContext('2d'); x.setTransform(D, 0, 0, D, 0, 0); Logo.grade(x, W, H, Object.assign({}, window.FUNDO_ABERTURA, g));
   }
   function passo(agora) {
     if (acabou) return;
@@ -214,7 +217,7 @@ const Abertura = (() => {
     if (saida) {   /* voo: o cartão encolhe e vai para o 1º botão da barra, sumindo no fim; o fundo some junto (CSS) */
       const u = Math.min(1, (agora - saida) / (VOO * 1000)), e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
       const k0 = Logo.escala(W, H, OCUPA), c0 = [W / 2, H / 2], r = alvo ? alvo() : null;
-      const c1 = r ? [(r.left + r.width / 2) * D, (r.top + r.height / 2) * D] : c0, k1 = r ? Math.max(4, r.height * D * 1.6) / Logo.H_CARTAO : k0 * 0.2;
+      const c1 = r ? [(r.left + r.width / 2) * D, (r.top + r.height / 2) * D] : c0, k1 = r ? Math.max(4, r.height * D * fator) / Logo.H_CARTAO : k0 * 0.2;
       Logo.desenhar(x, T.fim, W, H, { fundo: null, tempos: T, escala: k0 + (k1 - k0) * e, centro: [c0[0] + (c1[0] - c0[0]) * e, c0[1] + (c1[1] - c0[1]) * e], alfa: 1 - Math.max(0, (u - 0.55) / 0.45) });
       if (u >= 1) { fim(); return; }
     }
@@ -229,6 +232,7 @@ const Abertura = (() => {
   function comecar(grade, opcoes) {
     if (grade) { g = grade; tamanho(); }
     if (opcoes && opcoes.alvo) alvo = opcoes.alvo;
+    if (opcoes && opcoes.fator > 0) fator = opcoes.fator;
     if (rodando || acabou) return; rodando = true;
     Logo.pronto.then(() => { t0 = performance.now(); quadro = requestAnimationFrame(passo); });
   }

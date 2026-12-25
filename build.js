@@ -12,6 +12,9 @@ h = h.replace(/<script src="logo\.js[^"]*"><\/script>/, () => inline('logo.js'))
      .replace(/<script src="pdf\.js[^"]*"><\/script>/, () => inline('pdf.js'))
      .replace(/<script src="biblioteca\.js[^"]*"><\/script>/, () => inline('biblioteca.js'))   // v1.90
      .replace(/<script src="construtor\.js[^"]*"><\/script>/, () => inline('construtor.js'))   // v1.98: construtor de módulo
+     .replace(/<script src="aparelho\.js[^"]*"><\/script>/, () => inline('aparelho.js'))   // v2.02: trena, voz, tela ligada
+     .replace(/<script src="obra\.js[^"]*"><\/script>/, () => inline('obra.js'))   // v2.02: fotos, anotações, prumo/nível, esquadro, toque longo, versões
+     .replace(/<script src="ar\.js[^"]*"><\/script>/, () => inline('ar.js'))   // v2.02: realidade aumentada
      .replace('<link rel="manifest" href="manifest.webmanifest">\n', '')
      .replace(/<link rel="icon" href="[^"]*">/, () => '<link rel="icon" href="data:image/png;base64,' + fs.readFileSync('projete-192.png').toString('base64') + '">')   // v1.75: a logo vai dentro do arquivo único
      .replace('<img src="projete-192.png"', () => '<img src="data:image/png;base64,' + fs.readFileSync('projete-192.png').toString('base64') + '"');   // v2.01: logo do botão do menu

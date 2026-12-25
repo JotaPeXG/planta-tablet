@@ -177,11 +177,13 @@
           var pr = key.split(':'), ch = pv.chains.filter(function (c) { return c.id === +pr[0]; })[0]; if (!ch || +pr[1] >= nseg(ch)) return;
           var F = G.segFrame(ch, +pr[1], pv.vistas[key].inv);
           (pv.vistas[key].itens || []).forEach(function (it) {
-            modulos.push({ tipo: it.tipo, sub: it.sub || null, nome: it.nome, larg: it.w, alt: it.h, prof: it.tipo === 'PTO' ? 0 : it.p, z: it.z, portas: it.np || 0, bancada: it.tipo === 'BANCADA' ? { esp: it.esp || 20, borda: it.borda, espelho: it.espelho, bordaTipo: it.bordaTipo, pedra: it.pedra, sobF: it.sobF, sobE: it.sobE, sobD: it.sobD, cuba: it.cuba, cubaX: it.cubaX, cubaY: it.cubaY, cubaL: it.cubaL, cubaP: it.cubaP, cubaH: it.cubaH } : undefined, parede: { cad: 1000 + ch.id, trecho: +pr[1], x: it.x }, pts: G.itemPoly(F, it).map(r1) });
+            modulos.push({ tipo: it.tipo, sub: it.sub || null, nome: it.nome, larg: it.w, alt: it.h, prof: it.tipo === 'PTO' ? 0 : it.p, z: it.z, portas: it.np || 0, bancada: it.tipo === 'BANCADA' ? { esp: it.esp || 20, borda: it.borda, espelho: it.espelho, bordaTipo: it.bordaTipo, pedra: it.pedra, sobF: it.sobF, sobE: it.sobE, sobD: it.sobD, cuba: it.cuba, cubaX: it.cubaX, cubaY: it.cubaY, cubaL: it.cubaL, cubaP: it.cubaP, cubaH: it.cubaH } : undefined, parede: { cad: 1000 + ch.id, trecho: +pr[1], x: it.x }, pts: G.itemPoly(F, it).map(r1), frente: [Math.round(F.rx * 1e4) / 1e4, Math.round(F.ry * 1e4) / 1e4] });   // v2.02: frente = para a sala (o suplemento põe a frente da caixa para lá)
           });
         });
         // v1.90: módulos da biblioteca postos na planta (o arquivo é o caminho dentro de BIBLIOTECA SOLIDWORKS\MODULOS)
-        var biblioteca = (pv.modBib || []).map(function (m) { return { ref: m.ref, nome: m.nome, arquivo: m.arquivo, x: m.x, y: m.y, angulo: m.ang || 0, z: m.z || 0, larg: m.W, prof: m.D, alt: m.H }; });
+        // v2.02: + contorno (pts), frente (lado -D/2 girado) e cm (parâmetros do construtor no formato do suplemento) para o SolidWorks montar
+        var biblioteca = (pv.modBib || []).map(function (m) { var a = (m.ang || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function (q) { return r1([m.x + q[0] * m.W / 2 * c - q[1] * m.D / 2 * s, m.y + q[0] * m.W / 2 * s + q[1] * m.D / 2 * c]); });
+          return { ref: m.ref, nome: m.nome, arquivo: m.arquivo, x: m.x, y: m.y, angulo: m.ang || 0, z: m.z || 0, larg: m.W, prof: m.D, alt: m.H, pts: pts, frente: [Math.round(s * 1e4) / 1e4, Math.round(-c * 1e4) / 1e4], cm: m.cm || null }; });
         return { nome: pv.nome, ambientes: pv.amb, paredes: paredes, portas: portas, modulos: modulos, biblioteca: biblioteca };
       }),
       app: { versao: 1, estado: S }

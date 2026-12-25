@@ -502,7 +502,9 @@ Cena.prototype.desenhar = function () {
 };
 
 // ---------------------------------------------------------------- montagem da cena
-const COR_ALV = '#e5e7eb', COR_DIV = '#bfdbfe';   // o pilar usa a cor da parede (alvenaria ou divisória)
+let COR_ALV = '#e5e7eb', COR_DIV = '#bfdbfe', COR_PISO = '#d1d5db', COR_MOV = null;   // o pilar usa a cor da parede (alvenaria ou divisória)
+// v2.02: cores do 3D escolhidas na Prévia 3D (botão Cores, para mostrar ao cliente): S.cores3d = { paredes, piso, moveis } (vazio = original), ficam no projeto
+function coresCena() { const c = (typeof S !== 'undefined' && S.cores3d) || {}; COR_ALV = c.paredes || '#e5e7eb'; COR_DIV = c.paredes || '#bfdbfe'; COR_PISO = c.piso || '#d1d5db'; COR_MOV = c.moveis || null; }
 const lerp2 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 function paredePecas(lista, pts, ops, z0, hw, cor) {
   // o corte do vão é perpendicular à parede (mesma posição ao longo do eixo na face de dentro e na de fora), sem ângulo no canto do vão
@@ -519,6 +521,7 @@ function abertDe(pv, ch, F, k, hw) {
 }
 function corItem(it) {
   if (it.tipo === 'PTO') return pontoCor(it.sub);
+  if (COR_MOV && it.tipo !== 'BANCADA') return COR_MOV;   /* v2.02 */
   return it.tipo === 'BANCADA' ? '#d6d3d1' : (it.tipo === 'SUP' ? '#fdba74' : '#fb923c');
 }
 function itensDe(pv, z0, lista, rots, cont, so) {
@@ -537,7 +540,7 @@ function itensDe(pv, z0, lista, rots, cont, so) {
 // parede solta e pilar fora dos cômodos ganham piso só embaixo deles; sem nenhuma cadeia fechada = retângulo em volta de tudo (como antes)
 function addPiso(lista, pv, z0, laje, xs, ys) {
   const fech = pv.chains.filter(ch => ch.closed && G.chainPolys(ch).length >= 3);
-  if (!fech.length) { const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys); addBox(lista, prisma([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], z0 - laje, z0), '#d1d5db', { capa: 0, semBase: true }); return; }
+  if (!fech.length) { const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys); addBox(lista, prisma([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], z0 - laje, z0), COR_PISO, { capa: 0, semBase: true }); return; }
   const conts = fech.map(ch => G.chainPolys(ch).map(pg => G.ladoAuto(ch) ? pg.pts[0] : pg.pts[3]));   // espessura para dentro: a linha dos pontos é a face de fora; para fora: os pontos de fora (com esquadria)
   const dentro = (pts) => { const c = [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length]; return conts.some(pg => naPlanta2(c, pg)); };
   conts.forEach(pg => pisoPoly(lista, pg, z0 - laje, z0));
@@ -549,7 +552,7 @@ function naPlanta2(q, pg) { let r = false; for (let i = 0, j = pg.length - 1; i 
 function pisoPoly(lista, pg0, zb, zt) {
   let pg = pg0.map(p => [p[0], p[1]]).filter((p, i, a) => Math.hypot(p[0] - a[(i + 1) % a.length][0], p[1] - a[(i + 1) % a.length][1]) > 0.5); if (pg.length < 3) return;
   let A = 0; pg.forEach((p, i) => { const q = pg[(i + 1) % pg.length]; A += p[0] * q[1] - q[0] * p[1]; }); if (A < 0) pg = pg.reverse();
-  const n = pg.length, cor = '#d1d5db', borda = (i, j) => (j === (i + 1) % n || i === (j + 1) % n) ? 1 : 0;
+  const n = pg.length, cor = COR_PISO, borda = (i, j) => (j === (i + 1) % n || i === (j + 1) % n) ? 1 : 0;
   triangular(pg).forEach(t => { const p = t.map(i => [pg[i][0], pg[i][1], zt]); lista.push({ p: p, c: avg(p), n: [0, 0, 1], cor: cor, e: [borda(t[0], t[1]), borda(t[1], t[2]), borda(t[2], t[0])], capa: 1 }); });
   for (let i = 0; i < n; i++) { const a = pg[i], b = pg[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); const p = [[a[0], a[1], zb], [b[0], b[1], zb], [b[0], b[1], zt], [a[0], a[1], zt]]; lista.push({ p: p, c: avg(p), n: [dy / L, -dx / L, 0], cor: cor, e: [1, 1, 1, 1], capa: 1 }); }
 }
@@ -585,6 +588,7 @@ function alturaPilar(p, pgs) {
 // v1.90: módulo da biblioteca na planta: x, y = centro da pegada; ang = giro (°); W largura, D profundidade (a frente fica no lado -D/2)
 const pegadaMod = (m) => { const a = (m.ang || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [m.x + u * m.W / 2 * c - v * m.D / 2 * s, m.y + u * m.W / 2 * s + v * m.D / 2 * c]); };
 function construirPlanta(o) {
+  coresCena();
   const lista = [], rots = [], cont = { n: 0, w: 0 }, malhas = [];
   o.pavs.forEach(pi => {
     const pv = S.pavs[pi], z0 = pavZ(pi), laje = LAJE(), hw = S.pe, xs = [], ys = [], pgs = [];
@@ -600,6 +604,7 @@ function construirPlanta(o) {
     if (o.modulos) itensDe(pv, z0, lista, o.numeros ? rots : null, cont);
     if (o.bib !== false) (pv.modBib || []).forEach(inst => {   /* v1.90: módulos da biblioteca (forma 3D do SolidWorks; sem ela, um bloco do tamanho) */
       const m = window.Biblioteca && Biblioteca.malhaMundo(inst, z0);
+      if (m && COR_MOV) m.grupos = m.grupos.map(g => [COR_MOV, g[1], g[2]]);   /* v2.02: cor escolhida no lugar das cores e texturas do módulo */
       if (m) malhas.push(m); else addBox(lista, prisma(pegadaMod(inst), z0 + (inst.z || 0), z0 + (inst.z || 0) + (inst.H || 700)), '#c7d2fe');
     });
   });
@@ -615,7 +620,7 @@ function construirParede(id, seg) {
   [G.paraMundo(F, 0, prof), G.paraMundo(F, F.L, prof)].forEach(p => { xs.push(p[0]); ys.push(p[1]); });
   const pils = pv.pilares.filter(p => G.obstVista({ pilares: [p] }, F).length); pils.forEach(p => G.pilarPoly(p).forEach(q => { xs.push(q[0]); ys.push(q[1]); }));   // pilares desta face
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-  addBox(lista, prisma([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], -LAJE(), 0), '#d1d5db', { capa: 0, semBase: true });
+  addBox(lista, prisma([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], -LAJE(), 0), COR_PISO, { capa: 0, semBase: true });
   paredePecas(lista, pg.pts, abertDe(pv, ch, F, seg, hw), 0, hw, ch.tipo === 'DIVISORIA' ? COR_DIV : COR_ALV);
   pils.forEach(p => addBox(lista, prisma(G.pilarPoly(p), 0, hw), p.tipo === 'DIVISORIA' ? COR_DIV : COR_ALV, { pil: true }));
   itensDe(pv, 0, lista, rots, cont, { id: id, seg: seg });
@@ -1040,10 +1045,10 @@ function proximoX(v, tipo, w, L) {
 // ============================================================ prévia 3D (aba da planta)
 const P3 = { cena: null, pavs: null, painel: false, modulos: true, numeros: true, pronto: false, selB: new Set(), alt: (+localStorage.getItem('p3Alt')) || 1000 };   // selB: paredes marcadas no painel ('pav|cadeia:trecho'); alt: altura para baixar
 function montarPrevia(el) {
-  el.innerHTML = '<div class="barra" id="p3Bar"><button id="p3B">Paredes baixas ▾</button><button data-v="padrao">Vista padrão</button><button data-v="frontal">Frontal</button><button data-v="superior">Superior</button><button data-v="direita">Direita</button><button data-v="iso">Isométrica</button>'   // Paredes baixas primeiro (pedido do usuário)
+  el.innerHTML = '<div class="barra" id="p3Bar"><button id="p3B">Paredes baixas ▾</button><button data-v="padrao">Vista padrão</button><button data-v="frontal">Frontal</button><button data-v="superior">Superior</button><button data-v="direita">Direita</button><button data-v="iso">Isométrica</button><button id="p3Cores">Cores ▾</button><button id="p3Img">📷 Imagem</button>'   // Paredes baixas primeiro (pedido do usuário); v2.02: Cores e Imagem (para o cliente)
     + '<label class="ck"><input type="checkbox" id="p3M" checked> Módulos</label><label class="ck"><input type="checkbox" id="p3N" checked> Números</label><span id="p3Pavs" style="display:flex;gap:6px"></span>'
     + '<span class="dica">1 dedo ou botão esquerdo gira · 2 dedos (ou botão do meio/direito) movem e dão zoom · dois toques no vazio saem dos comandos · Vista padrão enquadra</span></div>'
-    + '<div class="cvbox"><canvas id="p3C"></canvas><div id="p3PB" style="display:none;position:absolute;left:8px;top:8px;max-height:calc(100% - 16px);overflow:auto;background:#fff;border:1px solid #d1d5db;border-radius:8px;padding:8px 10px;box-shadow:0 4px 14px #0003;z-index:6;min-width:260px"></div></div>'
+    + '<div class="cvbox"><canvas id="p3C"></canvas><div id="p3CP" style="display:none;position:absolute;right:8px;top:8px;background:#fff;border:1px solid #d1d5db;border-radius:10px;padding:10px 12px;box-shadow:0 4px 14px #0003;z-index:7;min-width:250px"></div><div id="p3PB" style="display:none;position:absolute;left:8px;top:8px;max-height:calc(100% - 16px);overflow:auto;background:#fff;border:1px solid #d1d5db;border-radius:8px;padding:8px 10px;box-shadow:0 4px 14px #0003;z-index:6;min-width:260px"></div></div>'
     + '<div class="leg"><span><i style="background:#e5e7eb;border:1px solid #9ca3af"></i>Alvenaria</span><span><i style="background:#bfdbfe"></i>Divisória</span><span><i style="background:#d1d5db"></i>Laje / piso</span><span><i style="background:#fb923c"></i>Módulo</span><span><i style="background:#d6d3d1;border:1px solid #78716c"></i>Bancada</span></div>';
   P3.cena = new Cena(q('#p3C', el));
   P3.cena.aoTocar = (rt) => {   // botão P1, P2...: marca/desmarca a parede (como na lista) e ela fica selecionada na planta (o botão Vista de parede abre ela)
@@ -1055,6 +1060,12 @@ function montarPrevia(el) {
   const ch = () => { P3.modulos = q('#p3M').checked; P3.numeros = q('#p3N').checked; montarCenaPrevia(false); };
   ['#p3M', '#p3N'].forEach(s => q(s, el).addEventListener('change', ch));
   q('#p3B', el).addEventListener('click', () => { P3.painel = !P3.painel; montarCenaPrevia(false); });
+  q('#p3Cores', el).addEventListener('click', () => { const p = q('#p3CP', el); p.style.display = p.style.display === 'none' ? 'block' : 'none'; painelCores(p); });
+  q('#p3CP', el).addEventListener('click', (e) => { const b = e.target.closest('[data-cor]'); if (!b) return; const k = b.dataset.cor; S.cores3d = S.cores3d || {};
+    if (b.dataset.orig) { delete S.cores3d[k]; guardar(); painelCores(q('#p3CP', el)); montarCenaPrevia(false); return; }
+    if (!window.CorPicker) return; const c0 = S.cores3d[k] || null;
+    CorPicker.abrir({ titulo: { paredes: 'Cor das paredes no 3D', piso: 'Cor do piso no 3D', moveis: 'Cor dos móveis no 3D' }[k], cor: c0 || { paredes: '#E5E7EB', piso: '#D1D5DB', moveis: '#B08A5A' }[k], aoMudar: (hx) => { S.cores3d[k] = hx; montarCenaPrevia(false); }, aoAplicar: (hx) => { S.cores3d[k] = hx; guardar(); painelCores(q('#p3CP', el)); montarCenaPrevia(false); }, aoCancelar: () => { if (c0) S.cores3d[k] = c0; else delete S.cores3d[k]; montarCenaPrevia(false); } }); });
+  q('#p3Img', el).addEventListener('click', () => imagem3D(q('#p3C', el)));
   const pb = q('#p3PB', el);
   const paredesDe = (pi) => { const pv = S.pavs[pi], l = []; pv.chains.forEach(ch => { for (let k = 0; k < G.nseg(ch); k++) if (G.len(G.segA(ch, k), G.segB(ch, k)) > 1) l.push(ch.id + ':' + k); }); return l; };
   const visiveis = () => S.pavs.map((p, i) => i).filter(i => P3.pavs[i]);
@@ -1092,6 +1103,15 @@ function montarPainelBaixas() {
   });
   h += '<label style="' + lin + ';border-top:1px solid #e5e7eb;padding-top:6px;cursor:pointer"><input type="checkbox" data-marcar="1"' + (tot && mar === tot ? ' checked' : '') + ' style="width:22px;height:22px"><span style="flex:1">Marcar todas</span><span style="color:#6b7280;font-size:13px">' + mar + ' marcada(s)</span></label>' + linhas.join('');
   d.innerHTML = h;
+}
+// v2.02: painel Cores da Prévia 3D (paredes, piso, móveis: cor escolhida ou original) e imagem do 3D para mandar ao cliente (WhatsApp pelo Compartilhar)
+function painelCores(p) {
+  const c = S.cores3d || {}, lin = (k, nome) => '<div style="display:flex;align-items:center;gap:8px;margin:6px 0"><b style="flex:1;font-size:14px">' + nome + '</b><button data-cor="' + k + '" style="display:flex;align-items:center;gap:6px"><i style="width:20px;height:20px;border-radius:5px;box-shadow:0 0 0 1px #9ca3af;background:' + (c[k] || 'repeating-linear-gradient(45deg,#e5e7eb 0 4px,#fff 4px 8px)') + '"></i>' + (c[k] || 'Original') + '</button>' + (c[k] ? '<button data-cor="' + k + '" data-orig="1">Original</button>' : '') + '</div>';
+  p.innerHTML = '<div style="font-weight:700;margin-bottom:4px">Cores do 3D</div>' + lin('paredes', 'Paredes') + lin('piso', 'Piso') + lin('moveis', 'Móveis') + '<small style="color:#6b7280">Ficam guardadas no projeto. Original = cores e texturas que vieram do SolidWorks.</small>';
+}
+function imagem3D(cv) {
+  if (!cv || !cv.width) { toast('Abra a Prévia 3D primeiro'); return; }
+  cv.toBlob((b) => { if (!b) { toast('Não deu para gerar a imagem'); return; } const nome = (S.nome || 'projeto').trim().replace(/[^\p{L}\p{N}\- ]+/gu, '_') + ' - 3D.png'; if (typeof entregarArquivo === 'function') entregarArquivo(b, nome, 'image/png', 'imagem'); }, 'image/png');
 }
 function montarCenaPrevia(enquadrar) {
   if (!P3.pavs || P3.pavs.length !== S.pavs.length) P3.pavs = S.pavs.map(() => true);

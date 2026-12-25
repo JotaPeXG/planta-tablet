@@ -261,6 +261,7 @@ function folhaPlanta(pv, cfg, nomeAmb) {
   const esc = escolherEscala(b.x1 - b.x0, b.y1 - b.y0, ext, ext, aw, ah), wP = (b.x1 - b.x0) / esc, hP = (b.y1 - b.y0) / esc;
   const ox = AREA.x0 + (aw - wP) / 2 - b.x0 / esc, oyTop = AREA.y0 + (ah - hP) / 2, T = (p) => [ox + p[0] / esc, oyTop + (b.y1 - p[1]) / esc];
   const fl = new Folha(); base(fl, pv, T, esc, { ambientes: true });
+  if (window.Obra && Obra.pdfPlanta) Obra.pdfPlanta(fl, pv, T, esc);   /* v2.02: anotações, fotos (F01…) e avisos de prumo/nível */
   // cotas das paredes (como na tela: cadeia a 8 mm por fora quando tem vão/pilar, geral a 15 mm)
   pv.chains.forEach(ch => {
     const auto = G.ladoAuto(ch), oo = auto ? 0 : ch.esp;
@@ -385,6 +386,40 @@ function folhaCorte(eixo, cfg) {
   return { fl: fl, esc: esc, conteudo: nome };
 }
 
+// ------------------------------------------------------------------ v2.02: FOTOS DA OBRA (6 por folha, com o número da planta e a nota) e APROVAÇÃO DO CLIENTE (assinatura)
+async function folhasFotos(imagens, n0) {
+  const l = await Obra.fotosPdf(), out = []; if (!l.length) return out;
+  const aw = AREA.x1 - AREA.x0, ah = AREA.y1 - AREA.y0 - 14, gx = 6, gy = 6, cw = (aw - 2 * gx) / 3, chh = (ah - gy) / 2, capH = 11;
+  for (let i = 0; i < l.length; i += 6) {
+    const fl = new Folha(), parte = l.slice(i, i + 6);
+    for (let j = 0; j < parte.length; j++) {
+      const f = parte[j], im = await jpegDe(f.url); const x = AREA.x0 + (j % 3) * (cw + gx), y = AREA.y0 + Math.floor(j / 3) * (chh + gy);
+      fl.ret(x, y, cw, chh, { w: 0.25, cor: 0.6 });
+      if (im) { const nome = 'Foto' + (i + j + 1); imagens[nome] = im; const bw = cw - 4, bh = chh - capH - 4, k = Math.min(bw / im.w, bh / im.h), w = im.w * k, hh = im.h * k; fl.imagem(nome, x + 2 + (bw - w) / 2, y + 2 + (bh - hh) / 2, w, hh); }
+      fl.texto(f.rot + (f.pav && S.pavs.length > 1 ? ' · ' + f.pav : '') + ' · ' + new Date(f.data).toLocaleDateString('pt-BR'), x + 3, y + chh - capH + 4, { tam: 7, neg: true });
+      quebrar(f.nota || '', cw - 6, 6.5).slice(0, 2).forEach((s, k) => fl.texto(s, x + 3, y + chh - capH + 7.5 + k * 3, { tam: 6.5 }));
+    }
+    titulo(fl, AREA.x0 + 4, AREA.y1 - 3, String(n0 + out.length + 1).padStart(2, '0') + ' | FOTOS DA OBRA' + (l.length > 6 ? ' (' + (i / 6 + 1) + '/' + Math.ceil(l.length / 6) + ')' : ''));
+    out.push({ fl: fl, esc: null, conteudo: 'FOTOS DA OBRA' });
+  }
+  return out;
+}
+async function folhaAprovacao(cfg, op, fs, imagens) {
+  const fl = new Folha(), x = AREA.x0 + 20; let y = AREA.y0 + 20;
+  fl.texto('APROVAÇÃO DO PROJETO', x, y, { tam: 18, neg: true }); y += 14;
+  [['PROJETO', cfg.titulo || S.nome || ''], ['TIPO', cfg.tipo || ''], ['ENDEREÇO DA OBRA', cfg.endereco || ''], ['PROPRIETÁRIOS', cfg.proprietarios || ''], ['ETAPA / REVISÃO', (cfg.etapa || '') + ' · ' + (cfg.revisao || '')]].forEach(([k, v]) => { fl.texto(k, x, y, { tam: 7, cor: 0.42 }); quebrar(v, 230, 11).slice(0, 2).forEach((s, i) => fl.texto(s, x, y + 5.5 + i * 5, { tam: 11 })); y += 15; });
+  fl.texto('FOLHAS DESTE DOCUMENTO', x, y, { tam: 7, cor: 0.42 }); y += 5.5;
+  fs.forEach((f, i) => { fl.texto(String(i + 1).padStart(2, '0') + ' – ' + f.conteudo, x + 2, y, { tam: 9 }); y += 4.6; });
+  y += 8; quebrar('Declaro que conferi as medidas e as informações deste projeto e o aprovo para a execução.', 250, 11).forEach(s => { fl.texto(s, x, y, { tam: 11 }); y += 5.5; });
+  const bx = x, by = Math.min(y + 8, AREA.y1 - 70), bw = 140, bh = 48;
+  fl.ret(bx, by, bw, bh, { w: 0.25, cor: 0.7, dash: [1.5, 1] });
+  const im = op.assinatura ? await jpegDe(op.assinatura) : null; if (im) { imagens.Assinatura = im; const k = Math.min((bw - 6) / im.w, (bh - 6) / im.h), w = im.w * k, hh = im.h * k; fl.imagem('Assinatura', bx + (bw - w) / 2, by + (bh - hh) / 2, w, hh); }
+  fl.linha([bx, by + bh + 6], [bx + bw, by + bh + 6], { w: 0.4 });
+  fl.texto(op.cliente || 'CLIENTE', bx + bw / 2, by + bh + 11, { tam: 10, alin: 'c', neg: true }); fl.texto('Assinatura do cliente' + (op.dataAssinatura ? ' · ' + op.dataAssinatura : ''), bx + bw / 2, by + bh + 16, { tam: 8, alin: 'c', cor: 0.4 });
+  if (!im) fl.texto('(sem assinatura: assine na janela do PDF ou à mão no papel)', bx + bw / 2, by + bh / 2, { tam: 8, alin: 'c', base: 'm', cor: 0.6 });
+  return { fl: fl, esc: null, conteudo: 'APROVAÇÃO DO CLIENTE' };
+}
+
 // ------------------------------------------------------------------ geração
 async function gerar(op) {
   const cfg = Object.assign({}, op.escritorio || {}, op.projeto || {}), nomeAmb = String(S.nome || '').toUpperCase(), varios = S.pavs.length > 1, fs = [];
@@ -394,9 +429,11 @@ async function gerar(op) {
   });
   if (op.corteA) { const x = folhaCorte('L', cfg); if (x) fs.push(x); }
   if (op.corteB) { const x = folhaCorte('T', cfg); if (x) fs.push(x); }
-  if (!fs.length) throw new Error('nenhuma folha para gerar');
   const logo = await jpegDe(cfg.logo), imagens = logo ? { Logo: logo } : {};
-  fs.forEach((x, i) => carimbo(x.fl, cfg, { conteudo: x.conteudo, escala: '1/' + x.esc, n: i + 1, total: fs.length, logo: logo }));
+  if (op.fotos && window.Obra) (await folhasFotos(imagens, fs.length)).forEach(x => fs.push(x));   /* v2.02 */
+  if (op.aprov) fs.push(await folhaAprovacao(cfg, op, fs, imagens));   /* v2.02 */
+  if (!fs.length) throw new Error('nenhuma folha para gerar');
+  fs.forEach((x, i) => carimbo(x.fl, cfg, { conteudo: x.conteudo, escala: x.esc ? '1/' + x.esc : 'SEM ESCALA', n: i + 1, total: fs.length, logo: logo }));
   return { blob: await montarPdf(fs.map(x => x.fl), imagens), folhas: fs.length };
 }
 window.PdfDet = { gerar: gerar, _t: { larg: larg, quebrar: quebrar, bytesWin: bytesWin } };

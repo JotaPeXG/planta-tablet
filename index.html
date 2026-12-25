@@ -40,7 +40,7 @@
   .bot #bDesf { margin-left:auto; white-space:nowrap; }   /* v1.92: Desfazer sempre no fim da barra, encostado à direita */
   button, select, input { font:inherit; }
   .top button, .top select { min-height:32px; flex:0 0 auto; border:0; border-radius:8px; background:#374151; color:#fff; padding:3px 6px; font-weight:600; font-size:12.5px; line-height:1.12; white-space:normal; }
-  #cfgBox { position:fixed; left:calc(var(--lb,124px) + 34px); bottom:8px; z-index:40; display:none; flex-direction:column; gap:8px; width:290px; background:#fff; border:1px solid #d1d5db; border-radius:12px; padding:12px; box-shadow:0 8px 26px #0005; }
+  #cfgBox { position:fixed; left:calc(var(--lb,124px) + 34px); bottom:8px; z-index:40; display:none; flex-direction:column; gap:8px; width:290px; max-height:calc(100vh - 16px); overflow:auto; background:#fff; border:1px solid #d1d5db; border-radius:12px; padding:12px; box-shadow:0 8px 26px #0005; }
   #cfgBox button { min-height:46px; border:0; border-radius:8px; background:#2563eb; color:#fff; font-weight:700; font-size:15px; }
   #cfgBox label { display:flex; flex-direction:column; gap:4px; font-size:13px; color:#374151; font-weight:600; }
   #cfgBox select { height:44px; border:1px solid #9ca3af; border-radius:8px; padding:0 8px; font-size:15px; background:#fff; color:#111827; }
@@ -72,7 +72,10 @@
   #menuFundo.on { display:block; }
   #menuArq { position:fixed; z-index:48; display:none; flex-direction:column; gap:2px; min-width:230px; padding:6px; background:#fff; border:1px solid #d1d5db; border-radius:12px; box-shadow:0 10px 30px #0006; }
   #menuArq.on { display:flex; }
-  #menuArq button { min-height:50px; border:0; border-radius:8px; background:transparent; color:#1f2937; font-weight:700; font-size:15px; letter-spacing:.04em; text-align:left; padding:0 18px; white-space:nowrap; }
+  #menuArq .msep { display:block; height:1px; background:#e5e7eb; margin:4px 8px; }
+  #cfgBox .cfgCab { display:flex; align-items:center; justify-content:space-between; }
+  #cfgBox .cfgCab button { min-height:36px; width:40px; padding:0; background:#fff; color:#374151; border:1px solid #d1d5db; font-size:16px; }
+  #menuArq button { min-height:46px; border:0; border-radius:8px; background:transparent; color:#1f2937; font-weight:700; font-size:15px; letter-spacing:.04em; text-align:left; padding:0 18px; white-space:nowrap; }
   #menuArq button:hover, #menuArq button:focus-visible { background:#cadffb; color:#3e5f8a; outline:0; }
   #menuArq button:active { background:#a0c5f7; color:#3e5f8a; }
   .top .sep { height:1px; flex:0 0 1px; background:#4b5563; margin:2px 0; }
@@ -166,6 +169,11 @@
   #dlgPdf .logo { display:flex; align-items:center; gap:10px; margin-top:4px; }
   #dlgPdf .logo img { width:64px; height:64px; object-fit:contain; border:1px solid #e5e7eb; border-radius:6px; background:#fff; }
   #dlgPdf small { color:#6b7280; }
+  /* v2.02: assinatura do cliente (folha APROVAÇÃO): o canvas não segue a regra geral de canvas (absoluto, tela cheia) */
+  #dlgPdf .assin { position:relative; margin-top:6px; }
+  #dlgPdf .assin canvas { position:static; display:block; width:100%; height:170px; border:1.5px dashed #9ca3af; border-radius:10px; background:#fff; touch-action:none; }
+  #dlgPdf .assin span { position:absolute; left:12px; bottom:8px; color:#9ca3af; font-size:13px; pointer-events:none; }
+  #cAprovBox { display:none; } #cAprovBox.on { display:block; }
   /* v2.01: SALVAR COMO (menu da logo): nome do arquivo e onde salvar */
   #dlgSalvarComo small { display:block; margin-top:4px; color:#6b7280; font-size:12px; word-break:break-all; }
   #dlgSalvarComo .onde label { display:flex; align-items:center; gap:10px; margin:8px 0; font-size:15px; color:#111827; }
@@ -190,7 +198,7 @@ function coresGradeDe(f) {   /* [linha fina, linha a cada 5, eixos]: no fundo co
 }
 (function () { var f = lerFundo(), cor = f.tipo === 'cor' ? f.cor : '#ffffff'; window.FUNDO_ABERTURA = { fundo: cor, cores: f.grade ? coresGradeDe(f) : null }; document.getElementById('abertura').style.setProperty('--abFundo', cor); })();
 </script>
-<script src="logo.js?v=101"></script>
+<script src="logo.js?v=102"></script>
 <div id="app" class="pos-e">
   <div id="barra">
   <div id="barGrip">✥</div>
@@ -208,6 +216,8 @@ function coresGradeDe(f) {   /* [linha fina, linha a cada 5, eixos]: no fundo co
     <button data-modo="pilar" class="pl">Pilar</button>
     <button data-modo="porta" class="pl">Porta</button>
     <button data-modo="janela" class="pl">Janela</button>
+    <button data-modo="anotar" class="pl" title="Escrever e riscar à mão por cima da planta (caneta)">Anotar</button>
+    <button data-modo="foto" class="pl" title="Tirar uma foto da obra e prender no ponto tocado">Foto</button>
     <button data-modo="apagar" class="pl">Apagar</button>
     <span class="sep pl"></span>
     <button id="desfazer">Desfazer</button>
@@ -217,25 +227,19 @@ function coresGradeDe(f) {   /* [linha fina, linha a cada 5, eixos]: no fundo co
     <select id="pav" aria-label="Pavimento"></select>
     <button id="novoPav" class="pl">+ Pav.</button>
     <button id="projeto">Projeto</button>
-    <span class="sep"></span>
-    <button id="abrir">Abrir</button>
-    <button id="driveAbrir">Abrir do Drive</button>
-    <button id="salvar" class="pri">Salvar / Enviar</button>
-    <button id="pdf" title="PDF do detalhamento: planta baixa, pontos e cortes em A3 com carimbo">Gerar PDF</button>
-    <button id="config" aria-label="Configurações" title="Configurações" style="font-size:22px">⚙</button>
   </div>
   <div id="rolBot" class="rolBotoes" title="Arraste para rolar os botões"><div></div></div>
   <div id="topDiv" class="divBotoes" title="Arraste para aumentar ou diminuir a barra de botões (dois toques: volta ao normal)"></div>
   </div>
   <div id="main">
-  <div id="cfgBox"><b>Configurações</b><button id="cfgMover" class="sec">Mover barra de tarefas</button><small>A barra vem presa ao dedo/mouse: leve até uma borda da tela (em cima, embaixo, à esquerda ou à direita) e toque para fixar.</small><label>Fundo da planta<select id="cfgFundo"><option value="branco">Branco</option><option value="cor">Cor sólida</option></select></label><div id="cfgFundoCor"><button id="cfgCor" class="sec"><i id="cfgCorAm"></i><span id="cfgCorTx"></span></button></div><label>Grade de desenho<select id="cfgGrade"><option value="1">Com grade</option><option value="0">Sem grade</option></select></label><button id="cfgAtualizar" class="pri">Atualizar app</button><div id="cfgVer"></div><div id="cfgSt"></div><div id="cfgGpu"></div></div>
+  <div id="cfgBox"><div class="cfgCab"><b>Configurações</b><button id="cfgFechar" type="button" aria-label="Fechar">✕</button></div><button id="cfgMover" class="sec">Mover barra de tarefas</button><small>A barra vem presa ao dedo/mouse: leve até uma borda da tela (em cima, embaixo, à esquerda ou à direita) e toque para fixar.</small><label>Fundo da planta<select id="cfgFundo"><option value="branco">Branco</option><option value="cor">Cor sólida</option></select></label><div id="cfgFundoCor"><button id="cfgCor" class="sec"><i id="cfgCorAm"></i><span id="cfgCorTx"></span></button></div><label>Grade de desenho<select id="cfgGrade"><option value="1">Com grade</option><option value="0">Sem grade</option></select></label><button id="cfgAtualizar" class="pri">Atualizar app</button><div id="cfgVer"></div><div id="cfgSt"></div><div id="cfgGpu"></div></div>
   <div id="wrap"><canvas id="cv"></canvas><div id="zoom"><button id="zmais" aria-label="Aproximar">+</button><button id="zmenos" aria-label="Afastar">−</button></div><div id="ver"></div><div id="cotaEd"><small id="cotaTit">Medida da parede (mm)</small><input id="cotaIn" type="number" inputmode="decimal"><div class="l"><button id="cotaIni">MOVER DO INÍCIO</button><button id="cotaFim" class="pri">MOVER DO FIM</button></div><button id="cotaX">Cancelar</button></div><div id="toast"></div></div>
   <div class="bot" id="bar"></div>
   </div>
 </div>
 <div id="movBarra"><div id="movPrev"></div></div>
 <div id="menuFundo"></div>
-<div id="menuArq" role="menu"><button type="button" role="menuitem" data-m="novo">ARQUIVO NOVO</button><button type="button" role="menuitem" data-m="salvarComo">SALVAR COMO</button></div>
+<div id="menuArq" role="menu"><button type="button" role="menuitem" data-m="novo">ARQUIVO NOVO</button><button type="button" role="menuitem" data-m="abrir">ABRIR…</button><button type="button" role="menuitem" data-m="drive">ABRIR DO DRIVE</button><button type="button" role="menuitem" data-m="recentes">ABRIR RECENTE</button><button type="button" role="menuitem" data-m="versoes">VERSÕES SALVAS</button><i class="msep"></i><button type="button" role="menuitem" data-m="salvar">SALVAR</button><button type="button" role="menuitem" data-m="salvarComo">SALVAR COMO</button><button type="button" role="menuitem" data-m="pdf">EXPORTAR PDF</button><i class="msep"></i><button type="button" role="menuitem" data-m="config">CONFIGURAÇÕES</button></div>
 
 <dialog id="dlgProjeto">
   <h3 style="margin:0 0 6px">Projeto</h3>
@@ -252,7 +256,8 @@ function coresGradeDe(f) {   /* [linha fina, linha a cada 5, eixos]: no fundo co
 </dialog>
 <dialog id="dlgPdf">
   <h3 style="margin:0 0 6px">PDF do detalhamento (A3)</h3>
-  <div class="folhas"><label><input type="checkbox" id="fPlanta" checked> Planta baixa</label><label><input type="checkbox" id="fPontos" checked> Planta de pontos</label><label><input type="checkbox" id="fCorteA" checked> Corte A–A</label><label><input type="checkbox" id="fCorteB" checked> Corte B–B</label></div>
+  <div class="folhas"><label><input type="checkbox" id="fPlanta" checked> Planta baixa</label><label><input type="checkbox" id="fPontos" checked> Planta de pontos</label><label><input type="checkbox" id="fCorteA" checked> Corte A–A</label><label><input type="checkbox" id="fCorteB" checked> Corte B–B</label><label><input type="checkbox" id="fFotos" checked> Fotos da obra</label><label><input type="checkbox" id="fAprov"> Aprovação do cliente (assinatura)</label></div>
+  <div id="cAprovBox"><h4>Aprovação do cliente <small>(assinatura com a caneta ou o dedo)</small></h4><label>Nome do cliente</label><input id="cCliente"><div class="assin"><canvas id="cAssin"></canvas><span id="cAssinDica">assine aqui</span></div><div class="acoes" style="margin-top:6px"><button type="button" id="cAssinLimpa">Limpar assinatura</button></div></div>
   <h4>Carimbo deste projeto</h4>
   <label>Tipo de projeto</label><input id="cTipo">
   <label>Nome do projeto</label><input id="cTitulo">
@@ -277,27 +282,29 @@ function coresGradeDe(f) {   /* [linha fina, linha a cada 5, eixos]: no fundo co
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=101"></script>
-<script src="three.min.js?v=101"></script>
-<script src="calc.js?v=101"></script>
-<script src="cor.js?v=101"></script>
-<script src="vistas.js?v=101"></script>
-<script src="drive.js?v=101"></script>
-<script src="pdf.js?v=101"></script>
-<script src="biblioteca.js?v=101"></script>
-<script src="construtor.js?v=101"></script>
+<script src="geom.js?v=102"></script>
+<script src="three.min.js?v=102"></script>
+<script src="calc.js?v=102"></script>
+<script src="cor.js?v=102"></script>
+<script src="vistas.js?v=102"></script>
+<script src="drive.js?v=102"></script>
+<script src="pdf.js?v=102"></script>
+<script src="biblioteca.js?v=102"></script>
+<script src="construtor.js?v=102"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v2.01 · botão da logo com ARQUIVO NOVO e SALVAR COMO; fundo branco ou cor sólida, com ou sem grade, também na abertura · 25/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v2.02 · obra: trena Bluetooth, esquadro pelas diagonais, fotos, prumo e nível, tela ligada, anotações, toque longo, voz, assinatura, cores e imagem do 3D, câmera (RA), menu completo e versões salvas · 25/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'); let ctx = cv.getContext('2d');   // let (v1.80): plantaLimpa desenha a mesma planta em outro canvas (planta pequena dos Cortes)
 
 // ---------------------------------------------------------------- estado
-function novoEstado() { return { nome: 'AMBIENTE', pe: 2800, esp: 150, tipo: 'ALVENARIA', lado: 1, nextId: 1, pav: 0,
+const novoUid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);   // v2.02: identifica o projeto (versões salvas e Abrir recente)
+function novoEstado() { return { nome: 'AMBIENTE', uid: novoUid(), pe: 2800, esp: 150, tipo: 'ALVENARIA', lado: 1, nextId: 1, pav: 0,
   pavs: [{ nome: 'TÉRREO', amb: ['AMBIENTE'], chains: [], pilares: [], portas: [] }] }; }
 let S;
 try { S = JSON.parse(localStorage.getItem(CHAVE)) || novoEstado(); } catch (e) { S = novoEstado(); }
+if (!S.uid) S.uid = novoUid();
 const undo = [];
 let modo = 'mover', sel = null, drawing = null, hoverPorta = null, hoverPilar = null, hoverHit = null;
 let cotasTela = [];   // caixas das medidas desenhadas (para tocar e editar)
@@ -374,6 +381,7 @@ function distSeg(q, a, b) {
 const chainById = (id) => pav().chains.find(c => c.id === id);
 function hit(q, tolPx) {
   const tol = tolPx / V.s, pv = pav();
+  if (window.Obra && (modo === 'mover' || modo === 'apagar')) { const ho = Obra.hit(pv, q, tolPx, modo === 'apagar'); if (ho) return ho; }   /* v2.02: fotos e textos (e traços, no Apagar) */
   if (window.Vistas && Vistas.bancadasPlanta) for (const b of Vistas.bancadasPlanta(pv)) if (b.cuba && noPoligono(q, b.cuba)) return { kind: 'cuba', key: b.key, id: b.id };
   for (const po of pv.portas) { const ch = chainById(po.chain); if (!ch) continue; const pg = G.portaPoly(ch, po); if (pg && noPoligono(q, pg)) return { kind: 'porta', id: po.id }; }
   for (const p of pv.pilares) if (noPoligono(q, G.pilarPoly(p))) return { kind: 'pilar', id: p.id };
@@ -420,6 +428,7 @@ function desenhar() {
   S.pavs.forEach((pv, i) => { if (i !== S.pav) camada(pv, true); });
   cotasTela = [];
   camada(pav(), false);
+  if (window.Obra) Obra.desenharPlanta(ctx, pav());   /* v2.02: anotações, fotos, prumo e nível */
   if (hoverHit && modo === 'mover') realce(hoverHit);
   if (modo === 'modulo' && window.Biblioteca) Biblioteca.desenharPrevia(ctx, w2s);   /* v1.90: módulo da biblioteca sendo posto */
   // pré-visualizações
@@ -728,6 +737,7 @@ function sairComandos() {
   if (window.Calc) Calc.fechar(); fecharCota();
   const cfg = $('#cfgBox'); if (cfg && cfg.style.display === 'flex') { cfg.style.display = 'none'; fez = true; }
   if (fecharMenuApp()) fez = true;   /* v2.01: menu da logo */
+  if (window.Obra && Obra.fecharMenus()) fez = true;   /* v2.02: menu do toque longo */
   if (window.Biblioteca) Biblioteca.cancelar();   /* v1.90 */
   if (modo !== 'mover' || drawing) {
     if (drawing && drawing.pts.length >= 2) concluir(false); drawing = null; modo = 'mover'; acao = null; hoverPilar = hoverPorta = hoverHit = null;
@@ -774,7 +784,7 @@ cv.addEventListener('pointerdown', (e) => {
   if (penAtual) { penDown = true; if (!opc.dedoManual && !opc.dedoMove) { opc.dedoMove = true; atualizarDedo(); toast('Caneta detectada: o dedo só move a tela (botão "Dedo" muda isso)', 3200); } }
   else if (e.pointerType === 'touch' && (penDown || Date.now() - penFim < 350 || e.width > 50 || e.height > 50)) return;   // palma da mão
   try { cv.setPointerCapture(e.pointerId); } catch (_) {} ptrs.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
-  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinca = { d: Math.hypot(a.x - b.x, a.y - b.y), s: V.s, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, ox: V.ox, oy: V.oy }; ignorar = true; acao = null; if (drawing) drawing.hover = null; hoverPorta = hoverPilar = null; redesenhar(); return; }
+  if (ptrs.size === 2) { clearTimeout(longo); const [a, b] = [...ptrs.values()]; pinca = { d: Math.hypot(a.x - b.x, a.y - b.y), s: V.s, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, ox: V.ox, oy: V.oy }; ignorar = true; acao = null; if (drawing) drawing.hover = null; hoverPorta = hoverPilar = null; redesenhar(); return; }
   if (ptrs.size > 2 || ignorar) return;
   inicio(e.offsetX, e.offsetY, e);
 });
@@ -795,6 +805,7 @@ cv.addEventListener('pointermove', (e) => {
   movimento(e.offsetX, e.offsetY, !!p);   // caneta/mouse sem encostar também chegam aqui (prévia)
 });
 function fim(e) {
+  clearTimeout(longo);
   if (e.pointerType === 'pen') { penDown = false; penFim = Date.now(); }
   const tinha = ptrs.has(e.pointerId); ptrs.delete(e.pointerId);
   if (ptrs.size < 2) pinca = null;
@@ -803,8 +814,26 @@ function fim(e) {
 cv.addEventListener('pointerup', fim); cv.addEventListener('pointercancel', fim);
 cv.addEventListener('wheel', (e) => { e.preventDefault(); const f = e.deltaY < 0 ? 1.15 : 1 / 1.15, w = s2w(e.offsetX, e.offsetY); V.s = Math.max(0.005, Math.min(5, V.s * f)); V.ox = e.offsetX - w[0] * V.s; V.oy = e.offsetY + w[1] * V.s; redesenhar(); }, { passive: false });
 
+// v2.02: TOQUE LONGO (segurar ~0,55 s sem mexer, na ferramenta Mover) = menu ali mesmo com o que dá para fazer com o que está embaixo
+// (parede, pilar, vão, módulo, foto, texto...; no vazio: foto/texto aqui). O que o toque já tinha começado (arrastar) é desfeito.
+let longo = 0;
+function agendarLongo(a, x, y) {
+  clearTimeout(longo); if (modo !== 'mover' || a.barril || a.sempre || ['vertice', 'pilarLado', 'portaLado'].includes(a.tipo)) return;
+  longo = setTimeout(() => { if (acao !== a || a.mov || ptrs.size !== 1 || !window.Obra) return; toqueLongo(a, x, y); }, 550);
+}
+function toqueLongo(a, x, y) {
+  while (undo.length > a.n0) undo.pop();   /* nada andou (sem mov): o estado é o mesmo de antes do toque */
+  ignorar = true; acao = null; imaLinhas = null; hoverHit = null;
+  const q = s2w(x, y), h = hit(q, penAtual ? 12 : 24) || Obra.hitTraco(pav(), q, penAtual ? 10 : 18);
+  if (h) sel = h; renderBar(); redesenhar();
+  if (navigator.vibrate) try { navigator.vibrate(18); } catch (e) {}
+  const r = cv.getBoundingClientRect(); Obra.menuContexto(h, r.left + x, r.top + y, q);
+}
 function inicio(x, y, e) {
-  const q = s2w(x, y); acao = { x, y, mov: false, tipo: null };
+  const q = s2w(x, y); acao = { x, y, mov: false, tipo: null, n0: undo.length }; const a0 = acao;
+  inicio2(x, y, e, q); if (acao === a0) agendarLongo(a0, x, y);
+}
+function inicio2(x, y, e, q) {
   const dedo = e && e.pointerType === 'touch', barril = e && e.pointerType === 'pen' && (e.buttons & 2);
   // dedo (com a caneta em uso) e botão da caneta apertado só movem a tela
   if ((dedo && opc.dedoMove && modo !== 'mover') || barril) { acao.tipo = 'pan'; acao.ox = V.ox; acao.oy = V.oy; acao.sempre = true; acao.barril = !!barril; return; }
@@ -816,8 +845,10 @@ function inicio(x, y, e) {
     if (sel && sel.kind === 'pilar') { const p = pav().pilares.find(p => p.id === sel.id); if (p && noPoligono(q, G.pilarPoly(p))) { antes(); acao.tipo = 'pilar'; acao.p = p; acao.dx = q[0] - p.c[0]; acao.dy = q[1] - p.c[1]; return; } }
     { const m = portaEm(q, penAtual ? 6 : 14); if (m) { pegarPorta(m, q); return; } }
     if (sel && sel.kind === 'modbib' && window.Biblioteca) { const m = (pav().modBib || []).find(z => z.id === sel.id); if (m && noPoligono(q, Biblioteca.pegada(m))) { antes(); acao.tipo = 'modbib'; acao.m = m; acao.dx = q[0] - m.x; acao.dy = q[1] - m.y; return; } }   /* v1.90 */
+    if (window.Obra && Obra.inicio(acao, q, x, y)) return;   /* v2.02: arrastar a foto ou o texto escolhido */
     acao.tipo = 'pan'; acao.ox = V.ox; acao.oy = V.oy;
-  } else if (modo === 'modulo') { acao.tipo = 'prever'; movimento(x, y, true); }   /* v1.90: módulo da biblioteca acompanha o dedo */
+  } else if ((modo === 'anotar' || modo === 'foto') && window.Obra) Obra.inicioModo(modo, acao, q, x, y, e);   /* v2.02 */
+  else if (modo === 'modulo') { acao.tipo = 'prever'; movimento(x, y, true); }   /* v1.90: módulo da biblioteca acompanha o dedo */
   else if (modo === 'parede') { if (!(drawing && drawing.pts.length)) { const m = portaEm(q, penAtual ? 6 : 14); if (m) { pegarPorta(m, q); return; } } if (!drawing) drawing = { pts: [], hover: null }; acao.tipo = 'prever'; movimento(x, y, true); }
   else if (modo === 'pilar') { acao.tipo = 'prever'; movimento(x, y, true); }
   else if (modo === 'porta' || modo === 'janela') { const h = alcaPortaEm(x, y); if (h) { antes(); acao.tipo = 'portaLado'; acao.po = h.po; acao.ch = h.ch; acao.sg = h.sg; acao.hp = w2s(h.p); return; } const m = portaEm(q, penAtual ? 6 : 14); if (m) { pegarPorta(m, q); return; } acao.tipo = 'prever'; movimento(x, y, true); }
@@ -825,7 +856,8 @@ function inicio(x, y, e) {
 }
 function movimento(x, y, apertado) {
   const q = s2w(x, y);
-  if (acao && Math.hypot(x - acao.x, y - acao.y) > 6) acao.mov = true;
+  if (acao && Math.hypot(x - acao.x, y - acao.y) > 6) { acao.mov = true; clearTimeout(longo); }
+  if (acao && acao.tipo === 'obra' && apertado) { Obra.mover(acao, q, x, y); return; }   /* v2.02: traço da anotação, foto/texto arrastado */
   if (acao && acao.tipo === 'porta' && apertado) { const a = G.segA(acao.ch, acao.po.seg), b = G.segB(acao.ch, acao.po.seg), L = G.len(a, b), r = distSeg(q, a, b); acao.po.t = Math.round((r.t * L + acao.dt) / 10) * 10; encaixarVao(acao.ch, acao.po); acao.mira = imaCentro(acao.ch, acao.po.seg, acao.po.t, acao.po.larg, acao.po); if (acao.mira.ok) acao.po.t = acao.mira.t; redesenhar(); return; }
   if (acao && acao.tipo === 'portaLado' && apertado) {   // largura do vão pela alça: arredonda a largura (grade ou 10 mm) e não passa do trecho nem de outro vão
     const po = acao.po, ch = acao.ch, a = G.segA(ch, po.seg), b = G.segB(ch, po.seg), L = G.len(a, b), sg = acao.sg, fixo = po.t - sg * po.larg / 2, gr = opc.grade > 0 ? opc.grade : 10, lv = limitesVao(ch, po.seg);
@@ -887,6 +919,7 @@ function soltar(x, y) {
   if (!acao) return; const a = acao, q = s2w(x, y);
   if (duploToque(x, y, q, a)) { redesenhar(); return; }   // v1.71: 2º toque de um toque duplo no vazio = sai do comando
   if (a.tipo === 'pan' && a.sempre) return;
+  if (a.tipo === 'obra') { Obra.soltar(a, q, x, y); return; }   /* v2.02 */
   // v1.91: toque sem arrastar numa seta = calculadora para somar àquele lado; se o toque caiu mais perto do número de uma cota do que da seta, abre a cota
   const cotaPerto = (hp) => { const c = cotaEm(x, y); return c && (!hp || Math.hypot(x - c.x, y - c.y) < Math.hypot(x - hp[0], y - hp[1])) ? c : null; };
   if (a.tipo === 'portaLado') { if (!a.mov) { undo.pop(); const c = cotaPerto(a.hp); if (c) { abrirCota(c); return; } deltaVao(x, y, a); return; } mudou(); return; }
@@ -941,6 +974,7 @@ function apagar(h) {
   else if (h.kind === 'porta') pv.portas = pv.portas.filter(p => p.id !== h.id);
   else if (h.kind === 'pilar') pv.pilares = pv.pilares.filter(p => p.id !== h.id);
   else if (h.kind === 'modbib') pv.modBib = (pv.modBib || []).filter(m => m.id !== h.id);
+  else if (h.kind === 'foto' || h.kind === 'nota') { if (window.Obra) Obra.apagar(pv, h); }   /* v2.02 */
   else removerSeg(pv, chainById(h.id), h.seg);
   if (sel && sel.id === h.id) sel = null; mudou();
 }
@@ -986,8 +1020,9 @@ function renderBar() {
     const c = window.Biblioteca && Biblioteca.colocando;
     h += '<span class="msg">Toque onde fica <b>' + (c ? c.nome.replace(/</g, '&lt;') : 'o módulo') + '</b>: perto de uma parede, pilar ou outro módulo ele encosta as costas nela (a frente, linha grossa, fica para a sala).</span><button id="mGirar">Girar 90°</button><button id="mCancel">Cancelar</button>';
   } else if (modo === 'apagar') {
-    h += '<span class="msg">Toque no que quer apagar: parede (só o trecho tocado), pilar, porta ou módulo.</span>';
-  } else h += renderSel();
+    h += '<span class="msg">Toque no que quer apagar: parede (só o trecho tocado), pilar, porta, módulo, foto, texto ou traço da anotação.</span>';
+  } else if ((modo === 'anotar' || modo === 'foto') && window.Obra) h += Obra.renderModo(modo);   /* v2.02 */
+  else h += renderSel();
   h += '<button id="bDesf" title="Desfazer a última ação (Ctrl+Z)">↶ Desfazer</button>';   /* v1.92: pedido do usuário, sempre no fim da barra */
   b.innerHTML = h;
 }
@@ -1000,7 +1035,8 @@ function renderSel() {
     h += '<label>Medida interna (mm)<input id="sLen" type="number" inputmode="numeric" value="' + Math.round(L * 10) / 10 + '"></label>';
     h += '<label>Espessura<input id="sEsp" type="number" inputmode="numeric" value="' + ch.esp + '"></label>';
     h += '<label>Tipo<select id="sTipo">' + opts([['ALVENARIA', 'Alvenaria'], ['DIVISORIA', 'Divisória']], ch.tipo) + '</select></label>';
-    h += '<button id="sVista" class="pri">Vista da parede</button><button id="sLado">Inverter lado</button><button id="sDel" class="bad">Apagar trecho</button><button id="sDelC" class="bad">Apagar cadeia</button>';
+    if (window.Obra) h += Obra.camposParede(ch, k);   /* v2.02: fora de prumo e desnível do piso deste trecho */
+    h += '<button id="sVista" class="pri">Vista da parede</button>' + (ch.closed && ch.pts.length >= 4 && window.Obra ? '<button id="xEsq">Esquadro (diagonais)</button>' : '') + '<button id="sLado">Inverter lado</button><button id="sDel" class="bad">Apagar trecho</button><button id="sDelC" class="bad">Apagar cadeia</button>';
   } else if (sel.kind === 'pilar') {
     const p = pv.pilares.find(x => x.id === sel.id); if (!p) return '';
     h += '<label>Largura<input id="kW" type="number" value="' + p.w + '"></label><label>Profundidade<input id="kD" type="number" value="' + p.d + '"></label><label>Ângulo (°)<input id="kA" type="number" value="' + (p.ang || 0) + '"></label>';
@@ -1016,20 +1052,21 @@ function renderSel() {
     const m = (pv.modBib || []).find(x => x.id === sel.id); if (!m) return '';
     h += '<span class="msg"><b>' + String(m.nome).replace(/</g, '&lt;') + '</b> · ' + Math.round(m.W) + ' × ' + Math.round(m.D) + ' × ' + Math.round(m.H) + ' mm</span>';
     h += '<label>Ângulo (°)<input id="mA" type="number" value="' + Math.round((m.ang || 0) * 10) / 10 + '"></label><label>Altura do piso<input id="mZ" type="number" value="' + Math.round(m.z || 0) + '"></label>';
-    h += (m.cm ? '<button id="mEditCm">Editar módulo</button>' : '') + '<button id="mGirarS">Girar 90°</button><button id="mVer" class="pri">Ver no 3D</button><button id="mDel" class="bad">Tirar da planta</button>';   /* v1.98: Editar módulo = construtor */
+    h += (m.cm ? '<button id="mEditCm">Editar módulo</button>' : '') + '<button id="mGirarS">Girar 90°</button><button id="mVer" class="pri">Ver no 3D</button>' + (window.AR && AR.disponivel() ? '<button id="mAR">Ver na parede (câmera)</button>' : '') + '<button id="mDel" class="bad">Tirar da planta</button>';   /* v1.98: Editar módulo = construtor */
   } else if (sel.kind === 'porta') {
     const p = pv.portas.find(x => x.id === sel.id); if (!p) return '';
     h += '<label>Largura<input id="dL" type="number" value="' + p.larg + '"></label><label>Distância do início da parede<input id="dT" type="number" value="' + Math.round(p.t - p.larg / 2 - offDe(p)) + '"></label>';
     if (p.tipo === 'JANELA') h += '<label>Altura da janela<input id="dA" type="number" value="' + (p.alt == null ? 1200 : p.alt) + '"></label><label>Peitoril (piso até o vão)<input id="dP" type="number" value="' + (p.peit == null ? 1000 : p.peit) + '"></label>';
     if (p.tipo !== 'JANELA') h += '<label>Folha<select id="dFolha">' + opts([['ABRIR', 'De abrir'], ['NENHUMA', 'Sem folha (só o vão)']], p.folha === 'NENHUMA' ? 'NENHUMA' : 'ABRIR') + '</select></label>' + (p.folha === 'NENHUMA' ? '' : '<button id="dDob">Trocar lado da dobradiça</button><button id="dAbre">Abrir para o outro lado</button>');   // v1.62
     h += '<button id="dDel" class="bad">Apagar</button>';
-  }
+  } else if ((sel.kind === 'foto' || sel.kind === 'nota') && window.Obra) h += Obra.renderSel(sel);   /* v2.02 */
   return h;
 }
 const bar = $('#bar');
 bar.addEventListener('click', (e) => {
   const id = e.target.id; if (!id) return;
   if (id === 'bDesf') { desfazer(); return; }   /* v1.92: igual ao Ctrl+Z */
+  if (window.Obra && Obra.barClick(id, e)) return;   /* v2.02: anotar, foto, esquadro */
   if (id === 'wLado') { S.lado = -S.lado; mudou(); }
   else if (/^(jL|oL)[pm]$/.test(id)) {   // setas da largura: 800 -> 900 / 700; valor quebrado encaixa na centena (850 -> 900 / 800)
     const inp = $('#' + id.slice(0, 2)), k = id[0] === 'j' ? 'jl' : 'pl', v = parseFloat(inp.value) || opc[k];
@@ -1052,11 +1089,13 @@ bar.addEventListener('click', (e) => {
   else if (id === 'mCancel') { sairModulo(); renderBar(); redesenhar(); }
   else if (id === 'mGirarS' && sel && sel.kind === 'modbib') { const m = (pav().modBib || []).find(x => x.id === sel.id); if (m) { antes(); m.ang = ((m.ang || 0) + 90) % 360; mudou(); } }
   else if (id === 'mVer') setTela('previa');
+  else if (id === 'mAR' && sel && sel.kind === 'modbib' && window.AR) AR.abrir((pav().modBib || []).find(x => x.id === sel.id));   /* v2.02: realidade aumentada */
   else if (id === 'mEditCm' && sel && sel.kind === 'modbib') editarModuloConstrutor((pav().modBib || []).find(x => x.id === sel.id));   /* v1.98 */
   else if (id === 'mDel' && sel && sel.kind === 'modbib') apagar({ kind: 'modbib', id: sel.id });
 });
 bar.addEventListener('change', (e) => {
   const id = e.target.id, v = e.target.value, n = parseFloat(v), pv = pav();
+  if (window.Obra && Obra.barChange(id, v, n)) return;   /* v2.02: prumo/nível, nota da foto, texto */
   if (id === 'grade') { opc.grade = parseInt(v, 10); return; }
   if (id === 'wTipo') { S.tipo = v; guardar(); return; }
   if (id === 'wEsp') { if (n >= 20) { S.esp = n; guardar(); } return; }
@@ -1442,10 +1481,15 @@ $('#menuApp').addEventListener('click', () => { if (menuAberto()) fecharMenuApp(
 /* toque fora do menu: a camada transparente pega o toque inteiro (nada embaixo dela recebe: não põe ponto de parede sem querer) e fecha ao soltar */
 ['pointerdown', 'pointermove', 'click'].forEach(t => $('#menuFundo').addEventListener(t, (e) => { e.preventDefault(); e.stopPropagation(); }));
 $('#menuFundo').addEventListener('pointerup', (e) => { e.preventDefault(); e.stopPropagation(); fecharMenuApp(); });
-$('#menuArq').addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (!b) return; fecharMenuApp(); if (b.dataset.m === 'novo') arquivoNovo(); else if (b.dataset.m === 'salvarComo') abrirSalvarComo(); });
+// v2.02: o menu ganhou tudo o que é de arquivo (pedido: a barra fica só com as ferramentas de desenho); Abrir, Abrir do Drive, Salvar / Enviar,
+// Gerar PDF e Configurações (⚙) saíram da barra e vieram para cá, junto com ABRIR RECENTE e VERSÕES SALVAS (salvamento automático, obra.js)
+const ACOES_MENU = { novo: () => arquivoNovo(), abrir: () => $('#arq').click(), drive: () => abrirDrive(), recentes: () => window.Obra && Obra.abrirRecentes(), versoes: () => window.Obra && Obra.abrirVersoes(),
+  salvar: () => salvar(), salvarComo: () => abrirSalvarComo(), pdf: () => abrirPdf(), config: () => abrirConfig() };
+$('#menuArq').addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (!b) return; fecharMenuApp(); const f = ACOES_MENU[b.dataset.m]; if (f) f(); });
 window.addEventListener('resize', () => { if (menuAberto()) posMenuApp(); });   /* tela girou/mudou: o menu acompanha a barra (não fecha sozinho) */
 function arquivoNovo() {
-  if (!confirm('Começar um desenho novo do zero? Tudo o que está na tela será apagado (use Salvar / Enviar ou SALVAR COMO antes se quiser guardar). O botão Desfazer ainda recupera.')) return;
+  if (!confirm('Começar um desenho novo do zero? Tudo o que está na tela será apagado (use SALVAR ou SALVAR COMO antes se quiser guardar). O botão Desfazer e VERSÕES SALVAS ainda recuperam.')) return;
+  if (window.Obra) Obra.guardarVersao('antes do arquivo novo');
   antes(); S = novoEstado(); sel = null; drawing = null; hoverPorta = hoverPilar = hoverHit = null; if (typeof Calc !== 'undefined') Calc.fechar(); setTela('planta'); atualizarPavs(); mudou(); ajustar(); toast('Desenho novo');
 }
 $('#pNovo').addEventListener('click', () => { if (!confirm('Começar uma planta nova? A atual será apagada daqui (salve antes se quiser guardar).')) return; antes(); S = novoEstado(); sel = null; drawing = null; dlg.close(); atualizarPavs(); mudou(); ajustar(); });
@@ -1458,7 +1502,8 @@ async function salvar(op) {
   if (drawing && drawing.pts.length >= 2) concluir(false);
   const vazio = S.pavs.every(p => !p.chains.length && !p.pilares.length);
   if (vazio) { toast('A planta está vazia'); return; }
-  const txt = JSON.stringify(G.exportar(S)), nome = nomeArq();
+  const obj = G.exportar(S); if (window.Obra) { try { await Obra.anexarFotos(obj); } catch (e) { console.warn(e); } Obra.guardarVersao('salvo'); }   /* v2.02: as fotos vão dentro do arquivo */
+  const txt = JSON.stringify(obj), nome = nomeArq();
   if (op.destino !== 'aparelho' && Drive.ativo()) { try { toast('Salvando no Drive…', 4000); const r = await Drive.salvar(nome, txt); toast('Drive ' + r + ': PROJETOS SALVOS / ' + nome, 3500); return; } catch (e) { toast('Drive falhou (' + e.message + '). Usando o menu Compartilhar.', 5000); } }
   for (const tipo of ['application/json', 'text/plain']) {
     try {
@@ -1469,7 +1514,7 @@ async function salvar(op) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = nome; document.body.appendChild(a); a.click(); a.remove();
   toast('Baixado: ' + nome + ' (pasta Downloads)', 3500);
 }
-$('#salvar').addEventListener('click', () => salvar());
+/* v2.02: SALVAR está no menu da logo (o botão Salvar / Enviar saiu da barra) */
 // v2.01: SALVAR COMO (menu da logo): escolhe o nome (vira o nome da planta, como em Projeto) e onde salvar (Drive ou o próprio aparelho)
 function planVazia() { return S.pavs.every(p => !p.chains.length && !p.pilares.length); }
 function abrirSalvarComo() {
@@ -1505,12 +1550,12 @@ function preencherPdf() {
   pdfLogo = e.logo || ''; mostrarLogo(); $('#cCont').value = e.contatos || ''; $('#cResp').value = e.responsaveis || ''; $('#cObs').value = e.observacoes || '';
 }
 function guardarCarimbo() {
-  S.carimbo = { tipo: $('#cTipo').value.trim(), titulo: $('#cTitulo').value.trim(), endereco: $('#cEnd').value.trim(), proprietarios: $('#cProp').value.trim(), etapa: $('#cEtapa').value.trim(), revisao: $('#cRev').value.trim() }; guardar();
+  S.carimbo = Object.assign({}, S.carimbo, { tipo: $('#cTipo').value.trim(), titulo: $('#cTitulo').value.trim(), endereco: $('#cEnd').value.trim(), proprietarios: $('#cProp').value.trim(), etapa: $('#cEtapa').value.trim(), revisao: $('#cRev').value.trim() }); guardar();   /* v2.02: Object.assign mantém a assinatura e o nome do cliente */
   const e = { logo: pdfLogo, contatos: $('#cCont').value.trim(), responsaveis: $('#cResp').value.trim(), observacoes: $('#cObs').value.trim() };
   try { localStorage.setItem('carimboEscritorio', JSON.stringify(e)); } catch (er) { toast('Logo grande demais para guardar no aparelho', 3500); }
   return { projeto: Object.assign({ data: $('#cData').value.trim() || hojeBr() }, S.carimbo), escritorio: e };
 }
-$('#pdf').addEventListener('click', () => { if (drawing && drawing.pts.length >= 2) concluir(false); if (S.pavs.every(p => !p.chains.length && !p.pilares.length)) { toast('A planta está vazia'); return; } preencherPdf(); $('#dlgPdf').showModal(); });
+function abrirPdf() { if (drawing && drawing.pts.length >= 2) concluir(false); if (S.pavs.every(p => !p.chains.length && !p.pilares.length)) { toast('A planta está vazia'); return; } preencherPdf(); if (window.Obra) Obra.prepararAssinatura(); $('#dlgPdf').showModal(); }   /* v2.02: no menu da logo (EXPORTAR PDF) */
 $('#pdfX').addEventListener('click', () => $('#dlgPdf').close());
 $('#cLogoBt').addEventListener('click', () => $('#cLogoArq').click());
 $('#cLogoTira').addEventListener('click', () => { pdfLogo = ''; mostrarLogo(); });
@@ -1524,43 +1569,45 @@ $('#cImportArq').addEventListener('change', async (ev) => {
   } catch (er) { toast('Não deu para ler o carimbo: ' + er.message, 4000); }
 });
 $('#pdfOk').addEventListener('click', async () => {
-  const car = guardarCarimbo(), op = Object.assign({ planta: $('#fPlanta').checked, pontos: $('#fPontos').checked, corteA: $('#fCorteA').checked, corteB: $('#fCorteB').checked }, car);
-  if (!op.planta && !op.pontos && !op.corteA && !op.corteB) { toast('Marque pelo menos uma folha'); return; }
+  const car = guardarCarimbo(), op = Object.assign({ planta: $('#fPlanta').checked, pontos: $('#fPontos').checked, corteA: $('#fCorteA').checked, corteB: $('#fCorteB').checked, fotos: $('#fFotos').checked, aprov: $('#fAprov').checked }, car);
+  if (op.aprov && window.Obra) Object.assign(op, Obra.lerAssinatura());   /* v2.02: assinatura e nome do cliente (ficam no projeto) */
+  if (!op.planta && !op.pontos && !op.corteA && !op.corteB && !op.fotos && !op.aprov) { toast('Marque pelo menos uma folha'); return; }
   $('#dlgPdf').close(); toast('Gerando o PDF…', 6000);
   try { const r = await PdfDet.gerar(op), nome = (S.nome || 'planta').trim().replace(/[^\p{L}\p{N}\- ]+/gu, '_') + ' - DETALHAMENTO.pdf'; await entregarArquivo(r.blob, nome, 'application/pdf', r.folhas + ' folha(s)'); }
   catch (er) { console.error(er); toast('Não deu para gerar o PDF: ' + er.message, 5000); }
 });
 async function entregarArquivo(blob, nome, tipo, info) {   // compartilhar (tablet) ou baixar (Downloads)
-  try { const fi = new File([blob], nome, { type: tipo }); if (navigator.canShare && navigator.canShare({ files: [fi] })) { await navigator.share({ files: [fi], title: nome }); toast('PDF enviado: ' + nome, 3500); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+  try { const fi = new File([blob], nome, { type: tipo }); if (navigator.canShare && navigator.canShare({ files: [fi] })) { await navigator.share({ files: [fi], title: nome }); toast((tipo === 'application/pdf' ? 'PDF enviado: ' : 'Enviado: ') + nome, 3500); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-  toast('PDF baixado (' + info + '): ' + nome, 4000);
+  toast((tipo === 'application/pdf' ? 'PDF baixado (' + info + '): ' : 'Baixado: ') + nome, 4000);
 }
-$('#driveAbrir').addEventListener('click', async () => {
+async function abrirDrive() {   /* v2.02: no menu da logo (ABRIR DO DRIVE) */
   try {
     if (!Drive.ativo()) { toast('Configure o Drive em Projeto primeiro', 3000); return; }
     toast('Buscando no Drive…', 4000); const l = await Drive.listar(), el = $('#driveLista');
     el.innerHTML = l.length ? l.map(f => '<div data-id="' + f.id + '" style="padding:12px 8px;border-bottom:1px solid #e5e7eb"><b>' + f.name.replace('.planta-tablet.json', '') + '</b><br><small style="color:#6b7280">' + new Date(f.modifiedTime).toLocaleString('pt-BR') + '</small></div>').join('') : 'Nenhum projeto salvo ainda.';
     $('#dlgDrive').showModal();
   } catch (e) { toast(e.message, 4500); }
-});
+}
 $('#driveFecha').addEventListener('click', () => $('#dlgDrive').close());
 $('#driveLista').addEventListener('click', async (e) => {
   const d = e.target.closest('[data-id]'); if (!d) return;
-  try { const j = JSON.parse(await Drive.baixar(d.dataset.id)); if (!j.app || !j.app.estado) throw new Error('Arquivo sem dados de edição'); antes(); S = j.app.estado; sel = null; drawing = null; $('#dlgDrive').close(); atualizarPavs(); mudou(); ajustar(); toast('Aberto do Drive'); } catch (err) { toast('Não consegui abrir: ' + err.message, 4000); }
+  try { const j = JSON.parse(await Drive.baixar(d.dataset.id)); if (!j.app || !j.app.estado) throw new Error('Arquivo sem dados de edição'); if (window.Obra) await Obra.antesDeAbrir(j); antes(); S = j.app.estado; if (!S.uid) S.uid = novoUid(); sel = null; drawing = null; $('#dlgDrive').close(); atualizarPavs(); mudou(); ajustar(); toast('Aberto do Drive'); } catch (err) { toast('Não consegui abrir: ' + err.message, 4000); }
 });
-$('#abrir').addEventListener('click', () => $('#arq').click());
 $('#arq').addEventListener('change', async (e) => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   try {
     const j = JSON.parse(await f.text());
     if (!j.app || !j.app.estado) throw new Error('Este arquivo não tem os dados de edição.');
-    antes(); S = j.app.estado; sel = null; drawing = null; atualizarPavs(); mudou(); ajustar(); toast('Aberto: ' + f.name);
+    if (window.Obra) await Obra.antesDeAbrir(j);   /* v2.02: guarda a versão de agora e as fotos do arquivo */
+    antes(); S = j.app.estado; if (!S.uid) S.uid = novoUid(); sel = null; drawing = null; atualizarPavs(); mudou(); ajustar(); toast('Aberto: ' + f.name);
   } catch (err) { toast('Não consegui abrir: ' + err.message, 3500); }
 });
 
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
   if (e.key === 'Escape' && fecharMenuApp()) return;   /* v2.01: Esc fecha o menu da logo */
+  if (e.key === 'Escape' && window.Obra && Obra.fecharMenus()) return;   /* v2.02: menu do toque longo */
   if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); desfazer(); }
   else if (e.key === 'Escape') { drawing = null; hoverPilar = hoverPorta = null; renderBar(); redesenhar(); }
   else if (e.key === 'Enter' && drawing) concluir(false);
@@ -1719,7 +1766,8 @@ function editarModuloConstrutor(m) {
   if (!window.Construtor || !Construtor.abrir || !m || !m.cm) return;
   Construtor.abrir({ serial: m.cm, editar: true, nomes: nomesModulos(), aoCriar: (o) => { antes(); m.cm = o.cm; m.nome = o.nome; m.W = Math.round(o.W); m.D = Math.round(o.D); m.H = Math.round(o.H); mudou(); toast(m.nome + ': módulo alterado'); } });
 }
-$('#config').addEventListener('click', () => { const b = $('#cfgBox'); const abre = b.style.display !== 'flex'; b.style.display = abre ? 'flex' : 'none'; if (abre) { renderFundo(); verificarVersao(); infoGpu(); } });
+function abrirConfig() { const b = $('#cfgBox'); b.style.display = 'flex'; renderFundo(); verificarVersao(); infoGpu(); if (window.Aparelho) Aparelho.renderConfig(); }   /* v2.02: no menu da logo (CONFIGURAÇÕES); ✕ fecha */
+$('#cfgFechar').addEventListener('click', () => { $('#cfgBox').style.display = 'none'; });
 // v1.99 (pergunta do usuário: dá para usar o OpenGL em vez do WebGL?): no navegador só existem WebGL e WebGPU; esta linha mostra o que ESTE aparelho tem
 function infoGpu() {
   const el = $('#cfgGpu'); if (!el) return; let t = 'Motor 3D: ';
@@ -1745,7 +1793,7 @@ $('#cfgAtualizar').addEventListener('click', async () => {
     if ('serviceWorker' in navigator) (await navigator.serviceWorker.getRegistrations()).forEach(r => r.unregister());
     if (window.caches) (await caches.keys()).forEach(k => caches.delete(k));
   } catch (e) {}
-  try { await Promise.all(['index.html', 'logo.js', 'geom.js', 'three.min.js', 'calc.js', 'cor.js', 'vistas.js', 'drive.js', 'pdf.js', 'biblioteca.js', 'construtor.js'].map(f => fetch(f + '?v=' + Date.now(), { cache: 'reload' }).then(() => fetch(f, { cache: 'reload' })))); } catch (e) {}   // renova também a cópia guardada pelo navegador (vale ~10 min no GitHub Pages)
+  try { await Promise.all(['index.html', 'logo.js', 'geom.js', 'three.min.js', 'calc.js', 'cor.js', 'vistas.js', 'drive.js', 'pdf.js', 'biblioteca.js', 'construtor.js', 'aparelho.js', 'obra.js', 'ar.js'].map(f => fetch(f + '?v=' + Date.now(), { cache: 'reload' }).then(() => fetch(f, { cache: 'reload' })))); } catch (e) {}   // renova também a cópia guardada pelo navegador (vale ~10 min no GitHub Pages)
   location.href = location.pathname + '?atualizado=' + Date.now();
 });
 if (typeof G.faceSeg !== 'function' && !sessionStorage.getItem('recarregou')) { sessionStorage.setItem('recarregou', '1'); $('#cfgAtualizar').click(); }   // geom.js antigo guardado no tablet: baixa tudo de novo sozinho
@@ -1756,5 +1804,9 @@ $('#main').appendChild($('#toast'));   /* v1.72: o aviso fica no #main (antes fi
 function gradeTela() { const r = cv.getBoundingClientRect(), m = [50, 100, 250, 500, 1000, 2500, 5000, 10000].find(p => p * V.s >= 12) || 10000; return { passo: m * V.s, x0: r.left + V.ox, y0: r.top + V.oy }; }
 $('#ver').textContent = VERSAO_APP; atualizarPavs(); atualizarDedo(); dim(); renderBar(); setTimeout(() => { if (pav().chains.length || pav().pilares.length) ajustar(); else redesenhar(); if (typeof Abertura !== 'undefined' && Abertura) Abertura.comecar(gradeTela(), { fator: 0.86, alvo: () => { const b = document.querySelector('#menuApp img') || document.querySelector('.top button'); return b ? b.getBoundingClientRect() : null; } });   /* v1.87: no fim o cartão voa para o 1º botão da barra; v2.01: pousa em cima da logo do botão (cartão do ícone = 86% da imagem) */ }, 0);
 </script>
+<!-- v2.02: trena Bluetooth, voz e tela ligada (aparelho.js); obra: fotos, anotações, prumo/nível, esquadro, toque longo, versões, cores do 3D (obra.js); realidade aumentada (ar.js) -->
+<script src="aparelho.js?v=102"></script>
+<script src="obra.js?v=102"></script>
+<script src="ar.js?v=102"></script>
 </body>
 </html>

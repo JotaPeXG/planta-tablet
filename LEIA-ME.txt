@@ -32,6 +32,21 @@ v1.3 - novas telas (botões no topo):
   Botão da LOGO (v2.01, 1º da barra, no lugar do Novo): abre ao lado da barra ARQUIVO NOVO (começa do zero, pergunta antes) e
     SALVAR COMO (nome do arquivo + onde salvar: Google Drive ou neste aparelho). Toque fora, Esc ou dois toques no vazio fecham.
   Fundo da planta (Configurações): Branco ou Cor sólida (escolha a cor), e embaixo Grade de desenho: com ou sem grade (vale para os dois).
+
+v2.02 (25/12/2026) - funções de obra (backup da v2.01 em BACKUP2.01 (2026-12-25), com RESTAURAR v2.01.cmd):
+  Menu da logo: ARQUIVO NOVO, ABRIR…, ABRIR DO DRIVE, ABRIR RECENTE, VERSÕES SALVAS, SALVAR, SALVAR COMO, EXPORTAR PDF, CONFIGURAÇÕES
+    (Abrir, Salvar / Enviar, Gerar PDF e ⚙ saíram da barra). Versões: guardadas sozinhas no aparelho a cada 2 min com mudança, ao salvar e antes de abrir outro.
+  Trena laser Bluetooth (Configurações > Conectar trena; Leica DISTO ou Bosch GLM com Bluetooth): toque numa medida e meça, o número cai na calculadora.
+  Calculadora: 🎤 Falar ("três mil e duzentos", "3 metros e 20") e 📏 (última medida da trena).
+  Tela sempre ligada com o app aberto (Configurações > Tela).
+  Anotar: caneta (4 cores), Texto e Borracha por cima da planta; saem no PDF.
+  Foto: toque na planta onde a foto foi tirada; a câmera abre e a foto fica presa ali (F01…); nota por texto ou voz; vai no arquivo salvo e no PDF (folha FOTOS DA OBRA).
+  Parede selecionada: Fora de prumo e Desnível do piso (mm) = aviso na planta e no PDF; Esquadro (diagonais) refaz os ângulos do cômodo pelas medidas.
+  Toque longo (Mover): menu ali mesmo (copiar, espelhar, girar, apagar, vista de parede, esquadro, foto/texto aqui, colar...).
+  PDF: folhas FOTOS DA OBRA e APROVAÇÃO DO CLIENTE (assinatura com a caneta e nome do cliente).
+  Prévia 3D: Cores (paredes, piso, móveis) e 📷 Imagem (compartilhar, ex.: WhatsApp).
+  Módulo selecionado: Ver na parede (câmera) = realidade aumentada (só em aparelho com ARCore).
+  Arquivo .planta-tablet.json: módulos da vista e da biblioteca levam frente, contorno, altura e os parâmetros do construtor (cm) para o SolidWorks.
   Ícone (v1.88): projete-*.png = a casa da logo ProJete MOB; para refazer: node icones/gerar-icones-logo.mjs (nome de arquivo novo se trocar de novo).
     FONTE DO NOME NA LOGO: abra logo.js e mude só o bloco LOGO_FONTE no topo (familia, arquivo da fonte, peso, altura, espaço, cor).
     Fonte que não vem no aparelho: ponha o arquivo .ttf/.otf/.woff2 na pasta do app e escreva o nome dele em "arquivo".

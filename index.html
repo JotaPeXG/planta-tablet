@@ -37,7 +37,8 @@
   #app.horiz .rolBotoes::before { left:4px; right:4px; top:5px; bottom:auto; width:auto; height:2px; }
   #app.horiz .rolBotoes > div { left:4px; right:auto; top:2px; bottom:2px; }
   .bot { background:#fff; border-top:1px solid #d1d5db; padding:6px 8px; display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap; min-height:56px; }   /* botões sempre alinhados com as caixas (não com o título delas) */
-  .bot #bDesf { margin-left:auto; white-space:nowrap; }   /* v1.92: Desfazer sempre no fim da barra, encostado à direita */
+  .bot #desfRef { margin-left:auto; display:flex; gap:8px; }   /* v1.92: Desfazer sempre no fim da barra, encostado à direita; v2.03: Refazer à direita dele, os dois sempre juntos */
+  .bot #desfRef button { white-space:nowrap; }
   button, select, input { font:inherit; }
   .top button, .top select { min-height:32px; flex:0 0 auto; border:0; border-radius:8px; background:#374151; color:#fff; padding:3px 6px; font-weight:600; font-size:12.5px; line-height:1.12; white-space:normal; }
   #cfgBox { position:fixed; left:calc(var(--lb,124px) + 34px); bottom:8px; z-index:40; display:none; flex-direction:column; gap:8px; width:290px; max-height:calc(100vh - 16px); overflow:auto; background:#fff; border:1px solid #d1d5db; border-radius:12px; padding:12px; box-shadow:0 8px 26px #0005; }
@@ -198,7 +199,7 @@ function coresGradeDe(f) {   /* [linha fina, linha a cada 5, eixos]: no fundo co
 }
 (function () { var f = lerFundo(), cor = f.tipo === 'cor' ? f.cor : '#ffffff'; window.FUNDO_ABERTURA = { fundo: cor, cores: f.grade ? coresGradeDe(f) : null }; document.getElementById('abertura').style.setProperty('--abFundo', cor); })();
 </script>
-<script src="logo.js?v=102"></script>
+<script src="logo.js?v=103"></script>
 <div id="app" class="pos-e">
   <div id="barra">
   <div id="barGrip">✥</div>
@@ -282,19 +283,19 @@ function coresGradeDe(f) {   /* [linha fina, linha a cada 5, eixos]: no fundo co
 <dialog id="dlgDrive"><h3 style="margin:0 0 6px">Projetos no Drive</h3><div id="driveLista" style="max-height:50vh;overflow:auto"></div><div class="acoes"><button id="driveFecha" type="button">Fechar</button></div></dialog>
 <input type="file" id="arq" accept=".json,application/json" hidden>
 
-<script src="geom.js?v=102"></script>
-<script src="three.min.js?v=102"></script>
-<script src="calc.js?v=102"></script>
-<script src="cor.js?v=102"></script>
-<script src="vistas.js?v=102"></script>
-<script src="drive.js?v=102"></script>
-<script src="pdf.js?v=102"></script>
-<script src="biblioteca.js?v=102"></script>
-<script src="construtor.js?v=102"></script>
+<script src="geom.js?v=103"></script>
+<script src="three.min.js?v=103"></script>
+<script src="calc.js?v=103"></script>
+<script src="cor.js?v=103"></script>
+<script src="vistas.js?v=103"></script>
+<script src="drive.js?v=103"></script>
+<script src="pdf.js?v=103"></script>
+<script src="biblioteca.js?v=103"></script>
+<script src="construtor.js?v=103"></script>
 <script>
 'use strict';
 const CHAVE = 'planta-tablet-v1';
-const VERSAO_APP = 'v2.02 · obra: trena Bluetooth, esquadro pelas diagonais, fotos, prumo e nível, tela ligada, anotações, toque longo, voz, assinatura, cores e imagem do 3D, câmera (RA), menu completo e versões salvas · 25/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
+const VERSAO_APP = 'v2.03 · botão Refazer ao lado do Desfazer · 26/12/2026';   // troque a cada atualização: aparece no canto da barra de cima
 const $ = (s) => document.querySelector(s);
 const cv = $('#cv'); let ctx = cv.getContext('2d');   // let (v1.80): plantaLimpa desenha a mesma planta em outro canvas (planta pequena dos Cortes)
 
@@ -306,6 +307,7 @@ let S;
 try { S = JSON.parse(localStorage.getItem(CHAVE)) || novoEstado(); } catch (e) { S = novoEstado(); }
 if (!S.uid) S.uid = novoUid();
 const undo = [];
+const redo = []; let marcaRedo = null;   /* v2.03: Refazer; marcaRedo = estado logo depois do último Desfazer/Refazer (se o S mudou depois disso, o que foi desfeito não volta mais) */
 let modo = 'mover', sel = null, drawing = null, hoverPorta = null, hoverPilar = null, hoverHit = null;
 let cotasTela = [];   // caixas das medidas desenhadas (para tocar e editar)
 let penAtual = false, penDown = false, penFim = 0;   // S Pen: ponta fina, passar sem encostar mostra a prévia, palma ignorada
@@ -1023,7 +1025,8 @@ function renderBar() {
     h += '<span class="msg">Toque no que quer apagar: parede (só o trecho tocado), pilar, porta, módulo, foto, texto ou traço da anotação.</span>';
   } else if ((modo === 'anotar' || modo === 'foto') && window.Obra) h += Obra.renderModo(modo);   /* v2.02 */
   else h += renderSel();
-  h += '<button id="bDesf" title="Desfazer a última ação (Ctrl+Z)">↶ Desfazer</button>';   /* v1.92: pedido do usuário, sempre no fim da barra */
+  h += '<span id="desfRef"><button id="bDesf" title="Desfazer a última ação (Ctrl+Z)">↶ Desfazer</button>'   /* v1.92: pedido do usuário, sempre no fim da barra */
+    + '<button id="bRefaz" title="Refazer o que foi desfeito (Ctrl+Y)">↷ Refazer</button></span>';   /* v2.03: pedido do usuário, à direita do Desfazer; no mesmo grupo para quebrarem de linha juntos */
   b.innerHTML = h;
 }
 function renderSel() {
@@ -1066,6 +1069,7 @@ const bar = $('#bar');
 bar.addEventListener('click', (e) => {
   const id = e.target.id; if (!id) return;
   if (id === 'bDesf') { desfazer(); return; }   /* v1.92: igual ao Ctrl+Z */
+  if (id === 'bRefaz') { refazer(); return; }   /* v2.03: igual ao Ctrl+Y */
   if (window.Obra && Obra.barClick(id, e)) return;   /* v2.02: anotar, foto, esquadro */
   if (id === 'wLado') { S.lado = -S.lado; mudou(); }
   else if (/^(jL|oL)[pm]$/.test(id)) {   // setas da largura: 800 -> 900 / 700; valor quebrado encaixa na centena (850 -> 900 / 800)
@@ -1437,9 +1441,22 @@ document.querySelectorAll('[data-modo]').forEach(b => b.addEventListener('click'
 }));
 $('#desfazer').addEventListener('click', desfazer);
 function desfazer() {
-  if (drawing && drawing.pts.length) { drawing.pts.pop(); if (!drawing.pts.length) drawing.hover = null; renderBar(); redesenhar(); return; }
+  if (drawing && drawing.pts.length) {   /* v2.03: o ponto tirado da parede em desenho pode voltar pelo Refazer */
+    if (!drawing.desf || drawing.pts.length !== drawing.nDesf) drawing.desf = [];
+    drawing.desf.push(drawing.pts.pop()); drawing.nDesf = drawing.pts.length; if (!drawing.pts.length) drawing.hover = null; renderBar(); redesenhar(); return;
+  }
   if (!undo.length) { toast('Nada para desfazer'); return; }
-  S = JSON.parse(undo.pop()); sel = null; atualizarPavs(); mudou();
+  if (drawing) drawing.desf = null;   /* desfez a planta: os pontos tirados antes não voltam por cima dela */
+  redoValido(); redo.push(JSON.stringify(S)); if (redo.length > 120) redo.shift();
+  S = JSON.parse(undo.pop()); marcaRedo = JSON.stringify(S); sel = null; atualizarPavs(); mudou();
+}
+function redoValido() { if (redo.length && JSON.stringify(S) !== marcaRedo) redo.length = 0; return redo.length > 0; }   /* v2.03: depois de desenhar ou mudar algo, o Refazer zera */
+function refazer() {   /* v2.03: volta o que o Desfazer tirou (ponto da parede em desenho ou o estado inteiro) */
+  if (drawing && drawing.desf && drawing.desf.length && drawing.pts.length === drawing.nDesf) { drawing.pts.push(drawing.desf.pop()); drawing.nDesf = drawing.pts.length; drawing.hover = null; renderBar(); redesenhar(); return; }
+  if (drawing && drawing.pts.length) { toast('Nada para refazer'); return; }   /* parede em desenho: igual ao Desfazer, só mexe nos pontos dela */
+  if (!redoValido()) { toast('Nada para refazer'); return; }
+  undo.push(JSON.stringify(S)); if (undo.length > 120) undo.shift();
+  S = JSON.parse(redo.pop()); marcaRedo = JSON.stringify(S); sel = null; atualizarPavs(); mudou();
 }
 $('#ajustar').addEventListener('click', ajustar);
 $('#dedo').addEventListener('click', () => { opc.dedoMove = !opc.dedoMove; opc.dedoManual = true; atualizarDedo(); toast(opc.dedoMove ? 'Dedo só move a tela; a caneta desenha' : 'Dedo e caneta desenham'); });
@@ -1609,6 +1626,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && fecharMenuApp()) return;   /* v2.01: Esc fecha o menu da logo */
   if (e.key === 'Escape' && window.Obra && Obra.fecharMenus()) return;   /* v2.02: menu do toque longo */
   if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); desfazer(); }
+  else if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || e.key === 'Y' || e.key === 'Z')) { e.preventDefault(); refazer(); }   /* v2.03: Ctrl+Y ou Ctrl+Shift+Z */
   else if (e.key === 'Escape') { drawing = null; hoverPilar = hoverPorta = null; renderBar(); redesenhar(); }
   else if (e.key === 'Enter' && drawing) concluir(false);
   else if ((e.key === 'Delete' || e.key === 'Backspace') && sel) apagar(sel.kind === 'chain' ? { kind: 'chain', id: sel.id, seg: sel.seg || 0 } : sel);
@@ -1805,8 +1823,8 @@ function gradeTela() { const r = cv.getBoundingClientRect(), m = [50, 100, 250, 
 $('#ver').textContent = VERSAO_APP; atualizarPavs(); atualizarDedo(); dim(); renderBar(); setTimeout(() => { if (pav().chains.length || pav().pilares.length) ajustar(); else redesenhar(); if (typeof Abertura !== 'undefined' && Abertura) Abertura.comecar(gradeTela(), { fator: 0.86, alvo: () => { const b = document.querySelector('#menuApp img') || document.querySelector('.top button'); return b ? b.getBoundingClientRect() : null; } });   /* v1.87: no fim o cartão voa para o 1º botão da barra; v2.01: pousa em cima da logo do botão (cartão do ícone = 86% da imagem) */ }, 0);
 </script>
 <!-- v2.02: trena Bluetooth, voz e tela ligada (aparelho.js); obra: fotos, anotações, prumo/nível, esquadro, toque longo, versões, cores do 3D (obra.js); realidade aumentada (ar.js) -->
-<script src="aparelho.js?v=102"></script>
-<script src="obra.js?v=102"></script>
-<script src="ar.js?v=102"></script>
+<script src="aparelho.js?v=103"></script>
+<script src="obra.js?v=103"></script>
+<script src="ar.js?v=103"></script>
 </body>
 </html>

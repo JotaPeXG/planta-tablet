@@ -53,6 +53,18 @@ v2.02 (25/12/2026) - funções de obra (backup da v2.01 em BACKUP2.01 (2026-12-
   Os módulos e pontos vão no .json (campo "modulos" de cada pavimento, com polígono em planta, altura e portas). O suplemento ainda NÃO lê esse campo (só paredes, pilares e portas).
 Janelas ainda não existem (só portas).
 
+v2.03 (26/12/2026) - botão ↷ Refazer à direita do ↶ Desfazer na barra de baixo (Ctrl+Y / Ctrl+Shift+Z).
+
+v2.04 (26/12/2026) - BARRA LATERAL DE VIDRO (como o vídeo "Glass Sidebar"; backup da v2.03 em BACKUP\v2.03 (2026-12-26), com RESTAURAR v2.03.cmd):
+  A barra flutua por cima da planta, de vidro fosco (claro sobre fundo colorido/escuro, fumê sobre o branco e nas outras telas).
+  Fechada: só ícones; a ferramenta e a tela ativas ficam numa bolha. Passe o mouse/caneta (ou segure o dedo) para ver o nome num balão.
+  Botão redondo › na beirada: abre a barra com ícone + nome, seções (Telas, Desenho, Ferramentas, Projeto), contadores de Anotar e Foto,
+    chave "Dedo: desenha", árvore dos Pavimentos (toque no nome troca; + Novo pavimento) e o projeto no rodapé (toque = janela Projeto). ‹ fecha.
+  Barra aberta: a logo abre o painel Arquivo dentro da barra (novo, abrir, Drive, recentes, versões, salvar como, PDF, configurações, ＋ Salvar); ‹ volta.
+    Barra fechada ou deitada: a logo abre o menu de arquivo de antes.
+  "Buscar módulo" (lupa) = Biblioteca de módulos (Ctrl+K no teclado). Aberta/fechada fica guardado no aparelho.
+  Em cima/embaixo (Mover barra de tarefas): uma fileira de ícones (aberta: com nome) e a lista do pavimento. A largura arrastável da v1.70 saiu.
+
 GOOGLE DRIVE (v1.4) - salvar direto em Meu Drive > MEUS APP > PLANTA TABLET > PROJETOS SALVOS:
   Só funciona com o app hospedado em https. Uma vez só:
   1) console.cloud.google.com > novo projeto > APIs e serviços > Biblioteca > ativar "Google Drive API".
